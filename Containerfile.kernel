@@ -26,7 +26,7 @@ FROM ${BASE_IMAGE} AS builder
 COPY packages/hummingbird.repo /etc/yum.repos.d/hummingbird.repo
 # hummingbird.repo runs with gpgcheck=1; the key it names has to exist here too.
 COPY packages/RPM-GPG-KEY-redhat-release-2 /etc/pki/rpm-gpg/
-# The Fedora kernel source RPM is checked against Fedora 44's release key.
+# Fedora's builder RPMs are checked against Fedora 44's release key.
 COPY packages/RPM-GPG-KEY-fedora-44-primary /etc/pki/rpm-gpg/
 COPY packages/fedora-44.repo /etc/yum.repos.d/fedora-44.repo
 RUN mkdir -p /usr/local/libexec
@@ -38,6 +38,9 @@ COPY scripts/install-nvidia.sh /usr/local/libexec/utah-install-nvidia
 RUN chmod 0755 /usr/local/libexec/utah-install-ogc-kernel \
       /usr/local/libexec/utah-install-nvidia && \
     mkdir -p /cache-out && \
+    kver="$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core | sort -V | tail -n1)" && \
+    mkdir -p /cache-out/fedora-kernel && \
+    dnf -y download --destdir /cache-out/fedora-kernel "kernel-devel-${kver}" && \
     UTAH_KERNEL_CACHE_OUT=/cache-out/ogc.tar \
       /usr/local/libexec/utah-install-ogc-kernel && \
     UTAH_NVIDIA_MODULES_ONLY=1 UTAH_KERNEL_CACHE_OUT_DIR=/cache-out \

@@ -97,6 +97,11 @@ provide_kernel_devel() {
   local arch nv ver rel rpmfile url sig
   arch="${release##*.}"; nv="${release%.*}"; ver="${nv%%-*}"; rel="${nv#*-}"
   rpmfile="kernel-devel-${ver}-${rel}.${arch}.rpm"
+  if [ -f "${root}/utah-cache/fedora-kernel/${rpmfile}" ]; then
+    echo "Taking kernel-devel for ${release} from the kernel cache"
+    "$DNF" -y install "${root}/utah-cache/fedora-kernel/${rpmfile}"
+    return
+  fi
   url="https://kojipkgs.fedoraproject.org/packages/kernel/${ver}/${rel}/data/signed/${FEDORA_KEY_ID}/${arch}/${rpmfile}"
   echo "Taking kernel-devel for ${release} from ${url}"
   curl --retry 3 --retry-all-errors -fsSLo "/tmp/${rpmfile}" "$url"

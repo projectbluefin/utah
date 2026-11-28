@@ -209,7 +209,7 @@ medium build writes from the host needs the same treatment.
 
 Since 7.2, btrfs reads data through large folios, and without mainline
 `254e15591ee4` fs-verity then reports intact files as corrupt
-(`docs/skills/kernel-cache.md`, "The patched Fedora kernel"). A composefs root
+([kernel-cache.md](../../kernel-cache.md#fedoras-signed-distribution-kernel). A composefs root
 is nothing but fs-verity objects, so `UTAH_RAW_BACKEND=auto` (the default,
 and what scheduled and PR runs use) asks `scripts/kernel_verity.py`, run in
 the image against its own kernel and rpm database, before `bootc install`.
