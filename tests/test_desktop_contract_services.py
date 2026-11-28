@@ -302,6 +302,17 @@ class ServiceMaskParityTests(unittest.TestCase):
                 self.assertIn(path, files)
                 self.assertIn(path, file_contains)
 
+    def test_every_file_contains_path_is_a_required_file(self):
+        # The in-image verifier skips a file_contains check when the file is
+        # absent. Only a files list makes a missing file fail the build, so
+        # every file_contains path must also be in one.
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
+        required = set()
+        for section in ("branding", "configuration", "flatpak"):
+            required.update(contract[section].get("files", []))
+        missing = sorted(set(contract["configuration"]["file_contains"]) - required)
+        self.assertEqual(missing, [], "file_contains paths that no files list requires")
+
     def test_bluefin_cli_shims_are_shipped_and_required(self):
         # bluefin-cli replaces Common's bling (uwelcome stays the greeting).
         # Every pinned string must be in the file Utah overlays, or the image
