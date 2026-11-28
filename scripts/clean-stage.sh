@@ -86,7 +86,7 @@ clear_dir "${CLEAN_ROOT:?}/tmp"
 # /boot must ship empty: bootc deploys the kernel and initramfs from
 # /usr/lib/modules/<kver>/, and the installed system writes its own boot
 # entries. Two steps filled it before the temporary rebuild was removed. The
-# kernel cache's `rpm -U` of Utah's rebuilt kernel ran kernel-core's %posttrans
+# The old kernel cache's `rpm -U` of Utah's rebuilt kernel ran kernel-core's %posttrans
 # `kernel-install add`, whose
 # 20-grub.install (grub2-common) copies the kernel files into /boot and writes
 # a BLS Type #1 entry, /boot/loader/entries/<machine-id>-<kver>.conf, with the
