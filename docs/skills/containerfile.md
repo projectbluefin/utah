@@ -287,9 +287,9 @@ check enabled): nothing can change between the two (comment, `Containerfile`).
 backend but not by the composefs backend, whose composefs-boot reads
 `/boot/loader/entries/*.conf` as Type #1 boot entries. bootc then refuses a
 BLS install with `Setting up BLS boot: Found Type1 entries in /boot` (#1129).
-The entry came from the kernel cache: `install-fedora-kernel.sh install`
-runs `rpm -U`, kernel-core's `%posttrans` runs `kernel-install add`, and
-grub2-common's `20-grub.install` ignores `layout=ostree` and writes
+The entry came from the base image's kernel installation: kernel-core's
+`%posttrans` runs `kernel-install add`, and grub2-common's `20-grub.install`
+ignores `layout=ostree` and writes
 `/boot/loader/entries/<machine-id>-<kver>.conf` (options taken from the build
 runner's `/proc/cmdline`) plus copies of vmlinuz, initramfs, System.map,
 config and symvers. The OGC installer adds `/boot/vmlinuz-<release>`, which

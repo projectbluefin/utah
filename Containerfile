@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:7ab39d8c45f8aa748399bcf8d38826b06f00f8efc1e733f1424276a2142bef60
+ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:dd49f1ee822ae315ffa4a67dd6eed4126ef8da244311e757bb4fd77aa31b619a
 # The package factory publishes a complete, digest-addressable RPM repository.
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
@@ -102,7 +102,6 @@ COPY scripts/install-packages.py \
      scripts/verify-rpm-contract.py \
      scripts/build-gnome-extensions.sh \
      scripts/install-ogc-kernel.sh \
-     scripts/install-fedora-kernel.sh \
      scripts/install-nvidia.sh \
      scripts/clean-stage.sh \
      scripts/pin-build-mtimes.py \
@@ -211,11 +210,9 @@ ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807c
 # Common's recipes silently shadowed ours, so every override reverted
 # (issue #449). The `just` >= 1.56 floor is enforced by
 # tests/test_ujust_overrides.py.
-# The kernel check, first thing once the scripts are in place: every flavor
-# builds FROM the kernel cache image, whose distribution kernel is Fedora's
-# rebuilt with the btrfs fs-verity fix (scripts/install-fedora-kernel.sh). A
-# build on the pristine Hummingbird base would ship a kernel that reports
-# intact composefs objects on btrfs as corrupt, so it fails here instead.
+# Every flavor builds FROM the kernel cache image. Its OGC kernel and NVIDIA
+# module are reused from that image, while the distribution kernel comes from
+# the pinned Fedora-signed base image.
 RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopback,ro \
     --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
     cp -a /tmp/utah-inputs/usr/. /usr/ && \
@@ -224,7 +221,6 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 verify-rpm-contract.py:utah-verify-rpm-contract \
                 build-gnome-extensions.sh:utah-build-gnome-extensions \
                 install-ogc-kernel.sh:utah-install-ogc-kernel \
-                install-fedora-kernel.sh:utah-install-fedora-kernel \
                 install-nvidia.sh:utah-install-nvidia \
                 clean-stage.sh:utah-clean-stage \
                 pin-build-mtimes.py:utah-pin-build-mtimes \
@@ -240,7 +236,6 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 install-v4l2loopback.sh:utah-install-v4l2loopback; do \
       install -Dm 0755 "/tmp/utah-inputs/tmp/utah-scripts/${pair%%:*}" "/usr/local/libexec/${pair##*:}" || exit 1; \
     done && \
-    /usr/local/libexec/utah-install-fedora-kernel check && \
     cp -a /tmp/utah-inputs/tmp/utah-common/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-bluefin/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-brew/. / && \

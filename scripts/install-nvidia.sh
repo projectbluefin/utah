@@ -100,16 +100,10 @@ fi
 # attempt at a source build. It is needed only to compile against, so it goes in
 # here and comes out again below.
 #
-# Every image build starts FROM the kernel cache image (Containerfile.kernel),
-# and the Containerfile's `utah-install-fedora-kernel check` fails any build
-# whose base kernel is not Utah's patched rebuild of Fedora's. That kernel is in
-# no repository and not on Koji, so its kernel-devel comes from the cache, which
-# carries it in /utah-cache/fedora-kernel/. The cache's own builder installs
-# that kernel-devel before running this script, so it never needs to look. The
-# enabled repositories are tried after the cache. There used to be a third source, a Koji download checked against a
-# hash recorded here for one stock Fedora kernel; it could not match the
-# patched kernel and had gone stale, so it is gone. If neither source has it,
-# the cache image is broken and the right fix is rebuilding it.
+# Every image build starts from the kernel cache image (Containerfile.kernel),
+# which supplies the OGC kernel and cached NVIDIA installer. The base kernel is
+# Fedora's signed kernel from the pinned base image, so its kernel-devel is
+# installed from the enabled Fedora repositories when a module must be built.
 
 build_tree="/usr/lib/modules/${kernel}/build"
 installed_kernel_devel=""
@@ -134,17 +128,10 @@ ensure_toolchain() {
   toolchain_ready=1
   if [ ! -d "$build_tree" ]; then
     echo "No build tree at $build_tree; supplying kernel-devel-${kernel}"
-    # Utah's patched Fedora kernel (install-fedora-kernel.sh) is in no
-    # repository and not on Koji; the kernel cache carries its kernel-devel.
-    if [ -f "${CACHE_DIR}/fedora-kernel/kernel-devel-${kernel}.rpm" ]; then
-      "$DNF" -y install "${CACHE_DIR}/fedora-kernel/kernel-devel-${kernel}.rpm"
-      installed_kernel_devel="kernel-devel"
-    elif "$DNF" -y install "kernel-devel-${kernel}"; then
+    if "$DNF" -y install "kernel-devel-${kernel}"; then
       installed_kernel_devel="kernel-devel-${kernel}"
     else
-      echo "kernel-devel-${kernel} is neither in ${CACHE_DIR}/fedora-kernel/ nor in" >&2
-      echo "the enabled repositories. Image builds start FROM the kernel cache" >&2
-      echo "image, which carries it; rebuild that image (just build-kernel-cache)." >&2
+      echo "kernel-devel-${kernel} is not available in the enabled repositories." >&2
       diagnose
       exit 1
     fi
