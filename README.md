@@ -1,9 +1,9 @@
 # Utahraptor
 
 <!-- BEGIN E2E VERIFICATION -->
-[![Verified install desktop](https://github.com/projectbluefin/utah/raw/383170b1441f3b43f1d720eda3dd372121cd12a7/screenshots/14-first-boot-desktop.png)](https://github.com/projectbluefin/utah/tree/383170b1441f3b43f1d720eda3dd372121cd12a7)
+[![Verified install desktop](https://github.com/projectbluefin/utah/raw/bde8bb0784fc44993ebaab6f86a09a803d598b76/screenshots/14-first-boot-desktop.png)](https://github.com/projectbluefin/utah/tree/bde8bb0784fc44993ebaab6f86a09a803d598b76)
 
-*gnome-setup install test passed for commit `9661fbcc9f8f`. [CI run](https://github.com/projectbluefin/utah/actions/runs/46165616512) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/383170b1441f3b43f1d720eda3dd372121cd12a7).*
+*gnome-setup install test passed for commit `1bdb638b75f6`. [CI run](https://github.com/projectbluefin/utah/actions/runs/46181915551) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/bde8bb0784fc44993ebaab6f86a09a803d598b76).*
 <!-- END E2E VERIFICATION -->
 
 †Utahraptor ostrommaysi
@@ -114,7 +114,7 @@ Why this is still pre-alpha:
 - **Hardware, codecs, and drivers need real-world testing.** Intel/Linux Wi-Fi firmware and Intel media drivers are included, and the OGC kernel (`sched_ext`, `binderfs`) and open NVIDIA module compile, but hardware video decoding, Wi-Fi, and gaming flavors still need testing on physical machines (#383).
 - **The Wi-Fi password prompt can freeze the desktop on some laptops.** On at least one Intel AX201 machine, typing into the desktop's Wi-Fi password dialog stops GNOME Shell responding; the kernel and Wi-Fi stack keep running. Connect from a terminal instead: `sudo nmcli --ask device wifi connect <SSID>` (#354).
 - **CUDA is excluded** to save 7.68 GB in the base image. Use the included NVIDIA Container Toolkit to run CUDA inside containers.
-- **Dakota parity is incomplete.** Dakota ships kanata, systemd-boot with a signed chain, AppArmor, oo7, sudo-rs, libvirt/QEMU and more that Utah does not yet; see [`baselines/GAP.md`](baselines/GAP.md) and #1236.
+- **Dakota parity is incomplete.** Dakota boots through systemd-boot with a signed chain, which Utah does not have yet (#1225), and it confines with AppArmor where Utah keeps SELinux by owner decision (#1226). For the smaller gaps that remain, see [`baselines/GAP.md`](baselines/GAP.md) and #1236.
 
 See the [open issues](https://github.com/projectbluefin/utah/issues) to track progress or report bugs.
 

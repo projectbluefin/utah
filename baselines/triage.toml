@@ -170,7 +170,7 @@ lame = { status = "waived", reason = "Library utility: the LAME encoder CLI" }
 libflac = { status = "waived", reason = "Library utility: flac and metaflac" }
 speex = { status = "waived", reason = "Library utility: speexenc and speexdec (speex-tools)" }
 sbc = { status = "waived", reason = "Library utility: SBC codec test tools" }
-libbluray = { status = "waived", reason = "Library utility: libbluray test tools (libbluray-utils)" }
+libbluray = { status = "waived", reason = "Library utility: libbluray test tools (libbluray-utils); libbluray is installed" }
 ladspa-sdk = { status = "waived", reason = "Library utility: LADSPA example plugin tools" }
 fftw = { status = "waived", reason = "Library utility: FFTW wisdom generation tools" }
 "/usr/bin/yuvconvert" = { status = "waived", reason = "Library utility: libyuv's conversion test tool" }
@@ -184,7 +184,7 @@ openjpeg = { status = "waived", reason = "Library utility: OpenJPEG CLIs (openjp
 librsvg = { status = "waived", reason = "Library utility: rsvg-convert (librsvg2-tools)" }
 lcms = { status = "waived", reason = "Library utility: Little CMS transform tools (lcms2-utils); lcms is installed" }
 libgxps = { status = "waived", reason = "Library utility: XPS conversion tools (libgxps-tools)" }
-libpaper = { status = "waived", reason = "Library utility: paper size query CLI" }
+libpaper = { status = "waived", reason = "Library utility: paper size query CLI; libpaper is installed" }
 libmtp = { status = "waived", reason = "Library utility: libmtp example programs; Files reaches MTP devices through gvfs" }
 libnfs = { status = "waived", reason = "Library utility: libnfs userspace client tools; Utah mounts NFS with nfs-utils" }
 libplist = { status = "waived", reason = "Library utility: plist2json" }
@@ -212,7 +212,7 @@ libei = { status = "waived", reason = "Library utility: input debugging tool (li
 libevdev = { status = "waived", reason = "Library utility: input debugging tool (libevdev-utils)" }
 libinput = { status = "waived", reason = "Library utility: mouse-dpi-tool and touchpad-edge-detector (libevdev-utils)" }
 libwacom = { status = "waived", reason = "Library utility: tablet database query tools (libwacom-utils)" }
-sonic = { status = "waived", reason = "Library utility: sonic's speech speed CLI" }
+sonic = { status = "waived", reason = "Library utility: sonic's speech speed CLI; sonic is installed" }
 bluez = { status = "waived", reason = "Library utility: BlueZ l2ping, l2test and rctest test tools" }
 "/usr/bin/isotest" = { status = "waived", reason = "Library utility: BlueZ ISO channel test tool" }
 libgusb = { status = "waived", reason = "Library utility: gusbcmd" }
