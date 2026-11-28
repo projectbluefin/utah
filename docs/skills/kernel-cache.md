@@ -21,11 +21,13 @@ metadata:
 
 # Kernel Cache
 
-Every flavor builds on the kernel cache image. It carries two things built once
+Every flavor builds on the kernel cache image. It carries three things built once
 because they are not shipped by the base image:
 
 - **The OGC kernel** for `gaming` and `nvidia-gaming`.
 - **NVIDIA's open module** for `nvidia` and `nvidia-gaming`.
+- **Fedora's `kernel-devel` package** for the base kernel, so module builds do
+  not depend on Fedora retaining superseded kernels in its repositories.
 
 The OGC build takes about half an hour and the module takes several minutes.
 Neither depends on what the image build does -- only on the pinned base image
@@ -83,7 +85,7 @@ and not otherwise, so it is a hash of exactly those inputs (header comment,
   produces a different kernel.
 - `packages/RPM-GPG-KEY-redhat-release-2` and
   `packages/RPM-GPG-KEY-fedora-44-primary` -- the keys the builder verifies
-  Hummingbird's RPMs and the Fedora kernel source RPM with.
+  Hummingbird's and Fedora's builder RPMs with.
 
 Editing any of them changes the hash and forces a rebuild, comment-only
 edits included. That is deliberate: the key can only ever rebuild something
@@ -123,9 +125,11 @@ and so in `just check`.
 
 The cache image is the same base image plus a `/utah-cache` directory of
 archives (comment, `Containerfile.kernel`). The install scripts find the
-archives under `/utah-cache` and unpack them. With no cache present -- a
-local `just build-ghcr`, or the cache image's own build -- the same scripts
-compile from source, so there is no second implementation to drift.
+archives under `/utah-cache` and unpack them. The Fedora `kernel-devel` RPM is
+captured while the cache image is built, before Fedora can retire it from the
+repository. With no cache present -- a local `just build-ghcr`, or the cache
+image's own build -- the same scripts compile from source, so there is no
+second implementation to drift.
 
 `nvidia-gaming` is the superset: it produces a module for the base kernel
 and one for the OGC kernel, so a single cache image serves all three flavors
