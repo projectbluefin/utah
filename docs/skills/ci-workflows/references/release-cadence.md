@@ -3,8 +3,13 @@
 The cadence is RFC'd in #336. What runs today:
 
 - Open pull requests against `main`, never `testing`. `sync-main-to-testing.yml`
-  resets `testing` to `main` on every push to `main` and again nightly on its
-  own `20 22 * * *` schedule, so a commit merged straight into `testing` is
+  resets `testing` to `main` on every push to `main` that can change the image
+  and again nightly on its own `20 22 * * *` schedule. A push that touches only
+  `README.md`, `docs/` (except `docs/agent/`), `site/`, `baselines/`, `tests/`
+  or the installer track starts no sync: it reaches `testing` with the next
+  push that does, or with the nightly run (see
+  [kernel-and-build](kernel-and-build.md#sync-main-to-testing)). Because of
+  that reset, a commit merged straight into `testing` is
   orphaned: #404 was lost this way and had to be re-landed. `build.yml` runs on
   every pull request and declares `push: branches: [testing]`, but that trigger
   is not how a `main` commit reaches the image tags: the sync pushes `testing`
@@ -13,8 +18,8 @@ The cadence is RFC'd in #336. What runs today:
   build explicitly (`gh workflow run build.yml --ref testing`) once the sync
   job returns, which is the path that actually produces the images.
 - `:testing` is the latest E2E-green commit, not the branch tip, and it only
-  moves forward. The tags move in `post-testing-e2e.yml`, after the LUKS ISO
-  matrix (run on the production ISO it retains) and the testsuite matrix
+  moves forward. The tags move in `post-testing-e2e.yml`, after every flavor's
+  `gnome-setup` install job (#1569) and the testsuite matrix
   both pass (#1329), and only if the tested
   commit is the promoted commit or a descendant of it
   (`scripts/promotion-ratchet.py`; see `iso-e2e.md`). Merges to `main` while an
