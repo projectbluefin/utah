@@ -72,8 +72,8 @@ if ! IMAGE_NAME="$(python3 "${FLAVORS_PY}" image "${FLAVOR}")"; then
 fi
 
 # Match build-ghcr's cache route, resolving it once for both builds. Every
-# flavor builds on the kernel cache image (its patched Fedora kernel; the
-# OGC/NVIDIA archives for the rest), so a build on the pristine base would test
+# flavor builds on the kernel cache image (Fedora's signed kernel plus the
+# OGC/NVIDIA archives), so a build on the pristine base would test
 # an image CI never ships -- and fail the Containerfile's kernel check. Only
 # explicit local BASE_IMAGE overrides are unsigned development input.
 BASE_IMAGE="${BASE_IMAGE:-ghcr.io/${REPO_ORGANIZATION,,}/utah-kernel-cache:$(./scripts/kernel-cache-tag.sh)}"

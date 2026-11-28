@@ -128,7 +128,11 @@ ensure_toolchain() {
   toolchain_ready=1
   if [ ! -d "$build_tree" ]; then
     echo "No build tree at $build_tree; supplying kernel-devel-${kernel}"
-    if "$DNF" -y install "kernel-devel-${kernel}"; then
+    kernel_devel_rpm="${CACHE_DIR}/fedora-kernel/kernel-devel-${kernel}.rpm"
+    if [ -f "$kernel_devel_rpm" ]; then
+      "$DNF" -y install "$kernel_devel_rpm"
+      installed_kernel_devel="kernel-devel-${kernel}"
+    elif "$DNF" -y install "kernel-devel-${kernel}"; then
       installed_kernel_devel="kernel-devel-${kernel}"
     else
       echo "kernel-devel-${kernel} is not available in the enabled repositories." >&2
