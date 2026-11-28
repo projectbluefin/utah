@@ -166,9 +166,9 @@ The per-component inventory, the evidence and the upstream route for each
 piece are in
 [kernel-cache/references/secure-boot.md](kernel-cache/references/secure-boot.md).
 In short: Fedora shim (Microsoft UEFI CA) loads Fedora GRUB (Fedora CA), which
-is valid, then refuses the kernel, because every flavor boots Utah's rebuilt
-Fedora kernel (`*.utah1`) or the unsigned OGC kernel; and the out-of-tree
-modules (NVIDIA open, v4l2loopback) are unsigned, so lockdown refuses them.
+is valid, then refuses Fedora's signed distribution kernel because the out-of-tree
+modules (NVIDIA open, v4l2loopback) are unsigned, and it refuses the unsigned
+OGC kernel too, so lockdown refuses those modules.
 
 ## Install medium (gnome-setup)
 
