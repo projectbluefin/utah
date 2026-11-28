@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-27",
+  "generated_at": "2026-11-28",
   "generator": "scripts/generate-site-data.py",
   "groups": [
     {
@@ -430,7 +430,6 @@
         "wireless-regdb",
         "words",
         "wpa_supplicant",
-        "xcb-util-cursor",
         "xdg-utils",
         "xmlsec1",
         "xxd",
@@ -490,7 +489,7 @@
     }
   ],
   "totals": {
-    "installed": 433,
+    "installed": 432,
     "unavailable": 5
   },
   "unavailable": [
