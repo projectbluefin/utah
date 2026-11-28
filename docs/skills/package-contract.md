@@ -389,9 +389,9 @@ re-measuring and dropping the entry `check` reports as no longer a gap.
 Runtime libraries can be absent from `GAP.md` when they install no user-visible
 path. Add one to `[parity]` only when a named Utah package loads it at runtime;
 otherwise leave it out and document the skipped consumer decision next to the
-manifest. Utility commands that Dakota exposes through an unsplit library
-element remain separate `waived` entries when they are gaps. Header-only
-dependencies such as `spice-protocol` are not install-contract entries.
+manifest. Track related utility commands separately as waivers when they are gaps.
+Header-only dependencies such as `spice-protocol` are not install-contract
+entries and do not belong in `baselines/triage.toml`.
 
 A file the shared image dropped is waived instead: the other image still
 ships it, so the item is a gap Utah cannot close by shipping anything. Record
