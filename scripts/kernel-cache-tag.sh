@@ -26,7 +26,7 @@ cd "$(dirname "$0")/.."
   cat scripts/install-ogc-kernel.sh scripts/install-nvidia.sh
   cat packages/hummingbird.repo packages/fedora-44.repo
   # The builder imports these keys to verify Hummingbird's and Fedora's builder
-  # RPMs, so a rotated key is a different build root
+  # RPMs, so a rotated key is a different build root.
   # (tests/test_kernel_cache_key.py enforces it).
   cat packages/RPM-GPG-KEY-redhat-release-2 packages/RPM-GPG-KEY-fedora-44-primary
 } | sha256sum | cut -c1-16
