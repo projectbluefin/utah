@@ -136,7 +136,7 @@ jobs:
       #
       # The set is split in two here. Every flavor builds on the kernel cache
       # image (Fedora's signed kernel; the OGC kernel and NVIDIA module for the
-      # the rest). They are still submitted as two separate matrices below: the
+      # rest). They are still submitted as two separate matrices below: the
       # reusable build keys cancel-in-progress on brand_name, and main's
       # required check names its own call.
       - name: Resolve the image flavors
