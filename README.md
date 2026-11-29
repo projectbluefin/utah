@@ -66,11 +66,14 @@ Utah is built across two repositories:
 - **Testing-channel install medium:** [`ghcr.io/projectbluefin/utah-installer`](https://github.com/projectbluefin/utah/pkgs/container/utah-installer) (`testing` tag), the same medium built weekly and on demand from `:testing`, published as a zstd-compressed OCI artifact. The GUI writers above do not decode zstd, so write it from a terminal; `--long=31` is required because it was compressed with it. The artifact carries a keyless signature made by the workflow that published it, so verify it before pulling; the checksum inside the artifact cannot do this job, because whoever replaces the artifact replaces the checksum with it:
 
   ```sh
+  # Resolve the tag once, then verify and pull that digest, so a tag moved
+  # between the two commands cannot swap the artifact after the check.
+  ref=ghcr.io/projectbluefin/utah-installer@$(oras resolve ghcr.io/projectbluefin/utah-installer:testing)
   # Refuse a medium this repository's publish workflow did not sign.
-  cosign verify ghcr.io/projectbluefin/utah-installer:testing \
+  cosign verify "$ref" \
     --certificate-identity https://github.com/projectbluefin/utah/.github/workflows/publish-installer.yml@refs/heads/main \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
-  oras pull ghcr.io/projectbluefin/utah-installer:testing
+  oras pull "$ref"
   sha256sum -c medium.zst.sha256
   zstd -dc --long=31 medium.zst | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
   ```

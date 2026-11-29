@@ -217,6 +217,18 @@ class AllowlistTests(SignedPublishTestCase):
         self.write_allowlist("# a signed digest retag\npublish.yml: job publish\n")
         self.assertEqual(self.find(), [])
 
+    def test_a_command_scoped_entry_does_not_exempt_a_second_publisher(self):
+        # The entry names the command it excuses, so another publishing step
+        # added to the same job changes the finding text and fails the gate.
+        self.write_workflow(publish_workflow(
+            'skopeo copy --all --preserve-digests "docker://$ref" "docker://${ref%@*}:testing"\n'
+            "gh release upload v1 medium.zst"
+        ))
+        self.write_allowlist(
+            "# a signed digest retag\npublish.yml: job publish: skopeo copy publishes\n"
+        )
+        self.assertEqual(len(self.find()), 1)
+
     def test_a_comment_in_the_allowlist_is_not_an_entry(self):
         self.write_allowlist("# publish.yml: job publish because it is a retag\n")
         self.assertEqual(len(self.find()), 1)
@@ -252,7 +264,10 @@ class ShippedTreeTests(unittest.TestCase):
             line for line in (ROOT / ".github/signed-publish-allowlist.txt").read_text().splitlines()
             if line.strip() and not line.strip().startswith("#")
         ]
-        self.assertEqual(entries, ["post-testing-e2e.yml: job promote-to-testing"])
+        self.assertEqual(
+            entries,
+            ["post-testing-e2e.yml: job promote-to-testing: skopeo copy publishes"],
+        )
         run = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
         step = "\n".join(
             s.get("run", "") for s in run["jobs"]["promote-to-testing"]["steps"]
@@ -266,7 +281,15 @@ class ShippedTreeTests(unittest.TestCase):
         # pushes new bytes would not qualify and must sign instead.
         run = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
         steps = "\n".join(s.get("run", "") for s in run["jobs"]["promote-to-testing"]["steps"])
-        for command in ("podman push", "oras push", "docker push", "build-ghcr"):
+        for command in (
+            "podman push",
+            "oras push",
+            "docker push",
+            "build-ghcr",
+            "gh release upload",
+            "aws s3 cp",
+            "rclone copy",
+        ):
             self.assertNotIn(command, steps)
 
 
