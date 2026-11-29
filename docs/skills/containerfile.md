@@ -271,6 +271,11 @@ in the same RUN layer that unpacked the tree, where a deletion actually
 shrinks the layer. A later layer's whiteout only helps after chunkah
 rechunks, and a local `just medium` installs the un-rechunked layers as they are.
 
+The staged base module is copied into the image only in the non-`main` arms of
+the flavor step. Keeping it out of the shared prefix is required because
+`main` enables kernel lockdown and verifies every shipped module's signature;
+the staged `v4l2loopback.ko` is intentionally unsigned.
+
 After the final NVIDIA, OGC, and v4l2loopback package steps, the flavor layer
 runs `utah-regenerate-initramfs`. The helper selects the exact bootc kernel,
 promotes the OGC kernel for gaming flavors, rebuilds that release's initramfs,

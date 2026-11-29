@@ -252,7 +252,6 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
     cp -a /tmp/utah-inputs/tmp/utah-artwork/. / && \
     mv /usr/share/ublue-os/just/00-entry.just /usr/share/ublue-os/just/00-common.just && \
     cp -a /tmp/utah-inputs/tmp/utah-local/. / && \
-    cp -a /tmp/utah-v4l2loopback/. / && \
     rm -rf /tmp/utah-scripts /tmp/utah-common /tmp/utah-bluefin /tmp/utah-brew /tmp/utah-artwork /tmp/utah-local /tmp/utah-lockdown && \
     curl -fsSL --retry 5 --retry-all-errors "${GENERIC_LOGOS_URL}" -o /tmp/generic-logos.rpm && \
     echo "${GENERIC_LOGOS_SHA256}  /tmp/generic-logos.rpm" | sha256sum --check --strict && \
@@ -418,6 +417,7 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
 # in the step that copies Common's files, reaches every flavor.
 RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages,ro \
     --mount=type=bind,from=inputs,source=/tmp/utah-nvidia,target=/tmp/utah-nvidia,ro \
+    --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopback,ro \
     --mount=type=bind,from=inputs,source=/tmp/utah-lockdown,target=/tmp/utah-lockdown,ro \
     case "${IMAGE_FLAVOR}" in \
       gaming|nvidia-gaming) /usr/local/libexec/utah-install-ogc-kernel ;; \
@@ -432,7 +432,8 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     case "${IMAGE_FLAVOR}" in \
       main) cp -a /tmp/utah-lockdown/. / && \
         /usr/local/libexec/utah-verify-module-signatures ;; \
-      nvidia|gaming|nvidia-gaming) /usr/local/libexec/utah-install-v4l2loopback base ;; \
+      nvidia|gaming|nvidia-gaming) cp -a /tmp/utah-v4l2loopback/. / && \
+        /usr/local/libexec/utah-install-v4l2loopback base ;; \
       *) echo "Unknown Utah image flavor: ${IMAGE_FLAVOR}" >&2; exit 2 ;; \
     esac && \
     case "${IMAGE_FLAVOR}" in \
