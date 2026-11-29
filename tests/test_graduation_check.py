@@ -11,7 +11,9 @@ per-criterion graduation overrides.
 from __future__ import annotations
 
 import importlib.util
+import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -91,6 +93,30 @@ class GradeRunsTests(unittest.TestCase):
         self.assertFalse(result["ready"])
         self.assertEqual(result["consecutive_passes"], 0)
 
+    def test_runs_without_gate_evidence_do_not_break_streak(self):
+        runs = [run(None), run("success"), run("success")]
+        result = gc.grade_runs(runs, {**BAR, "required_consecutive_passes": 2})
+        self.assertEqual(result["consecutive_passes"], 2)
+        self.assertEqual(result["runs_seen"], 2)
+        self.assertTrue(result["ready"])
+
+    def test_cancelled_runs_are_noise(self):
+        runs = [run("cancelled")] + [run("success")] * 9
+        result = gc.grade_runs(runs, BAR)
+        self.assertEqual(result["failure_rate"], 0.0)
+        self.assertEqual(result["runs_seen"], 9)
+
+    def test_completed_noise_run_does_not_break_streak(self):
+        runs = [run("skipped"), run("success"), run("success"),
+                run("success")]
+        result = gc.grade_runs(runs, BAR)
+        self.assertEqual(result["consecutive_passes"], 3)
+        self.assertEqual(result["failure_rate"], 0.0)
+
+    def test_timed_out_counts_as_failure(self):
+        result = gc.grade_runs([run("timed_out"), run("success")], BAR)
+        self.assertEqual(result["failure_rate"], 0.5)
+
 
 class GraduationBarTests(unittest.TestCase):
     def test_overrides_applied(self):
@@ -132,6 +158,58 @@ class GateJobConclusionTests(unittest.TestCase):
         with patch.object(gc, "_http_get_json",
                           side_effect=lambda url, token: {"jobs": jobs}):
             self.assertIsNone(gc._run_gate_conclusion("t", run, "e2e"))
+
+
+class FetchWorkflowRunsTests(unittest.TestCase):
+    def test_run_started_at_populates_started_at(self):
+        workflow = {
+            "workflow_runs": [{
+                "status": "completed",
+                "run_started_at": "2026-11-29T04:08:17Z",
+                "id": 42,
+                "jobs_url": "https://api.github.com/jobs",
+            }]
+        }
+
+        with patch.object(gc, "_http_get_json",
+                          side_effect=[workflow, {"jobs": [
+                              {"name": "e2e", "conclusion": "success"},
+                          ]}]):
+            runs = gc.fetch_workflow_runs(
+                "t", "o", "r", ".github/workflows/test.yml", 20, "e2e")
+
+        self.assertEqual(runs[0]["started_at"], "2026-11-29T04:08:17Z")
+
+
+class MainTests(unittest.TestCase):
+    def test_main_reports_ready_gate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github").mkdir()
+            (root / ".github" / "green-criteria.yml").write_text(
+                "graduation:\n"
+                "  required_consecutive_passes: 2\n"
+                "  maximum_failure_rate: 0.1\n"
+                "  lookback_runs: 20\n"
+                "criteria:\n"
+                "  - id: composefs_lifecycle\n"
+                "    enforcement: advisory\n"
+                "    gates:\n"
+                "      - workflow: .github/workflows/test.yml\n"
+                "        job: e2e\n")
+            runs = [run("success"), run("success")]
+            output = io.StringIO()
+            with patch("os.chdir", side_effect=lambda path: None), \
+                    patch.object(gc, "load_spec",
+                                 return_value=gc.load_spec(root)), \
+                    patch.object(gc, "fetch_workflow_runs",
+                                 return_value=runs), \
+                    patch("sys.stdout", output):
+                with patch.object(Path, "resolve", return_value=root):
+                    self.assertEqual(gc.main(["--repo", "o/r", "--token", "t"]),
+                                     0)
+
+        self.assertIn("READY to promote: composefs_lifecycle", output.getvalue())
 
 
 if __name__ == "__main__":
