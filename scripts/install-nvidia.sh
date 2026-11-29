@@ -43,6 +43,7 @@ set -euo pipefail
 flavor="$1"
 DNF="$(command -v dnf5 || command -v dnf)"
 CACHE_DIR="${UTAH_KERNEL_CACHE_DIR:-/utah-cache}"
+FEDORA_KEY="/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary"
 # Set when this is the cache image building its own contents: compile the
 # modules, archive them, and stop short of installing the userspace.
 modules_only="${UTAH_NVIDIA_MODULES_ONLY:-}"
@@ -130,6 +131,11 @@ ensure_toolchain() {
     echo "No build tree at $build_tree; supplying kernel-devel-${kernel}"
     kernel_devel_rpm="${CACHE_DIR}/fedora-kernel/kernel-devel-${kernel}.rpm"
     if [ -f "$kernel_devel_rpm" ]; then
+      rpmkeys --import "$FEDORA_KEY"
+      rpmkeys --checksig "$kernel_devel_rpm" | grep -q 'signatures OK' || {
+        echo "kernel-devel signature check failed: $kernel_devel_rpm" >&2
+        exit 1
+      }
       "$DNF" -y install "$kernel_devel_rpm"
       installed_kernel_devel="kernel-devel-${kernel}"
     elif "$DNF" -y install "kernel-devel-${kernel}"; then
