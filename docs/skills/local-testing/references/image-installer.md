@@ -5,7 +5,8 @@ The GNOME OS-style install path of
 path since the fisherman live ISO was removed (#1569). Post-Testing E2E's
 `gnome-setup` job runs this workflow on every tested digest and
 `promote-to-testing` needs it; `publish-installer.yml` publishes the medium
-without the CI debug kargs. Tracking issue: #1403. History: spike #1399.
+without the CI debug kargs and signs the digest it pushes (#1726). Tracking
+issue: #1403. History: spike #1399.
 
 ## What it builds
 
@@ -443,6 +444,37 @@ sudo bash iso/raw/build-hybrid-iso.sh output/medium.raw output/medium.iso
 
 Without `UTAH_RAW_LIVE_KARGS=utah.live.debug` the live user has no
 password and there is no sshd. The ISO needs Secure Boot off.
+
+### Publishing and verifying
+
+`publish-installer.yml` (weekly Monday 09:41 UTC, dispatch from `main`)
+publishes the same medium to `ghcr.io/projectbluefin/<image>-installer` as an
+OCI artifact: `medium.zst` compressed `zstd -19 --long=31` plus
+`medium.zst.sha256`, pushed by oras with tags `testing` and
+`testing-YYYYMMDD`. It then signs the digest oras reported with keyless
+`cosign sign` (the job holds `packages: write` and `id-token: write`) and
+verifies the signature against
+`publish-installer.yml@refs/heads/main` before the job ends (#1726). The run
+refuses any ref but `refs/heads/main`: that identity is what the README's
+verify command checks, so publishing from another branch would produce a
+medium no documented command can vouch for.
+
+A consumer verifies before pulling, because the checksum travels inside the
+artifact it is meant to vouch for:
+
+```bash
+cosign verify ghcr.io/projectbluefin/utah-installer:testing \
+  --certificate-identity https://github.com/projectbluefin/utah/.github/workflows/publish-installer.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+oras pull ghcr.io/projectbluefin/utah-installer:testing
+sha256sum -c medium.zst.sha256
+zstd -dc --long=31 medium.zst | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+`scripts/check-signed-publish.py` in `just check` fails a workflow job that
+publishes without granting `id-token: write` and signing in that same job, so
+the next publishing step cannot land unsigned
+(`.github/signed-publish-allowlist.txt` holds the exceptions, with reasons).
 
 ### Try it in a VM
 

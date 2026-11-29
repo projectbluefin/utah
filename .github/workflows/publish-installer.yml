@@ -17,7 +17,11 @@ name: Publish installer medium
 #      format measure_medium.py benchmarks, write a SHA-256 checksum, and push
 #      both with oras (v1.4.0) as an OCI artifact to
 #      ghcr.io/projectbluefin/<image>-installer, tags testing and
-#      testing-YYYYMMDD.
+#      testing-YYYYMMDD;
+#   5. sign the pushed digest with cosign, keyless, so the signature names this
+#      workflow on main (#1726). The checksum pushed beside the artifact cannot
+#      do that job: whoever can overwrite the artifact can overwrite the
+#      checksum too. The README's verify command checks this identity.
 on:
   workflow_dispatch:
     inputs:
@@ -48,6 +52,17 @@ jobs:
         timeout-minutes: 10
         with:
           persist-credentials: false
+      # The signature is bound to this workflow on main: that is the identity
+      # the README tells people to verify. A dispatch from any other ref would
+      # sign under a different identity and publish a medium no documented
+      # command can vouch for, so refuse it now rather than after the build.
+      - name: Assert the publishing ref
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" != refs/heads/main ]; then
+            echo "::error::publish-installer signs as publish-installer.yml@refs/heads/main; dispatch it from main"
+            exit 1
+          fi
       - id: matrix
         timeout-minutes: 10
         env:
@@ -81,6 +96,10 @@ jobs:
       # Only this job can write: the OCI artifact is the whole point, and it
       # is not an OS image tag, so it needs packages: write, not a tag move.
       packages: write
+      # cosign sign --yes needs the GitHub OIDC token to mint the keyless
+      # certificate; without id-token: write the artifact is pushed and never
+      # signed, and the README's verify command can never pass (#1726).
+      id-token: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
@@ -119,6 +138,8 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s' "$GH_TOKEN" | oras login ghcr.io -u "$GH_ACTOR" --password-stdin
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Build the live-capable image layer
         timeout-minutes: 60
         env:
@@ -185,3 +206,15 @@ jobs:
             medium.zst:application/zstd medium.zst.sha256:text/plain)"
           echo "medium size: $(du -h "$WORK/medium.zst" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
           echo "published ghcr.io/projectbluefin/${IMAGE}-installer (digest ${DIGEST:0:20}…)" >> "$GITHUB_STEP_SUMMARY"
+          # Sign the digest the registry accepted, not the tag: a tag can be
+          # repointed, a digest cannot. cosign reads the Docker keychain, which
+          # is where `oras login` just wrote the ghcr credential (oras uses the
+          # same config.json format), so the signature push is authenticated.
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          cosign sign --yes "ghcr.io/projectbluefin/${IMAGE}-installer@${DIGEST}"
+          # Fail here rather than leave a signed-looking medium nobody can
+          # verify: this is the exact identity the README checks.
+          cosign verify "ghcr.io/projectbluefin/${IMAGE}-installer@${DIGEST}" \
+            --certificate-identity "https://github.com/projectbluefin/utah/.github/workflows/publish-installer.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          echo "signed ghcr.io/projectbluefin/${IMAGE}-installer@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
