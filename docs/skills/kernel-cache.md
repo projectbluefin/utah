@@ -1,7 +1,7 @@
 ---
 name: kernel-cache
 version: "1.0"
-last_updated: "2026-11-20"
+last_updated: "2026-11-29"
 id: kernel-cache
 one_line_purpose: Understand and rebuild the kernel cache image (patched Fedora kernel, OGC kernel, NVIDIA module).
 entry_point: docs/skills/kernel-cache.md
