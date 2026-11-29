@@ -31,10 +31,10 @@
 
 kanata = { status = "planned", area = "accessibility-input", issue = "#1222", reason = "#1297 installs kanata from the factory in place of input-remapper" }
 ydotool = { status = "planned", area = "accessibility-input", issue = "#1222", reason = "Installed from the factory with kanata (#1297)" }
-"/usr/lib/systemd/system/dakota-secure-boot-update.service" = { status = "planned", area = "boot", issue = "#1225" }
+"/usr/lib/systemd/system/dakota-secure-boot-update.service" = { status = "waived", area = "boot", issue = "#1225", reason = "maintains Dakota's own signing key and MOK; the 2026-11-20 owner decision rules out a Utah key, so Utah's chain is signed upstream instead (#1379, #1380, #1381)" }
 "/usr/lib/systemd/system/ublue-boot-timeout.service" = { status = "planned", area = "boot", issue = "#1225", reason = "#1728 adds the unit; closes on the next baseline that measures it" }
-genpeimg = { status = "planned", area = "boot", issue = "#1225", reason = "PE image tooling for the signed systemd-boot chain" }
-efivar = { status = "planned", area = "boot", issue = "#1225", reason = "efisecdb manages Secure Boot signature databases" }
+genpeimg = { status = "waived", area = "boot", issue = "#1225", reason = "PE image tooling that signs EFI binaries with a local key; Utah signs nothing itself, systemd-boot and module signing come from Fedora and Hummingbird (#1380, #1381)" }
+efivar = { status = "waived", area = "boot", issue = "#1225", reason = "efisecdb edits the Secure Boot signature databases, which is key and MOK management Utah deliberately does not do (2026-11-20 owner decision)" }
 oo7-cli = { status = "planned", area = "auth-security", issue = "#1227", reason = "#1304 installs it" }
 oo7-daemon = { status = "planned", area = "auth-security", issue = "#1227", reason = "#1304 installs it from the factory in place of gnome-keyring" }
 oo7-portal = { status = "planned", area = "auth-security", issue = "#1227", reason = "#1304 installs it" }

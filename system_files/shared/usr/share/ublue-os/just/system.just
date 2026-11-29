@@ -2,9 +2,14 @@
 # Vendored from projectbluefin/dakota bf271777 files/just-overrides/system.just
 # (#1231). Utah edits:
 #   - rebase-helper switches between Utah's images and streams;
-#   - enroll-secure-boot-key, secure-boot-status, check-anticheat and
-#     reseal-tpm-unlock are stubs: they drive Dakota's signed systemd-boot
-#     chain (/usr/libexec/dakota-secure-boot), which Utah adopts in #1225;
+#   - enroll-secure-boot-key fails on purpose and asks for no key: Utah has
+#     none of its own (2026-11-20 owner decision, #1225). shim and GRUB are
+#     Fedora's, and the kernel, systemd-boot and module signing are taken
+#     upstream (#1379, #1380, #1381);
+#   - secure-boot-status, check-anticheat and reseal-tpm-unlock report and
+#     reseal this machine's own chain through /usr/local/libexec/utah-secure-boot
+#     (UTAH_SECURE_BOOT replaces that path, which the tests use), instead of
+#     driving Dakota's signed systemd-boot chain;
 #   - toggle-network-monitoring is a stub: Utah ships no nethogs mount unit;
 #   - user-facing text names Utah, not Dakota, where it describes the image.
 # Utah-specific behaviour lives in 60-custom.just, which overrides recipes here.
@@ -288,29 +293,28 @@ rebase-helper:
     sudo bootc switch "${TARGET}"
     reboot_prompt
 
-# Set up Secure Boot: install the signed boot chain and enroll the image key
+# Explain why Utah has no Secure Boot key of its own to enroll
 [group('System')]
 enroll-secure-boot-key:
     #!/usr/bin/env bash
-    echo "Utah boots shim and GRUB; the signed systemd-boot chain and its key arrive with" >&2
-    echo "https://github.com/projectbluefin/utah/issues/1225 (module signing: #395)." >&2
+    echo "There is no Utah Secure Boot key to enroll, and none is needed." >&2
+    echo "This chain is Fedora's: shim and GRUB come from Fedora, and the signature on" >&2
+    echo "the kernel, systemd-boot and out-of-tree modules is being taken upstream in" >&2
+    echo "Fedora and Hummingbird (projectbluefin/utah#1379, #1380, #1381)." >&2
+    echo "Run 'ujust secure-boot-status' to see what this machine trusts today." >&2
     exit 1
 
-# Show the Secure Boot setup: shim, boot entry, the image key and lockdown
+# Show the Secure Boot chain as booted: firmware, loader, kernel and module signatures, lockdown
 [group('System')]
 secure-boot-status:
     #!/usr/bin/env bash
-    echo "Utah's signed systemd-boot chain is not shipped yet (projectbluefin/utah#1225)." >&2
-    echo "For the firmware state, run: mokutil --sb-state" >&2
-    exit 1
+    exec "${UTAH_SECURE_BOOT:-/usr/local/libexec/utah-secure-boot}" status
 
 # Check whether this system meets Easy Anti-Cheat for Linux v2 requirements
 [group('System')]
 check-anticheat:
     #!/usr/bin/env bash
-    echo "The anti-cheat check reads Dakota's signed boot chain, which Utah adopts in" >&2
-    echo "https://github.com/projectbluefin/utah/issues/1225." >&2
-    exit 1
+    exec "${UTAH_SECURE_BOOT:-/usr/local/libexec/utah-secure-boot}" anticheat
 
 # Allow per-process network statistics (Mission Center, nethogs) for all users
 [group('System')]
@@ -323,9 +327,7 @@ toggle-network-monitoring:
 [group('System')]
 reseal-tpm-unlock:
     #!/usr/bin/env bash
-    echo "Resealing follows Dakota's signed systemd-boot chain, which Utah adopts in" >&2
-    echo "https://github.com/projectbluefin/utah/issues/1225." >&2
-    exit 1
+    exec "${UTAH_SECURE_BOOT:-/usr/local/libexec/utah-secure-boot}" reseal
 
 # Show current kernel parameters and explain how to add persistent ones
 [group('System')]

@@ -47,6 +47,46 @@ The GitHub repositories are hand-refreshed mirrors of the GitLab ones, used to
 stage the proposals. When a proposal is filed on GitLab its mirror PR is
 closed, and its row should link the GitLab MR, which is where review happens.
 
+## What a running machine reports
+
+`ujust secure-boot-status` prints the chain as booted, read from firmware
+state, the ESP and the running kernel, never from a manifest. It replaced a
+stub that told users to enroll a key Utah does not have:
+
+| Line | Read from | What it says |
+| --- | --- | --- |
+| Firmware | `mokutil --sb-state`, else the `SecureBoot` EFI variable | Whether firmware verification is on. `setup mode` means no platform key, so nothing is verified. |
+| Boot loader | `bootctl status` (`Product:`), else `LoaderInfo` | The loader that handed over: `GRUB 2.12` on an installed Utah system. |
+| Kernel | `sbverify --list` when installed, else the PE certificate table of `/usr/lib/modules/$(uname -r)/vmlinuz`, falling back to `/boot/vmlinuz-$(uname -r)` | Whether the booted kernel carries a signature. bootc deploys the kernel from the first path; an installed system's `/boot` holds the deployment (`/bootc_composefs-<digest>/vmlinuz` on the composefs backend) and the image ships it otherwise empty. Today's rebuild is unsigned; Fedora's signed kernel is the fix (#1379). |
+| Lockdown | `/sys/kernel/security/lockdown`, `lockdown=` in `/proc/cmdline` | The active lockdown level, and whether a karg asked for it. |
+| Modules | `lsmod`, `modinfo -n`, `modinfo -F signer` | Every loaded module outside `.../kernel/` and its signer; the in-tree ones are signed with the kernel image. `nvidia` and `v4l2loopback` are unsigned today. |
+
+`ujust check-anticheat` reads the first and fourth of those and names whichever
+of Easy Anti-Cheat for Linux v2's two requirements -- Secure Boot on, kernel
+lockdown active -- is missing. Both commands exit 0 on a machine that fails:
+they report the machine, they do not gate it.
+
+`ujust enroll-secure-boot-key` still exits 1 on purpose. There is no Utah key
+to enroll, and it says that instead of naming one.
+
+`ujust reseal-tpm-unlock` re-seals a LUKS2 root's TPM2 keyslot to PCR 7, the
+policy the gnome-setup medium installs (`TPM2PCRs=7`, [ADR-0001](../../../adr/0001-image-based-installer.md#update-tpm2-enrollment-and-recovery-key-1405)),
+so it is the reseal to run after the firmware's Secure Boot policy moves. It
+reads the encrypted filesystem from `/sysroot`, where an installed composefs
+(or ostree) system keeps it -- `/` itself is the composefs mount, so reading
+the root device from `/` found no block device and did nothing on exactly the
+installs the command exists for -- the same way `iso/raw/raw_e2e.py` does. It
+refuses before touching the disk when the root is not LUKS2 or no TPM 2.0 is
+present, and asks before it wipes the slot. If `systemd-cryptenroll` fails,
+the old slot's state is unknown: it tells you to check
+`cryptsetup luksDump` before rebooting and to keep the recovery key at hand,
+rather than claiming the slot was wiped.
+
+All three are `scripts/secure-boot.sh`, installed as
+`/usr/local/libexec/utah-secure-boot`. Its tests
+(`tests/test_secure_boot.py`) drive it against a fixture tree standing in for
+`/sys`, `/boot` and `/proc`.
+
 ## When a piece lands
 
 - **Fedora kernel with `254e15591ee4`** (`kernel-7.3.6-200.fc44` or a later
