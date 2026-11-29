@@ -135,8 +135,7 @@ jobs:
       # one place to narrow the set and three places to forget.
       #
       # The set is split in two here. Every flavor builds on the kernel cache
-      # image (its patched Fedora kernel; the OGC kernel and NVIDIA module for
-      # the rest). They are still submitted as two separate matrices below: the
+      # image. They are still submitted as two separate matrices below: the
       # reusable build keys cancel-in-progress on brand_name, and main's
       # required check names its own call.
       - name: Resolve the image flavors
@@ -159,12 +158,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "building $LIST on the kernel cache: main $MAIN, the rest $KERNEL"
 
-  # The patched Fedora kernel rebuild, the OGC kernel compile and the NVIDIA
-  # module build depend only on the base image, the kernel patches and the
-  # scripts that perform them, so they are hoisted out of the image build into
-  # an image of their own, tagged with a hash of exactly those inputs. When the
-  # tag already exists this job is a registry lookup; on a miss it is a couple
-  # of hours of compiling, paid once per change to those inputs.
+  # The kernel cache collects shared build artifacts in an image tagged with
+  # a hash of its inputs. A matching tag avoids rebuilding those artifacts.
   kernel_cache:
     needs: contract
     # Every flavor builds FROM this image. Never on a merge group: this job
@@ -280,8 +275,8 @@ jobs:
         if: always()
         run: rm -rf "${DOCKER_CONFIG}"
 
-  # main takes the kernel cache image as its base for the patched Fedora kernel
-  # (scripts/install-fedora-kernel.sh), so it waits for that job like the rest.
+  # main uses the kernel cache image as its base, so it waits for that job
+  # like the other flavors.
   build_main:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
