@@ -196,6 +196,12 @@ post-build verification workflows, not the complete workflow inventory:
   the E2E evidence recorded for the exact digests `:testing` points at, not on
   the `testing` branch tip, then hands the reusable release the
   commit-addressed source tags it verified.
+- `.github/workflows/graduation-check.yml` -- weekly and manual
+  measurement of advisory gates. `scripts/graduation-check.py` grades only
+  completed runs with a gate-job conclusion: missing jobs, cancelled runs,
+  skipped jobs and neutral jobs are noise, while failures and both GitHub
+  timeout spellings count against the bar. A ready report is advisory only;
+  promotion still requires a maintainer to review and change enforcement.
 - `.github/workflows/prow.yml` -- slash commands on issues and pull requests,
   roster authorization via `projectbluefin/.project/.github/workflows/prow-authorize.yml`,
   issue transfers via `prow-transfer.yml`, and label syncing via

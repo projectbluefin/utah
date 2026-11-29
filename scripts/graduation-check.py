@@ -30,10 +30,10 @@ from pathlib import Path
 import yaml
 
 # Conclusions that count as a failure for the failure-rate share.
-FAILURE_CONCLUSIONS = {"failure", "timedout", "action_required",
-                       "startup_failure", "cancelled"}
+FAILURE_CONCLUSIONS = {"failure", "timedout", "timed_out", "action_required",
+                       "startup_failure"}
 # Conclusions that are neither a pass nor a failure.
-NOISE_CONCLUSIONS = {"skipped", "neutral"}
+NOISE_CONCLUSIONS = {"skipped", "neutral", "cancelled"}
 
 
 def load_spec(root: Path) -> dict:
@@ -55,7 +55,12 @@ def grade_runs(runs, bar: dict) -> dict:
     (GitHub's conclusion string). Returns the metrics and whether the gate is
     ready to graduate.
     """
-    completed = [r for r in runs if r.get("status") == "completed"]
+    completed = [
+        r for r in runs
+        if r.get("status") == "completed"
+        and r.get("conclusion") is not None
+        and r.get("conclusion") not in NOISE_CONCLUSIONS
+    ]
     lookback = int(bar.get("lookback_runs", 20))
     needed = int(bar.get("required_consecutive_passes", 3))
     max_rate = float(bar.get("maximum_failure_rate", 0.10))
@@ -131,7 +136,7 @@ def fetch_workflow_runs(token, owner, repo, workflow, per_page: int,
         runs.append({
             "status": run.get("status"),
             "conclusion": _run_gate_conclusion(token, run, gate_job),
-            "started_at": run.get("started_at"),
+            "started_at": run.get("run_started_at") or run.get("started_at"),
             "run_id": run.get("id"),
         })
     return runs
