@@ -464,10 +464,13 @@ A consumer verifies before pulling, because the checksum travels inside the
 artifact it is meant to vouch for:
 
 ```bash
-cosign verify ghcr.io/projectbluefin/utah-installer:testing \
+# Resolve the tag once; verify and pull that digest, so a tag moved between the
+# two commands cannot swap the artifact after the signature was checked.
+ref=ghcr.io/projectbluefin/utah-installer@$(oras resolve ghcr.io/projectbluefin/utah-installer:testing)
+cosign verify "$ref" \
   --certificate-identity https://github.com/projectbluefin/utah/.github/workflows/publish-installer.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-oras pull ghcr.io/projectbluefin/utah-installer:testing
+oras pull "$ref"
 sha256sum -c medium.zst.sha256
 zstd -dc --long=31 medium.zst | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
 ```

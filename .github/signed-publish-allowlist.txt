@@ -10,4 +10,4 @@
 # build already signed (`--preserve-digests`), and signatures are stored by
 # digest, so the copy carries its signature with it. Signing again would make a
 # second signature for the same bytes.
-post-testing-e2e.yml: job promote-to-testing
+post-testing-e2e.yml: job promote-to-testing: skopeo copy publishes
