@@ -94,9 +94,29 @@ class SecureBootTests(unittest.TestCase):
     def calls(self):
         return self.log.read_text() if self.log.exists() else ""
 
-    def write_kernel(self, signed: bool, release: str | None = None):
+    def write_kernel(self, signed: bool, release: str | None = None, boot: bool = False):
         release = release or self.kernel_release
-        (self.root / "boot" / f"vmlinuz-{release}").write_bytes(pe_image(signed))
+        if boot:
+            image = self.root / "boot" / f"vmlinuz-{release}"
+        else:
+            # bootc deploys the kernel it boots from /usr/lib/modules/<release>/vmlinuz;
+            # an installed system's /boot is its own partition and carries no
+            # vmlinuz-<release> name.
+            image = self.root / "usr/lib/modules" / release / "vmlinuz"
+        image.parent.mkdir(parents=True, exist_ok=True)
+        image.write_bytes(pe_image(signed))
+
+    def mock_findmnt(self, mounts):
+        """mounts: mountpoint -> source, as `findmnt -nvo SOURCE <mountpoint>` answers.
+
+        A mountpoint the script does not ask about prints nothing (findmnt
+        exits 1), so the fixture cannot make one branch stand in for another.
+        """
+        lines = ["#!/usr/bin/bash"]
+        for target, source in mounts.items():
+            lines.append(f'if [[ "${{@: -1}}" == "{target}" ]]; then echo "{source}"; exit 0; fi')
+        lines.append("exit 1")
+        self.mock("findmnt", "\n".join(lines))
 
     def write_secure_boot_variable(self, value: int):
         (self.root / "sys/firmware/efi/efivars" / SECURE_BOOT_VARIABLE).write_bytes(
@@ -210,7 +230,25 @@ class SecureBootTests(unittest.TestCase):
         result = self.run_script("status")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("is missing or unreadable", result.stdout)
+        self.assertIn("no kernel image for", result.stdout)
+
+    def test_status_reads_the_kernel_bootc_deploys_from_usr_lib_modules(self):
+        """The installed layout: bootc deploys /usr/lib/modules/<release>/vmlinuz."""
+        self.write_kernel(signed=True)
+
+        result = self.run_script("status")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"usr/lib/modules/{self.kernel_release}/vmlinuz is signed",
+                      result.stdout)
+
+    def test_status_falls_back_to_the_boot_kernel_outside_a_bootc_deployment(self):
+        self.write_kernel(signed=False, boot=True)
+
+        result = self.run_script("status")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"boot/vmlinuz-{self.kernel_release} is unsigned", result.stdout)
 
     def test_status_reports_setup_mode(self):
         self.mock("mokutil", 'echo "SecureBoot enabled"\necho "Platform is in Setup Mode"')
@@ -258,7 +296,9 @@ class SecureBootTests(unittest.TestCase):
     # --- reseal-tpm-unlock -------------------------------------------------
 
     def setup_luks_root(self, luks_type="LUKS2", tpm=True, tokens="systemd-tpm2"):
-        self.mock("findmnt", "echo /dev/mapper/luks-test")
+        # An installed Utah system: / is the composefs mount and the encrypted
+        # filesystem sits under /sysroot (iso/raw/raw_e2e.py reads it there).
+        self.mock_findmnt({"/sysroot": "/dev/mapper/luks-test", "/": "composefs"})
         self.mock("sudo", 'echo "sudo $*" >> "$CALLS"\nexec "$@"')
         self.mock("cryptsetup",
                   f'if [[ "$1" == "status" ]]; then\n'
@@ -274,7 +314,7 @@ class SecureBootTests(unittest.TestCase):
             (self.root / "sys/class/tpm/tpm0").mkdir(parents=True)
 
     def test_reseal_leaves_an_unencrypted_root_alone(self):
-        self.mock("findmnt", "echo /dev/vda3")
+        self.mock_findmnt({"/sysroot": "/dev/vda3", "/": "composefs"})
 
         result = self.run_script("reseal")
 
@@ -283,13 +323,33 @@ class SecureBootTests(unittest.TestCase):
         self.assertNotIn("cryptenroll", self.calls())
 
     def test_reseal_leaves_a_root_that_is_not_a_block_device_alone(self):
-        self.mock("findmnt", "echo overlay")
+        # A live session's overlay: no /sysroot mount and no LUKS keyslot.
+        self.mock_findmnt({"/": "overlay"})
 
         result = self.run_script("reseal")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("not on a block device", result.stdout)
         self.assertNotIn("cryptenroll", self.calls())
+
+    def test_reseal_reads_the_encrypted_root_from_sysroot_on_a_composefs_install(self):
+        """The composefs install this command exists for: / is composefs, /sysroot is LUKS."""
+        self.setup_luks_root()
+
+        result = self.run_script("reseal")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("TPM2 keyslot of /dev/vda4 resealed to PCR 7", result.stdout)
+        self.assertIn("cryptenroll", self.calls())
+
+    def test_reseal_falls_back_to_slash_when_there_is_no_sysroot(self):
+        self.setup_luks_root()
+        self.mock_findmnt({"/": "/dev/mapper/luks-test"})
+
+        result = self.run_script("reseal")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("TPM2 keyslot of /dev/vda4 resealed to PCR 7", result.stdout)
 
     def test_reseal_leaves_a_luks1_root_alone(self):
         self.setup_luks_root(luks_type="LUKS1")
@@ -337,6 +397,20 @@ class SecureBootTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("Do not reboot without the recovery key", result.stderr)
+
+    def test_reseal_does_not_claim_the_slot_was_wiped_when_enrollment_fails(self):
+        """cryptenroll wipes the old slot only after enrolling, so a failure says so."""
+        self.setup_luks_root()
+        self.mock("systemd-cryptenroll",
+                  'echo "enroll $*" >> "$CALLS"\necho "Failed to prepare TPM2 enrollment" >&2\nexit 1')
+
+        result = self.run_script("reseal")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("systemd-cryptenroll failed", result.stderr)
+        self.assertIn("luksDump", result.stderr)
+        self.assertIn("recovery key", result.stderr)
+        self.assertNotIn("keyslot is gone", result.stderr)
 
 
 if __name__ == "__main__":

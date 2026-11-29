@@ -161,10 +161,22 @@ probe_loader() {
 kernel_detail=""
 
 probe_kernel() {
-    local image verdict=""
-    image="${BOOT}/vmlinuz-$(uname -r)"
-    if [[ ! -r "$image" ]]; then
-        kernel_detail="not checked (${image} is missing or unreadable)"
+    local image="" verdict="" release="" candidate=""
+    release="$(uname -r)"
+    # bootc deploys the kernel it boots from /usr/lib/modules/<release>/vmlinuz.
+    # An installed system's /boot is the boot partition the installer writes
+    # (composefs keeps `linux /bootc_composefs-<digest>/vmlinuz` there), and the
+    # image ships /boot empty (scripts/clean-stage.sh), so /boot/vmlinuz-<release>
+    # only exists outside a bootc deployment, such as the ISO's OGC kernel.
+    for candidate in "${ROOT}/usr/lib/modules/${release}/vmlinuz" \
+                     "${BOOT}/vmlinuz-${release}"; do
+        if [[ -r "$candidate" ]]; then
+            image="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$image" ]]; then
+        kernel_detail="not checked (no kernel image for ${release} under /usr/lib/modules or /boot)"
         return
     fi
     if command -v sbverify >/dev/null 2>&1; then
@@ -298,11 +310,30 @@ anticheat() {
     echo "Run ujust secure-boot-status for the rest of the chain."
 }
 
+root_source() {
+    # An installed Utah system mounts a composefs image (or an ostree
+    # deployment) as /, so the encrypted filesystem sits under /sysroot. The
+    # project's own E2E reads it the same way (iso/raw/raw_e2e.py), and -v
+    # drops btrfs's `[/subvol]` suffix, which cryptsetup does not take.
+    local target="" source=""
+    for target in /sysroot /; do
+        source="$(findmnt -nvo SOURCE "$target" 2>/dev/null)"
+        if [[ -n "$source" ]]; then
+            printf '%s' "$source"
+            return 0
+        fi
+    done
+}
+
 reseal() {
     local source="" status_output="" device=""
-    source="$(findmnt -no SOURCE / 2>/dev/null)"
+    source="$(root_source)"
+    if [[ -z "$source" ]]; then
+        echo "Cannot tell which device the root filesystem is on, so there is no LUKS keyslot to reseal."
+        return 0
+    fi
     if [[ "$source" != /dev/* ]]; then
-        echo "The root filesystem is not on a block device (${source:-unknown}), so there is no LUKS keyslot to reseal."
+        echo "The root filesystem is not on a block device (${source}), so there is no LUKS keyslot to reseal."
         return 0
     fi
     if [[ "$source" != /dev/mapper/* ]]; then
@@ -332,7 +363,7 @@ its keys or the SBAT level in the firmware. Anything else about the firmware
 can change PCR ${TPM2_PCRS} and require it again.
 
 Your recovery key (or disk passphrase, on a machine without a TPM) is the only
-other way in. If this reseal fails, that is what you will need to boot.
+other way in. If this reseal fails, that may be what you need to boot.
 EOF
 
     local answer=""
@@ -350,9 +381,13 @@ EOF
         esac
     fi
 
-    sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto \
-        --tpm2-pcrs="$TPM2_PCRS" "$device" || \
-        die "systemd-cryptenroll failed; the TPM2 keyslot is gone and the recovery key is now the way in"
+    if ! sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto \
+        --tpm2-pcrs="$TPM2_PCRS" "$device"; then
+        # systemd-cryptenroll wipes the old TPM2 slot only after the new
+        # enrollment succeeds, so a failure leaves the slot's state unknown;
+        # say that instead of claiming the disk lost it.
+        die "systemd-cryptenroll failed; check 'sudo cryptsetup luksDump ${device}' before rebooting, and keep this disk's recovery key at hand"
+    fi
 
     if sudo cryptsetup luksDump "$device" 2>/dev/null | grep -q 'systemd-tpm2'; then
         echo "TPM2 keyslot of ${device} resealed to PCR ${TPM2_PCRS}."
