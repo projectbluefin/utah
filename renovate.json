@@ -24,7 +24,8 @@
         "/^\\.github/workflows/(post-testing-e2e|execute-release|candidate-common)\\.yml$/"
       ],
       "matchStrings": [
-        "\\s(?:gate_)?test_ref: (?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v1)\\s"
+        "\\s(?:gate_)?test_ref: (?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v1)\\s",
+        "\\suses: projectbluefin/testsuite/\\.github/workflows/e2e\\.yml@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v1)\\s"
       ],
       "depNameTemplate": "projectbluefin/testsuite",
       "packageNameTemplate": "https://github.com/projectbluefin/testsuite",
@@ -63,6 +64,16 @@
         "projectbluefin/testsuite"
       ],
       "groupName": "projectbluefin/testsuite"
+    },
+    {
+      "description": "Both the uses: digest and (gate_)?test_ref pins for projectbluefin/testsuite are tracked by the custom.regex git-refs manager above so one v1 lookup updates every pin together (#1738). Disable github-actions for this dependency so the two managers cannot resolve v1 to different commits.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "projectbluefin/testsuite"
+      ],
+      "enabled": false
     },
     {
       "description": "Red Hat Hardened Images pins (registry.access.redhat.com/hi), extracted from Containerfile ARGs by the built-in Dockerfile manager. They rebuild daily; take the digest weekly.",
