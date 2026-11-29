@@ -41,6 +41,8 @@ RUN chmod 0755 /usr/local/libexec/utah-install-ogc-kernel \
     kver="$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core | sort -V | tail -n1)" && \
     mkdir -p /cache-out/fedora-kernel && \
     dnf -y download --destdir /cache-out/fedora-kernel "kernel-devel-${kver}" && \
+    rpmkeys --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary && \
+    rpmkeys --checksig /cache-out/fedora-kernel/*.rpm | grep -q 'signatures OK' && \
     UTAH_KERNEL_CACHE_OUT=/cache-out/ogc.tar \
       /usr/local/libexec/utah-install-ogc-kernel && \
     UTAH_NVIDIA_MODULES_ONLY=1 UTAH_KERNEL_CACHE_OUT_DIR=/cache-out \
