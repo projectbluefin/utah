@@ -26,7 +26,7 @@ re-check.
 | In-tree modules of that kernel | all | the rebuild's own per-build key | follow the kernel |
 | OGC kernel `7.1.8-ogc1` (`scripts/install-ogc-kernel.sh`) | gaming, nvidia-gaming | none; `CONFIG_MODULE_SIG` unset | **refused by shim** |
 | NVIDIA open `nvidia*.ko` 595.99.02 (`scripts/install-nvidia.sh`) | nvidia, nvidia-gaming | none | **refused by lockdown** |
-| `v4l2loopback.ko` 0.15.4 (`scripts/install-v4l2loopback.sh`) | all (loaded on demand) | none | **refused by lockdown** (OBS virtual camera only; boot unaffected) |
+| `v4l2loopback.ko` 0.15.4 (`scripts/install-v4l2loopback.sh`) | nvidia, gaming, nvidia-gaming (loaded on demand) | none | **refused by lockdown** (OBS virtual camera only; boot unaffected) |
 | `systemd-bootx64.efi` (`systemd-boot-unsigned` 261.2-1.1.hum1, Hummingbird) | all (bootctl updates); live ISO `EFI/BOOT/BOOTX64.EFI` | none | **refused by firmware** |
 | UKIs | none shipped | n/a | n/a |
 
@@ -104,3 +104,12 @@ All three are `scripts/secure-boot.sh`, installed as
 - **Signed kmods** exist: replace `install-nvidia.sh`'s module build and
   `install-v4l2loopback.sh` with the packages.
 - Update the README's "Disable Secure Boot" bullet and this table each time.
+
+## Kernel lockdown rollout
+
+`main` now ships `lockdown=integrity` and verifies that every module in its
+image has a signature during the build. The unsigned `v4l2loopback.ko` module
+is therefore omitted from `main`; the OBS virtual camera remains available on
+the other flavors, where lockdown is not enabled. NVIDIA flavors stay out of
+lockdown until the NVIDIA module is signed under #1381, and gaming flavors
+stay out because their OGC kernel is unsigned.
