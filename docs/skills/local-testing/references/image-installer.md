@@ -209,12 +209,12 @@ medium build writes from the host needs the same treatment.
 
 Since 7.2, btrfs reads data through large folios, and without mainline
 `254e15591ee4` fs-verity then reports intact files as corrupt
-(`docs/skills/kernel-cache.md`, "The patched Fedora kernel"). A composefs root
+([kernel-cache.md](../../kernel-cache.md#fedoras-signed-distribution-kernel)).
+A composefs root
 is nothing but fs-verity objects, so `UTAH_RAW_BACKEND=auto` (the default,
 and what scheduled and PR runs use) asks `scripts/kernel_verity.py`, run in
 the image against its own kernel and rpm database, before `bootc install`.
-The kernel counts as fixed if its release carries Utah's patch marker
-(`.utah1`: main and nvidia), its package changelog names the fix, it is 7.4
+The kernel counts as fixed if its package changelog names the fix, it is 7.4
 or newer (7.4-rc1 excepted), or it is older than 7.2 without
 `CONFIG_BTRFS_EXPERIMENTAL` (the gaming flavors' OGC 7.1.x, whose btrfs only
 uses large data folios under that option). A fixed kernel gets composefs, any

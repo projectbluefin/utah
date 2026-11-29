@@ -63,8 +63,9 @@ recipe goes through it.
 The build workflow resolves the set in its "Resolve the image flavors" step
 and submits it as two matrices, `build_main` and `build_kernel` (comment,
 `.github/workflows/build.yml`). Every flavor builds on the kernel cache image:
-`main` and `nvidia` for its patched Fedora kernel, the rest for the OGC kernel
-too ([kernel-cache.md](kernel-cache.md#the-patched-fedora-kernel)). So both
+`main` and `nvidia` for Fedora's signed distribution kernel, the rest for the
+OGC kernel too
+([kernel-cache.md](kernel-cache.md#fedoras-signed-distribution-kernel)). So both
 matrices wait for the cache job. They stay separate because the reusable
 workflow keys its cancel-in-progress concurrency group on `brand_name`, so the
 two calls carry different names, and the required check is named after
