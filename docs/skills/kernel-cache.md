@@ -56,8 +56,10 @@ A fork pull request cannot publish the cache, so no flavor is built for it.
 Fedora 44's `kernel-7.3.6-200.fc44` includes the btrfs fs-verity fix
 ("btrfs: fix the fsverity callback where unexpected range is verified") and is
 signed by Fedora. The pinned `os-minimal` base therefore supplies the kernel
-used by `main` and `nvidia`, preserving Secure Boot support and
-`CONFIG_SCHED_CLASS_EXT`.
+used by `main` and `nvidia`. The kernel itself is Secure Boot compatible and
+keeps `CONFIG_SCHED_CLASS_EXT`, but the NVIDIA and `v4l2loopback` modules and
+the OGC kernel are still unsigned, so Utah as a whole does not yet support
+Secure Boot (see `kernel-cache/references/secure-boot.md`).
 
 The image installer recognizes this kernel from its package changelog. If a
 future base image moves to a release without the fix, it will select ostree
