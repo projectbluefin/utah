@@ -90,6 +90,32 @@ class InstallV4l2loopbackTests(unittest.TestCase):
                       result.stderr)
         self.assertEqual(self.called(), [])
 
+    def stage_cached_kernel_devel(self, verdict: str) -> Path:
+        rpm = self.root / f"utah-cache/fedora-kernel/kernel-devel-{BASE.removesuffix('.x86_64')}.x86_64.rpm"
+        self.put(self.root, str(rpm.relative_to(self.root)))
+        bin_dir = self.tmp / "bin"
+        # rpmkeys exits 0 for an unsigned package, so only the verdict text differs.
+        for tool, body in (("rpm", "exit 0"),
+                           ("rpmkeys", f'echo "rpmkeys $*" >>"{self.calls}"; '
+                                       f'[ "$1" = --checksig ] && echo "$1: {verdict}"; exit 0'),
+                           ("curl", "exit 22")):
+            stub = bin_dir / tool
+            stub.write_text(f"#!/bin/sh\n{body}\n")
+            stub.chmod(0o755)
+        return rpm
+
+    def test_cached_kernel_devel_is_installed_only_when_signed(self):
+        rpm = self.stage_cached_kernel_devel("digests signatures OK")
+        self.run_script("base", str(self.tmp / "out"))
+        self.assertIn(f"dnf -y install {rpm}", self.called())
+
+    def test_unsigned_cached_kernel_devel_is_rejected_before_install(self):
+        rpm = self.stage_cached_kernel_devel("digests OK")
+        result = self.run_script("base", str(self.tmp / "out"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("kernel-devel signature check failed", result.stderr)
+        self.assertNotIn(f"dnf -y install {rpm}", self.called())
+
     def put_ogc_build_tree(self) -> tuple[Path, Path]:
         # What install-ogc-kernel.sh leaves behind: the external-module tree
         # under /usr/src and the modules/<release>/build symlink pointing at it,
