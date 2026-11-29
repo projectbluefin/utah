@@ -32,7 +32,7 @@
 kanata = { status = "planned", area = "accessibility-input", issue = "#1222", reason = "#1297 installs kanata from the factory in place of input-remapper" }
 ydotool = { status = "planned", area = "accessibility-input", issue = "#1222", reason = "Installed from the factory with kanata (#1297)" }
 "/usr/lib/systemd/system/dakota-secure-boot-update.service" = { status = "planned", area = "boot", issue = "#1225" }
-"/usr/lib/systemd/system/ublue-boot-timeout.service" = { status = "planned", area = "boot", issue = "#1225", reason = "Runs bootctl set-timeout; only meaningful on systemd-boot" }
+"/usr/lib/systemd/system/ublue-boot-timeout.service" = { status = "planned", area = "boot", issue = "#1225", reason = "#1728 adds the unit; closes on the next baseline that measures it" }
 genpeimg = { status = "planned", area = "boot", issue = "#1225", reason = "PE image tooling for the signed systemd-boot chain" }
 efivar = { status = "planned", area = "boot", issue = "#1225", reason = "efisecdb manages Secure Boot signature databases" }
 oo7-cli = { status = "planned", area = "auth-security", issue = "#1227", reason = "#1304 installs it" }
