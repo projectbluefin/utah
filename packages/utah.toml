@@ -634,7 +634,7 @@ packages = [
     # Papers integration the sandboxed Flatpak cannot provide: the thumbnailer
     # and Files property page run in the host's Nautilus. The Papers app itself
     # stays the org.gnome.Papers Flatpak (Bluefin has no `papers` RPM), and
-    # papers-previewer is waived (triage.toml).
+    # papers-previewer stays out.
     "papers-libs",
     "papers-thumbnailer",
     "papers-nautilus",
