@@ -62,6 +62,9 @@ post-build verification workflows, not the complete workflow inventory:
   The contract checkout fetches extension submodules in a separate
   five-attempt, serialized retry step because external hosts can transiently
   return 5xx responses.
+  Every flavor, including main, uses the kernel cache image as its base;
+  keep workflow comments in sync with the artifacts `Containerfile.kernel`
+  actually produces when the cache changes.
   A merge group also runs `contract`, but `kernel_cache`, `build_main` and
   `build_kernel` skip it because they push and sign (see `merge-queue.yml`
   below). A dispatch
