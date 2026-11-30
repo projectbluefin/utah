@@ -24,8 +24,8 @@ the contract and the shipped UUIDs in step.
 
 The installed set follows Dakota's `elements/bluefin/gnome-shell-extensions.bst`
 (#1235): Copyous and Quick Settings Audio Panel were dropped. `tmp/bluefin-bling`
-is pinned to Dakota's `elements/bluefin/shell-extensions/power-status-color.bst`
-ref, and the build installs every bling member: power-status-color and
+tracks bling's `main` through the weekly extension updater, independently of
+Dakota's ref, and the build installs every bling member: power-status-color and
 `syncthing-toggle@projectbluefin.io` as Dakota does, plus
 `light-style@projectbluefin.io`, a deliberate Utah addition. Bling's Sync
 Folder toggle is Utah's only Syncthing toggle, as on Dakota: the
