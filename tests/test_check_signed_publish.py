@@ -40,9 +40,10 @@ def publish_workflow(run: str, permissions: dict | None = None, steps: str | Non
     """A one-job workflow whose step runs `run`, with optional signing steps."""
     job = {
         "runs-on": "ubuntu-26.04",
-        "permissions": job_permissions if job_permissions is not None else {"contents": "read", "packages": "write"},
         "steps": [{"name": "publish", "run": run}],
     }
+    if job_permissions is not None:
+        job["permissions"] = job_permissions
     if steps:
         job["steps"] += yaml.safe_load(steps)
     document = {"name": "test", "on": {"workflow_dispatch": None}, "jobs": {"publish": job}}
@@ -161,13 +162,25 @@ class SignatureRequirementTests(SignedPublishTestCase):
         ))
         self.assertEqual(len(self.find()), 1)
 
-    def test_a_workflow_level_id_token_grants_it(self):
+    def test_a_workflow_level_id_token_grants_a_job_without_its_own_block(self):
         self.write_workflow(publish_workflow(
             "oras push ghcr.io/org/app:tag f",
             permissions={"id-token": "write"},
             steps=self.SIGNED_STEP,
         ))
         self.assertEqual(self.find(), [])
+
+    def test_a_job_permissions_block_replaces_workflow_level_oidc(self):
+        # GitHub Actions replaces the workflow-level permissions with the
+        # job's own block. A job that lists only contents/packages gets no
+        # OIDC token even when the workflow grants id-token: write.
+        self.write_workflow(publish_workflow(
+            "oras push ghcr.io/org/app:tag f",
+            permissions={"id-token": "write"},
+            job_permissions={"contents": "read", "packages": "write"},
+            steps=self.SIGNED_STEP,
+        ))
+        self.assertEqual(len(self.find()), 1)
 
     def test_workflow_level_read_does_not_grant_oidc(self):
         # A job that only reads at workflow level and inherits it cannot sign.

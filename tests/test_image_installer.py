@@ -138,11 +138,23 @@ class PublishTrackTests(unittest.TestCase):
         publish = job["steps"][names.index("Compress, checksum and publish the medium")]["run"]
         identity = ("https://github.com/projectbluefin/utah/.github/workflows/"
                     "publish-installer.yml@refs/heads/main")
-        self.assertIn('cosign sign --yes "ghcr.io/projectbluefin/${IMAGE}-installer@${DIGEST}"', publish)
+        self.assertIn('cosign sign --yes "${REPO}@${DIGEST}"', publish)
         self.assertIn(f"--certificate-identity \"{identity}\"", publish)
         self.assertIn("cosign verify", publish)
         # Sign the digest oras reported, never a tag: a tag can be repointed.
         self.assertLess(publish.index("oras push"), publish.index("cosign sign"))
+
+    def test_documented_tags_move_only_after_the_signature_verifies(self):
+        # A failed sign or verify must not leave :testing pointing at an
+        # unsigned medium, so the push goes to :staging and the tags move last.
+        job = self.workflow["jobs"]["publish"]
+        names = [step.get("name", "") for step in job["steps"]]
+        publish = job["steps"][names.index("Compress, checksum and publish the medium")]["run"]
+        self.assertIn('"${REPO}:staging"', publish)
+        self.assertNotIn(':testing,testing-', publish)
+        self.assertLess(publish.index("cosign verify"), publish.index("oras tag"))
+        self.assertIn('for tag in testing "testing-$(date +%Y%m%d)"', publish)
+        self.assertIn('[[ "$(oras resolve "${REPO}:${tag}")" == "$DIGEST" ]]', publish)
 
     def test_it_publishes_only_from_main(self):
         # The signature is bound to this workflow on main, which is the identity

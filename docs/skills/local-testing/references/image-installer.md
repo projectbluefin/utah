@@ -451,14 +451,15 @@ password and there is no sshd. The ISO needs Secure Boot off.
 `publish-installer.yml` (weekly Monday 09:41 UTC, dispatch from `main`)
 publishes the same medium to `ghcr.io/projectbluefin/<image>-installer` as an
 OCI artifact: `medium.zst` compressed `zstd -19 --long=31` plus
-`medium.zst.sha256`, pushed by oras with tags `testing` and
-`testing-YYYYMMDD`. It then signs the digest oras reported with keyless
-`cosign sign` (the job holds `packages: write` and `id-token: write`) and
-verifies the signature against
-`publish-installer.yml@refs/heads/main` before the job ends (#1726). The run
-refuses any ref but `refs/heads/main`: that identity is what the README's
-verify command checks, so publishing from another branch would produce a
-medium no documented command can vouch for.
+`medium.zst.sha256`, pushed by oras to a `staging` tag. It signs the digest
+oras reported with keyless `cosign sign` (the job holds `packages: write` and
+`id-token: write`) and verifies the signature against
+`publish-installer.yml@refs/heads/main`. Only after that verification passes
+does it move the documented `testing` and `testing-YYYYMMDD` tags to the same
+digest, so a failed sign or verify leaves neither tag pointing at an unsigned
+medium (#1726). The run refuses any ref but `refs/heads/main`: that identity
+is what the README's verify command checks, so publishing from another branch
+would produce a medium no documented command can vouch for.
 
 A consumer verifies before pulling, because the checksum travels inside the
 artifact it is meant to vouch for:
