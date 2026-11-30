@@ -215,8 +215,9 @@ packages = [
     "langpacks-fonts-en",
     # Input methods also shipped by Dakota (#1256). Keep the base manifest's
     # Mozc and Unikey engines: removing them would drop existing language support.
-    # The pinned factory supplies Anthy's dictionary tool (kasumi-unicode)
-    # and Typing Booster's emoji data (cldr-emoji-annotation).
+    # The pinned factory supplies Anthy's dictionary tool (kasumi-unicode),
+    # Typing Booster's emoji data (cldr-emoji-annotation), and its separate
+    # emoji-picker subpackage.
     # Rime still needs brise; see [unavailable].
     "anthy-unicode",
     "ibus-anthy",
@@ -224,6 +225,7 @@ packages = [
     "ibus-hangul",
     "ibus-libpinyin",
     "ibus-typing-booster",
+    "emoji-picker",
     "libhangul",
     "libpinyin",
     "m17n-db",
@@ -1110,6 +1112,7 @@ parity = [
     "gstreamer1-plugin-openh264",
     "openh264",
     "ibus-typing-booster",
+    "emoji-picker",
     # Bluefin tools consumed from the pinned factory (#263, #388, #392).
     "power-profiles-daemon",
     "thermald",
