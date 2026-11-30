@@ -61,9 +61,9 @@ tailscale = { status = "planned", area = "networking", issue = "#1265", reason =
 
 # --- User-visible apps and tools Utah should ship ---------------------------
 
-ibus = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "Setup entries for the anthy, hangul and typing-booster engines" }
-"/usr/bin/emoji-picker" = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "ibus-typing-booster's emoji picker; arrives with the engine" }
-"/usr/share/applications/emoji-picker.desktop" = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "ibus-typing-booster's emoji picker; arrives with the engine" }
+ibus = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "ibus-setup-hangul command; the engines' setup desktop entries ship" }
+"/usr/bin/emoji-picker" = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "separate emoji-picker subpackage of ibus-typing-booster; installed in [parity], closes on the next baseline" }
+"/usr/share/applications/emoji-picker.desktop" = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "separate emoji-picker subpackage of ibus-typing-booster; installed in [parity], closes on the next baseline" }
 opensc = { status = "planned", area = "auth-security", issue = "#1257", reason = "#1309 installs it with GNOME OS's opensc.module" }
 rygel = { status = "planned", area = "desktop-apps", issue = "#1258", reason = "#1313 installs it; Settings > Sharing > Media Sharing needs it" }
 gst-editing-services = { status = "planned", area = "media", issue = "#1258", reason = "#1313 installs it as a rygel dependency" }

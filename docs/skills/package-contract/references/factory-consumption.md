@@ -15,6 +15,11 @@ still fail on a `Requires` that neither the factory nor Hummingbird carries.
    requires) and `repodata/filelists.xml.gz` (the files it ships) out of it.
    `scripts/check-repo-availability.py` reads the same layer before it resolves
    the transaction, so a name it confirms is one the image build will resolve.
+   Check `filelists.xml.gz` before assuming a companion app ships in the main
+   RPM: Fedora specs often split user-facing tools into a sibling subpackage
+   (such as `emoji-picker` split out of `ibus-typing-booster`), which must be
+   listed in `[parity]` and `[factory].parity` alongside the main package or
+   its baseline gap will not close.
 2. **Resolve the real transaction.**
    `python3 scripts/check-repo-availability.py packages/base.toml packages/utah.toml`
    (about 20 seconds: it reads the pinned repodata layer, no RPM download).

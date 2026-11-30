@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28",
+  "generated_at": "2026-11-30",
   "generator": "scripts/generate-site-data.py",
   "groups": [
     {
@@ -182,6 +182,7 @@
         "dnsmasq",
         "dvb-tools",
         "dymo-cups-drivers",
+        "emoji-picker",
         "erofs-utils",
         "ethtool",
         "exfatprogs",
@@ -489,7 +490,7 @@
     }
   ],
   "totals": {
-    "installed": 432,
+    "installed": 433,
     "unavailable": 5
   },
   "unavailable": [
