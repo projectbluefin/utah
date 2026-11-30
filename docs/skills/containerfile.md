@@ -77,8 +77,13 @@ In summary:
   the unit digests (`UUPD_SERVICE_SHA256`, `UUPD_TIMER_SHA256`) cover the
   raw files at that tag and may be unchanged across releases (v1.4.0 and
   v1.5.5 serve identical units).
-- `COMMON_IMAGE_SHA` follows Common's latest published image: Renovate bumps
-  the digest, and each bump passes the desktop contract before it lands.
+- `COMMON_IMAGE_SHA` follows Common's latest published image: Renovate's regex
+  manager extracts the digest directly from the ARG, and each bump passes the
+  desktop contract before it lands. The built-in Dockerfile manager cannot
+  follow the composed `COMMON_IMAGE_REF` used for candidate image overrides;
+  after that override was introduced (#1214), Common disappeared from the
+  Dependency Dashboard and its pin stopped moving (#1766). If updates stop,
+  check the dashboard's regex section and the registry's `latest` digest.
   Dakota instead builds Common at a release tag (`v2026.11`, `07d6b3e`). Utah
   keeps tracking the digest on purpose (#1267): Common fixes Utah depends on,
   such as the PipeWire drop-in that now parses, would otherwise wait for a
@@ -88,9 +93,9 @@ In summary:
 - Artwork reaches the image through the throwaway `artwork` stage, which keeps
   the fetch tooling and unprocessed sources out of every layer.
   `WALLPAPERS_IMAGE`/`WALLPAPERS_IMAGE_SHA` pin the multi-arch index digest of
-  `ghcr.io/projectbluefin/bluefin-wallpapers-gnome`; Renovate bumps the one ARG
-  line exactly as it does `COMMON_IMAGE_SHA`. The stage applies Common's own
-  normalization to that image (flat `*.jxl`/`*.svg`/`*.xml` into
+  `ghcr.io/projectbluefin/bluefin-wallpapers-gnome`; Renovate's built-in
+  Dockerfile manager updates the ARG used directly in the `FROM`. The stage
+  applies Common's own normalization to that image (flat `*.jxl`/`*.svg`/`*.xml` into
   `/usr/share/backgrounds/bluefin`, `~/.local/share` rewritten to
   `/usr/share` in the XML), then fails if any path an XML names is missing.
   Its `/out/overlay` is copied after Common's files in the first RUN, so the
