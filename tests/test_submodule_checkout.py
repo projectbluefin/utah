@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())
 SCRIPT_PATH = ROOT / ".github/scripts/update-submodules-with-retry.sh"
 SCRIPT = SCRIPT_PATH.read_text()
+JUSTFILE = (ROOT / "Justfile").read_text()
 
 
 class ContractSubmoduleCheckoutTests(unittest.TestCase):
@@ -21,13 +22,16 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
         checkout = next(step for step in steps if step.get("name") == "Checkout")
         self.assertFalse(checkout["with"]["submodules"])
         retry = next(step for step in steps if step.get("name") == "Checkout submodules with retry")
-        self.assertEqual(retry["run"], "bash .github/scripts/update-submodules-with-retry.sh")
+        self.assertEqual(retry["run"], "bash .github/scripts/update-submodules-with-retry.sh --force")
+        self.assertIn("bash .github/scripts/update-submodules-with-retry.sh\n", JUSTFILE)
 
     def test_retry_script_serializes_and_retries_submodule_fetches(self):
         self.assertIn("max_attempts=5", SCRIPT)
         self.assertIn("submodule.fetchJobs=1", SCRIPT)
-        self.assertIn("submodule update --init --recursive --force", SCRIPT)
+        self.assertIn("submodule update --init --recursive", SCRIPT)
         self.assertIn("sleep \"$delay\"", SCRIPT)
+        self.assertIn('force=(--force)', SCRIPT)
+        self.assertIn('usage: $0 [--force]', SCRIPT)
 
     def test_retry_checks_out_submodules_cloned_before_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -67,7 +71,7 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
             self.assertFalse((checkout / "a" / "content").exists())
             modules.write_text(original)
 
-            subprocess.run(["bash", str(SCRIPT_PATH)], cwd=checkout, env=env, check=True, capture_output=True)
+            subprocess.run(["bash", str(SCRIPT_PATH), "--force"], cwd=checkout, env=env, check=True, capture_output=True)
             for name in ("a", "b"):
                 self.assertEqual((checkout / name / "content").read_text(), name)
                 git(checkout / name, "diff", "--exit-code", "HEAD")

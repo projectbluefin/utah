@@ -86,7 +86,7 @@ check:
     # submodules. Populate them here before validating the source contract;
     # otherwise CI reports every extension as missing while a developer clone
     # (or the contract workflow's recursive checkout) passes.
-    git submodule update --init --recursive
+    bash .github/scripts/update-submodules-with-retry.sh
     python3 scripts/verify-desktop-contract.py --check contracts/bluefin-desktop.toml
     python3 scripts/verify-gnome-extensions.py --source
     # Every Dakota item Utah lacks must be triaged (baselines/triage.toml).

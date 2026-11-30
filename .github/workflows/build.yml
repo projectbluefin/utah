@@ -115,7 +115,7 @@ jobs:
           # The dispatch guard requires this to equal the publisher's github.sha.
           ref: ${{ inputs.sha || github.sha }}
       - name: Checkout submodules with retry
-        run: bash .github/scripts/update-submodules-with-retry.sh
+        run: bash .github/scripts/update-submodules-with-retry.sh --force
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
       - name: Install host test dependencies
