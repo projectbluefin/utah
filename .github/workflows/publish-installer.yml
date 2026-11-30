@@ -194,27 +194,34 @@ jobs:
           # benchmarks (iso/raw/measure_medium.py, zstd-19-long).
           zstd -q -T0 -19 --long=31 -o "$WORK/medium.zst" "$WORK/medium.raw"
           ( cd "$WORK" && sha256sum medium.zst > medium.zst.sha256 )
-          # Push the artifact and both tags in one oras call: v1.4.0 has no
-          # --publish flag (the artifact type is --artifact-type), and pushing
-          # straight to the tags makes skopeo copy unnecessary. Push from inside
-          # $WORK with relative names so oras keeps clean titles and the pulled
-          # checksum file still names medium.zst for `sha256sum -c`.
+          # Push to a staging tag, never straight to the documented tags: a
+          # failed sign or verify below must not leave :testing pointing at an
+          # unsigned medium. Push from inside $WORK with relative names so oras
+          # keeps clean titles and the pulled checksum file still names
+          # medium.zst for `sha256sum -c`.
           cd "$WORK"
+          REPO="ghcr.io/projectbluefin/${IMAGE}-installer"
           DIGEST="$(oras push --artifact-type application/vnd.projectbluefin.installer.medium \
             --format go-template='{{.digest}}' \
-            "ghcr.io/projectbluefin/${IMAGE}-installer:testing,testing-$(date +%Y%m%d)" \
+            "${REPO}:staging" \
             medium.zst:application/zstd medium.zst.sha256:text/plain)"
           echo "medium size: $(du -h "$WORK/medium.zst" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
-          echo "published ghcr.io/projectbluefin/${IMAGE}-installer (digest ${DIGEST:0:20}…)" >> "$GITHUB_STEP_SUMMARY"
+          echo "staged ${REPO} (digest ${DIGEST:0:20}…)" >> "$GITHUB_STEP_SUMMARY"
           # Sign the digest the registry accepted, not the tag: a tag can be
           # repointed, a digest cannot. cosign reads the Docker keychain, which
           # is where `oras login` just wrote the ghcr credential (oras uses the
           # same config.json format), so the signature push is authenticated.
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          cosign sign --yes "ghcr.io/projectbluefin/${IMAGE}-installer@${DIGEST}"
+          cosign sign --yes "${REPO}@${DIGEST}"
           # Fail here rather than leave a signed-looking medium nobody can
           # verify: this is the exact identity the README checks.
-          cosign verify "ghcr.io/projectbluefin/${IMAGE}-installer@${DIGEST}" \
+          cosign verify "${REPO}@${DIGEST}" \
             --certificate-identity "https://github.com/projectbluefin/utah/.github/workflows/publish-installer.yml@refs/heads/main" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
-          echo "signed ghcr.io/projectbluefin/${IMAGE}-installer@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+          # Only now move the documented tags. Tags share the signed digest, so
+          # the signature the verify command resolves is the one just checked.
+          for tag in testing "testing-$(date +%Y%m%d)"; do
+            oras tag "${REPO}@${DIGEST}" "$tag"
+            [[ "$(oras resolve "${REPO}:${tag}")" == "$DIGEST" ]]
+          done
+          echo "signed and published ${REPO}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"

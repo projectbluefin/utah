@@ -126,11 +126,17 @@ def signs(job: dict) -> bool:
 
 
 def grants_oidc(workflow: dict, job: dict) -> bool:
-    """True when `id-token: write` is granted to the job, directly or above it."""
-    for block in (job.get("permissions") or {}, workflow.get("permissions") or {}):
-        if isinstance(block, dict) and block.get("id-token") == "write":
-            return True
-    return False
+    """True when `id-token: write` reaches the job.
+
+    A job-level `permissions:` block replaces the workflow-level one entirely,
+    so a job that declares its own scopes does not inherit OIDC from the
+    workflow. Only a job without its own block reads the workflow's.
+    """
+    if "permissions" in job:
+        block = job.get("permissions")
+    else:
+        block = workflow.get("permissions")
+    return isinstance(block, dict) and block.get("id-token") == "write"
 
 
 def allowlist(root: Path) -> list[str]:
