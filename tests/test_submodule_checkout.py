@@ -1,5 +1,8 @@
 """The contract checkout retries transient failures from extension hosts."""
 
+import os
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -8,7 +11,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())
-SCRIPT = (ROOT / ".github/scripts/update-submodules-with-retry.sh").read_text()
+SCRIPT_PATH = ROOT / ".github/scripts/update-submodules-with-retry.sh"
+SCRIPT = SCRIPT_PATH.read_text()
 
 
 class ContractSubmoduleCheckoutTests(unittest.TestCase):
@@ -22,8 +26,51 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
     def test_retry_script_serializes_and_retries_submodule_fetches(self):
         self.assertIn("max_attempts=5", SCRIPT)
         self.assertIn("submodule.fetchJobs=1", SCRIPT)
-        self.assertIn("submodule update --init --recursive", SCRIPT)
+        self.assertIn("submodule update --init --recursive --force", SCRIPT)
         self.assertIn("sleep \"$delay\"", SCRIPT)
+
+    def test_retry_checks_out_submodules_cloned_before_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = os.environ.copy()
+            env.update(
+                GIT_CONFIG_NOSYSTEM="1",
+                GIT_CONFIG_GLOBAL=os.devnull,
+                GIT_ALLOW_PROTOCOL="file",
+                GIT_AUTHOR_NAME="Test",
+                GIT_AUTHOR_EMAIL="test@example.com",
+                GIT_COMMITTER_NAME="Test",
+                GIT_COMMITTER_EMAIL="test@example.com",
+            )
+
+            def git(cwd, *args, check=True):
+                return subprocess.run(
+                    ["git", *args], cwd=cwd, env=env, check=check, capture_output=True
+                )
+
+            for name in ("a", "b", "parent"):
+                (root / name).mkdir()
+                git(root / name, "init", "-q")
+            for name in ("a", "b"):
+                (root / name / "content").write_text(name)
+                git(root / name, "add", "content")
+                git(root / name, "commit", "-qm", "initial")
+                git(root / "parent", "submodule", "add", "-q", str(root / name), name)
+            git(root / "parent", "commit", "-qam", "add submodules")
+            git(root, "clone", "-q", str(root / "parent"), "checkout")
+            checkout = root / "checkout"
+            modules = checkout / ".gitmodules"
+            original = modules.read_text()
+            modules.write_text(original.replace(str(root / "b"), str(root / "missing")))
+            failed = git(checkout, "submodule", "update", "--init", "--recursive", check=False)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertFalse((checkout / "a" / "content").exists())
+            modules.write_text(original)
+
+            subprocess.run(["bash", str(SCRIPT_PATH)], cwd=checkout, env=env, check=True, capture_output=True)
+            for name in ("a", "b"):
+                self.assertEqual((checkout / name / "content").read_text(), name)
+                git(checkout / name, "diff", "--exit-code", "HEAD")
 
 
 if __name__ == "__main__":

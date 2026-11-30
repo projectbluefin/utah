@@ -61,7 +61,9 @@ post-build verification workflows, not the complete workflow inventory:
   `.github/pinned-fetches-allowlist.txt`; review them when their fetches change.
   The contract checkout fetches extension submodules in a separate
   five-attempt, serialized retry step because external hosts can transiently
-  return 5xx responses.
+  return 5xx responses. Each attempt forces checkout: an interrupted clone can
+  leave a submodule at the pinned commit with an empty worktree, which an
+  ordinary retry would otherwise skip.
   Every flavor, including main, uses the kernel cache image as its base;
   keep workflow comments in sync with the artifacts `Containerfile.kernel`
   actually produces when the cache changes.
