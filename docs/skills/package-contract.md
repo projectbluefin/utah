@@ -69,6 +69,8 @@ and `wget2-wget` (the `wget` link); the desktop file contract checks both comman
 When a newer parity decision supersedes part of a historical package decision,
 update both the decision and any summary in the old record. Preserve unaffected
 decisions and point to the issue and current manifest that establish the change.
+Also remove superseded packages from historical wanted lists and implementation
+summaries, so those lists do not imply they are still pending.
 
 Utah requests available Dakota input packages in `[parity]` (#1256).
 Dakota's Anthy library is packaged as `anthy-unicode`; it can ship independently

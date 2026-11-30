@@ -82,9 +82,10 @@ exclusion stays test-enforced; CUDA stays out (7.68 GB baked in vs toolkit +
   (verified `.gitmodules` there; Dakota submodule claim not confirmed via API).
   Replaces/augments the pinned `build-gnome-extensions.sh` approach.
 - v4l2loopback (kmod) is WANTED — virtual-camera support in scope.
-- kernel-modules-extra and vpnc stay OUT on delegated judgment: the former is
-  an unscoped dragnet, the latter legacy (modern VPN paths exist); both return
-  only with a named use case.
+- kernel-modules-extra stays OUT: it is an unscoped dragnet and returns only
+  with a named use case.
+- vpnc: superseded by #262 and #389. Utah now installs vpnc and vpnc-script
+  in `packages/utah.toml`. (Was: vpnc out as legacy.)
 4. Q4: cluster D deltas — ~~intended or backlog?~~ DECIDED: split (D4).
 
 ## Settled contract (pending explicit acceptance)
@@ -93,11 +94,11 @@ exclusion stays test-enforced; CUDA stays out (7.68 GB baked in vs toolkit +
 - Non-goals: Bluefin version parity (GNOME 51 vs 50 is fine); default-shell
   change; own forks of factory-blocked packages.
 - Decisions: D1 strip devel leakage; D2 permanent Flatpak-first/container-CUDA;
-  D3 fish out, zsh wanted (bash stays default), core emoji yes / font sprawl no;
+  D3 fish in, zsh out (#1230; bash stays default), core emoji yes / font sprawl no;
   D4 toolbox in (#1232), vscode out (brew), extensions via git submodules,
-  v4l2loopback in, kernel-modules-extra + vpnc out.
+  v4l2loopback in, kernel-modules-extra out, vpnc in (#262, #389).
 - Constraints: wanted-but-blocked packages all have open tracking issues —
-  zsh #289, emoji #290, v4l2loopback #291, microcode_ctl #292, alsa-utils #293,
+  emoji #290, v4l2loopback #291, microcode_ctl #292, alsa-utils #293,
   cmake #294, libgda #106, ppp #107, grub2-cdboot #253 (plus factory-side
   utah-packages#112 #146 #147 #238). No forks; upstream watch only.
 - Risks: devel-strip must remove dep closures, not just top-level names, or the
@@ -106,4 +107,4 @@ exclusion stays test-enforced; CUDA stays out (7.68 GB baked in vs toolkit +
   implementation; devel list must be empty, D4 inclusions present.
 - Unresolved: Dakota submodule claim unconfirmed (LTS pattern verified instead).
 - Owning record: this document. Implementation (D1 strip, submodule move,
-  v4l2loopback/zsh/emoji additions as unblocks land) needs separate requests.
+  v4l2loopback/emoji additions as unblocks land) needs separate requests.
