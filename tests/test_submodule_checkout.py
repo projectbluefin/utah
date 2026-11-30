@@ -88,6 +88,12 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
             for name in ("a", "b"):
                 self.assertEqual((checkout / name / "content").read_text(), name)
                 git(checkout / name, "diff", "--exit-code", "HEAD")
+            if not flags:
+                (checkout / "a" / "content").write_text("local edit")
+                subprocess.run(
+                    ["bash", str(SCRIPT_PATH)], cwd=checkout, env=env, check=True, capture_output=True
+                )
+                self.assertEqual((checkout / "a" / "content").read_text(), "local edit")
 
 
 if __name__ == "__main__":
