@@ -61,8 +61,10 @@ post-build verification workflows, not the complete workflow inventory:
   `.github/pinned-fetches-allowlist.txt`; review them when their fetches change.
   The contract checkout fetches extension submodules in a separate
   five-attempt, serialized retry step because external hosts can transiently
-  return 5xx responses. The same helper is used by the local `just check`
-  preflight; retries preserve uncommitted extension changes in both contexts.
+  return 5xx responses. CI passes `--force` so an interrupted clone that left an
+  empty submodule worktree is re-checked out. The same helper is used by the
+  local `just check` preflight without `--force`, preserving uncommitted
+  extension changes.
   Every flavor, including main, uses the kernel cache image as its base;
   keep workflow comments in sync with the artifacts `Containerfile.kernel`
   actually produces when the cache changes.
