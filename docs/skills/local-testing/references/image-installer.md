@@ -290,6 +290,10 @@ Evidence: `raw-evidence/iso.json` (`iso_bytes`, `build_seconds`),
 
 How the root is found:
 
+- **Installed-only boot menu update:** `ublue-boot-timeout.service` is skipped
+  while `utah.live` is set. The hybrid ISO boots from a read-only ESP, so the
+  first-boot `bootctl set-timeout` must wait until the installed system starts.
+
 - **USB disk** (or `dd` to any disk): 512-byte sectors, the kernel reads the
   GPT as on the raw medium; `root=UUID=` is found as before.
 - **CD-ROM**: the drive has 2048-byte sectors and the GPT is written for 512,

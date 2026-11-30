@@ -2,6 +2,7 @@
 Description=Set systemd-boot menu timeout
 ConditionPathExists=!/var/lib/ublue-os/boot-timeout-set
 ConditionPathExists=/sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+ConditionKernelCommandLine=!utah.live
 After=local-fs.target
 
 [Service]
