@@ -182,20 +182,21 @@ post-build verification workflows, not the complete workflow inventory:
   whose text (comments too) names `image-installer` besides
   post-testing-e2e.yml: say "the installer E2E" instead. Details:
   [image-installer](local-testing/references/image-installer.md).
-- `.github/workflows/publish-installer.yml` -- weekly Monday 09:41 UTC,
-  dispatch from `main` only (the signing identity is bound to that ref), and
-  manual dispatch. Ships the experimental
+- `.github/workflows/publish-installer.yml` -- weekly Monday 09:41 UTC and
+  manual dispatch, from `main` only (the signing identity is bound to that
+  ref). Ships the experimental
   image-based installer's live medium to ghcr so people outside CI can try it
   (docs/adr/0001-image-based-installer.md): per flavor it builds the same
   live-capable layer and raw medium on the exact `:testing` digest as the
   E2E track, but with no debug kargs, bakes the Flatpaks into the medium's
   stateful /var, shrinks it, compresses the finished medium with
   `zstd -19 --long=31`, writes a SHA-256 checksum, pushes both with oras
-  (v1.4.0) as an OCI artifact to `ghcr.io/projectbluefin/<image>-installer`
-  (tags `testing` and `testing-YYYYMMDD`), then signs the digest the registry
+  (v1.4.0) as an OCI artifact to the `staging` tag of
+  `ghcr.io/projectbluefin/<image>-installer`, signs the digest the registry
   accepted with keyless `cosign sign` and verifies it against
   `publish-installer.yml@refs/heads/main` -- the identity the README's
-  `cosign verify` names (#1726). The checksum inside the artifact cannot
+  `cosign verify` names (#1726) -- and only then moves `testing` and
+  `testing-YYYYMMDD` to that digest. The checksum inside the artifact cannot
   vouch for it: whoever replaces the artifact replaces the checksum too.
   Like the E2E track it is deliberately non-blocking: not a required check,
   not in `promote-to-testing`'s needs, no OS image tag moves. Top-level
