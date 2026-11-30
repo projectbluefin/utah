@@ -1,1 +1,1 @@
-ghcr.io/projectbluefin/dakota:testing@sha256:e79a11f5572c14080611e9367c813f4950f7963ac687d165be157be7cecbaaa0
+ghcr.io/projectbluefin/dakota:testing@sha256:e07c8b3e658599cbdfb34e39d338a1bbaafdcf95dd18d08f4fc8eb55dbf31dc4
