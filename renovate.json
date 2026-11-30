@@ -21,6 +21,19 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
+        "/^Containerfile$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\r?\\n)ARG COMMON_IMAGE_SHA=(?<currentDigest>sha256:[a-f0-9]{64})(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "ghcr.io/projectbluefin/common",
+      "currentValueTemplate": "latest",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
         "/^\\.github/workflows/(post-testing-e2e|execute-release|candidate-common)\\.yml$/"
       ],
       "matchStrings": [
