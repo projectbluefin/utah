@@ -66,6 +66,10 @@ payloads need an inline drop condition in `packages/utah.toml`; the factory
 follows the same rule when importing recipes. Dakota parity installs `wget2`
 and `wget2-wget` (the `wget` link); the desktop file contract checks both commands.
 
+When a newer parity decision supersedes part of a historical package decision,
+update both the decision and any summary in the old record. Preserve unaffected
+decisions and point to the issue and current manifest that establish the change.
+
 Utah requests available Dakota input packages in `[parity]` (#1256).
 Dakota's Anthy library is packaged as `anthy-unicode`; it can ship independently
 of the `ibus-anthy` engine. `fcitx5-gtk` supplies GTK integration without

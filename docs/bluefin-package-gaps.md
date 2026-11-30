@@ -6,8 +6,9 @@ Status: Final. Accepted by the owner in the grill session of 2026-09-26
 > **Historical.** This record measured Utah against Bluefin classic, which is
 > no longer a parity target. Dakota is: see `baselines/GAP.md` and
 > `baselines/triage.toml` for the current gap list, and #1236 for the
-> structural differences. The decisions below (D1 in particular, which
-> `scripts/configure-services.sh` and `tests/test_iso_ci_build.py` cite) still stand.
+> structural differences. The decisions below still stand except where noted
+> as superseded (D1 is cited by `scripts/configure-services.sh` and
+> `tests/test_iso_ci_build.py`).
 
 ## Evidence
 
@@ -72,8 +73,10 @@ exclusion stays test-enforced; CUDA stays out (7.68 GB baked in vs toolkit +
    (libgda, ppp, microcode_ctl, alsa-utils, cmake) stays on upstream watch.
 
 ### D4 (DECIDED, still Draft): cluster D split
-- toolbox and vscode (`code`) stay OUT — both live in Homebrew now, same
-  reasoning as D2's Flatpak-first posture.
+- toolbox: superseded by #1232 (Dakota parity). Utah now installs it in
+  `packages/utah.toml` and requires it in `tests/test_virtualization.py`.
+- vscode (`code`) stays OUT — it lives in Homebrew, following D2's
+  Flatpak-first posture.
 - GNOME Shell extensions move to git submodules under
   `system_files/usr/share/gnome-shell/extensions/`, matching bluefin-lts
   (verified `.gitmodules` there; Dakota submodule claim not confirmed via API).
@@ -91,8 +94,8 @@ exclusion stays test-enforced; CUDA stays out (7.68 GB baked in vs toolkit +
   change; own forks of factory-blocked packages.
 - Decisions: D1 strip devel leakage; D2 permanent Flatpak-first/container-CUDA;
   D3 fish out, zsh wanted (bash stays default), core emoji yes / font sprawl no;
-  D4 toolbox+vscode out (brew), extensions via git submodules, v4l2loopback in,
-  kernel-modules-extra + vpnc out.
+  D4 toolbox in (#1232), vscode out (brew), extensions via git submodules,
+  v4l2loopback in, kernel-modules-extra + vpnc out.
 - Constraints: wanted-but-blocked packages all have open tracking issues —
   zsh #289, emoji #290, v4l2loopback #291, microcode_ctl #292, alsa-utils #293,
   cmake #294, libgda #106, ppp #107, grub2-cdboot #253 (plus factory-side
