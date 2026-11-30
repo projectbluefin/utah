@@ -71,11 +71,12 @@ file is in projectbluefin/dakota `patches/dash-to-dock/`. The build applies it
 with `git apply` before `make`, so a submodule bump it no longer fits fails the
 build; `test_dash_to_dock_patches_apply_to_the_pinned_submodule` catches that
 first. The image-installer E2E reads `OverviewActive` at the live login and at
-each installed login (`check_no_startup_overview`, 20 s). It fails only on an
-image whose `docking.js` carries the patch (`startupOverviewHandled`) and
-otherwise records the result, saving `evidence/overview-<phase>.txt` (the key,
-`gnome-extensions info`, the patch count, the session journal) whenever the
-overview is up.
+each installed login (`check_no_startup_overview`, 20 s, with a 5 s D-Bus
+timeout per query). It fails only on an image whose `docking.js` carries the
+patch (`startupOverviewHandled`) and otherwise records the result. An open
+overview or unreadable state saves `evidence/overview-<phase>.txt` (the key,
+`gnome-extensions info`, the patch count, the session journal); an unreadable
+state also prints the session journal tail to the job log.
 
 Evidence: on the patched candidate `4e9f57eb` (Post-Testing run 46065121091)
 every live and first-boot login started on the desktop. A pull request builds

@@ -156,5 +156,10 @@ gnome-initial-setup, `bootc switch` and `rollback`), its installed-system
 checks (`iso/scripts/e2e-services.sh` and the others it runs in the guest:
 [installed-system checks](local-testing/references/image-installer.md#installed-system-checks-ported-from-the-fisherman-harness))
 and gotchas: [image-installer](local-testing/references/image-installer.md).
+When the installer test cannot read the startup overview state, its log
+includes the last 100 lines of the user session journal. Check those lines
+and `evidence/overview-<phase>.txt` to distinguish a slow runner from a
+desktop or extension stall; the 20-second poll does not diagnose the cause.
+
 A candidate in CI: dispatch `build.yml` with `contract_only` and `review_vm`
 ([review VM](local-testing/references/iso-review.md)).
