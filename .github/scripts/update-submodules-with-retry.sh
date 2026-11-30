@@ -1,18 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-force=()
-if [[ "${1:-}" == "--force" ]]; then
-    force=(--force)
-elif (($# > 0)); then
-    echo "usage: $0 [--force]" >&2
+if (($# > 0)); then
+    echo "usage: $0" >&2
     exit 2
 fi
 
 max_attempts=5
 for ((attempt = 1; attempt <= max_attempts; attempt++)); do
     if git submodule sync --recursive &&
-        git -c submodule.fetchJobs=1 submodule update --init --recursive "${force[@]}"; then
+        git -c submodule.fetchJobs=1 submodule update --init --recursive; then
         exit 0
     fi
     if (( attempt == max_attempts )); then

@@ -22,7 +22,7 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
         checkout = next(step for step in steps if step.get("name") == "Checkout")
         self.assertFalse(checkout["with"]["submodules"])
         retry = next(step for step in steps if step.get("name") == "Checkout submodules with retry")
-        self.assertEqual(retry["run"], "bash .github/scripts/update-submodules-with-retry.sh --force")
+        self.assertEqual(retry["run"], "bash .github/scripts/update-submodules-with-retry.sh")
         self.assertIn("bash .github/scripts/update-submodules-with-retry.sh\n", JUSTFILE)
 
     def test_retry_script_serializes_and_retries_submodule_fetches(self):
@@ -30,8 +30,7 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
         self.assertIn("submodule.fetchJobs=1", SCRIPT)
         self.assertIn("submodule update --init --recursive", SCRIPT)
         self.assertIn("sleep \"$delay\"", SCRIPT)
-        self.assertIn('force=(--force)', SCRIPT)
-        self.assertIn('usage: $0 [--force]', SCRIPT)
+        self.assertIn("usage: $0", SCRIPT)
 
     def test_retry_checks_out_submodules_cloned_before_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
