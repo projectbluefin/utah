@@ -39,6 +39,11 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
         self.assertIn("usage: $0 [--force]", SCRIPT)
 
     def test_retry_checks_out_submodules_cloned_before_failure(self):
+        for flags in ([], ["--force"]):
+            with self.subTest(flags=flags):
+                self._check_retry(flags)
+
+    def _check_retry(self, flags):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             env = os.environ.copy()
@@ -74,9 +79,12 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
             failed = git(checkout, "submodule", "update", "--init", "--recursive", check=False)
             self.assertNotEqual(failed.returncode, 0)
             self.assertFalse((checkout / "a" / "content").exists())
-            git(checkout, "config", "submodule.b.url", str(root / "b"))
+            if flags:
+                modules.write_text(original)
+            else:
+                git(checkout, "config", "submodule.b.url", str(root / "b"))
 
-            subprocess.run(["bash", str(SCRIPT_PATH)], cwd=checkout, env=env, check=True, capture_output=True)
+            subprocess.run(["bash", str(SCRIPT_PATH), *flags], cwd=checkout, env=env, check=True, capture_output=True)
             for name in ("a", "b"):
                 self.assertEqual((checkout / name / "content").read_text(), name)
                 git(checkout / name, "diff", "--exit-code", "HEAD")
