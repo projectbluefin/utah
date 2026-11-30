@@ -93,9 +93,9 @@ In summary:
 - Artwork reaches the image through the throwaway `artwork` stage, which keeps
   the fetch tooling and unprocessed sources out of every layer.
   `WALLPAPERS_IMAGE`/`WALLPAPERS_IMAGE_SHA` pin the multi-arch index digest of
-  `ghcr.io/projectbluefin/bluefin-wallpapers-gnome`; Renovate bumps the one ARG
-  line exactly as it does `COMMON_IMAGE_SHA`. The stage applies Common's own
-  normalization to that image (flat `*.jxl`/`*.svg`/`*.xml` into
+  `ghcr.io/projectbluefin/bluefin-wallpapers-gnome`; Renovate's built-in
+  Dockerfile manager updates the ARG used directly in the `FROM`. The stage
+  applies Common's own normalization to that image (flat `*.jxl`/`*.svg`/`*.xml` into
   `/usr/share/backgrounds/bluefin`, `~/.local/share` rewritten to
   `/usr/share` in the XML), then fails if any path an XML names is missing.
   Its `/out/overlay` is copied after Common's files in the first RUN, so the

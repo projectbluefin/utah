@@ -66,10 +66,10 @@ checks (`scripts/check-skill-frontmatter.sh`, `scripts/check-skill-index.sh`,
   `ARTWORK_BUILDER_IMAGE`). Do not bump them by hand unless the task is exactly
   that. All six pins are Renovate-managed. `ARTWORK_BUILDER_IMAGE` is a signed
   Red Hat Hardened Images builder (`registry.access.redhat.com/hi/`); CI
-  verifies it with `just verify-rhhi-signatures`. Utah's regex
-  manager discovers `PACKAGE_IMAGE_SHA` and the repository's `# factory-pin:`
-  stamp as one grouped Docker digest update, preserving the package ARG
-  indirection and local image override. `Containerfile` and
+  verifies it with `just verify-rhhi-signatures`. Utah's regex managers discover
+  `COMMON_IMAGE_SHA` independently and group `PACKAGE_IMAGE_SHA` with the
+  repository's `# factory-pin:` stamp as one Docker digest update, preserving
+  the package ARG indirection and local image override. `Containerfile` and
   `Containerfile.kernel` must share the same `BASE_IMAGE` line; `just check`
   asserts it. A `PACKAGE_IMAGE_SHA` bump must also move the `# factory-pin:`
   stamp in `packages/utah-packages.repo` — the stamp is the transaction's
