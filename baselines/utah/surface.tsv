@@ -33,6 +33,7 @@
 (unowned)	/usr/lib/systemd/system/projectbluefin-countme.service
 (unowned)	/usr/lib/systemd/system/projectbluefin-countme.timer
 (unowned)	/usr/lib/systemd/system/serial-getty@ttyS0.service
+(unowned)	/usr/lib/systemd/system/ublue-boot-timeout.service
 (unowned)	/usr/lib/systemd/system/ublue-system-setup.service
 (unowned)	/usr/lib/systemd/system/ublue-wallpaper-month.service
 (unowned)	/usr/lib/systemd/system/uupd-on-ac.service
@@ -2251,6 +2252,8 @@ ibus-mozc	/usr/share/applications/ibus-setup-mozc-jp.desktop
 ibus-setup	/usr/bin/ibus-setup
 ibus-setup	/usr/sbin/ibus-setup
 ibus-setup	/usr/share/applications/org.freedesktop.IBus.Setup.desktop
+ibus-typing-booster	/usr/share/applications/ibus-setup-tb.desktop
+ibus-typing-booster	/usr/share/applications/ibus-setup-typing-booster.desktop
 ibus-unikey	/usr/share/applications/ibus-setup-Unikey.desktop
 ifuse	/usr/bin/ifuse
 ifuse	/usr/sbin/ifuse
