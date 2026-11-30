@@ -29,34 +29,20 @@
 
 # --- Structural differences, one epic child each ---------------------------
 
-kanata = { status = "planned", area = "accessibility-input", issue = "#1222", reason = "#1297 installs kanata from the factory in place of input-remapper" }
-ydotool = { status = "planned", area = "accessibility-input", issue = "#1222", reason = "Installed from the factory with kanata (#1297)" }
 "/usr/lib/systemd/system/dakota-secure-boot-update.service" = { status = "waived", area = "boot", issue = "#1225", reason = "maintains Dakota's own signing key and MOK; the 2026-11-20 owner decision rules out a Utah key, so Utah's chain is signed upstream instead (#1379, #1380, #1381)" }
 genpeimg = { status = "waived", area = "boot", issue = "#1225", reason = "PE image tooling that signs EFI binaries with a local key; Utah signs nothing itself, systemd-boot and module signing come from Fedora and Hummingbird (#1380, #1381)" }
 efivar = { status = "waived", area = "boot", issue = "#1225", reason = "efisecdb edits the Secure Boot signature databases, which is key and MOK management Utah deliberately does not do (2026-11-20 owner decision)" }
-oo7-cli = { status = "planned", area = "auth-security", issue = "#1227", reason = "#1304 installs it" }
-oo7-daemon = { status = "planned", area = "auth-security", issue = "#1227", reason = "#1304 installs it from the factory in place of gnome-keyring" }
-oo7-portal = { status = "planned", area = "auth-security", issue = "#1227", reason = "#1304 installs it" }
 uutils-coreutils = { status = "waived", area = "cli-tools", issue = "#1229", reason = "available through Homebrew (`brew install uutils-coreutils`); GNU coreutils stay in the image because bootupd/bootc rely on GNU cp semantics (#1433)" }
 sudo = { status = "planned", area = "auth-security", issue = "#1229", reason = "sudo_logsrvd and sudo_sendlog; sudo-rs is /usr/bin/sudo, C sudo stays for PAM and sudoers, as on Dakota" }
-fish = { status = "planned", area = "shells", issue = "#1230", reason = "#1309 installs fish and drops zsh; still in packages/utah.toml [unavailable] until it lands" }
 libvirt = { status = "planned", area = "virt-dev", issue = "#1232", reason = "Installed from the factory (libvirt-daemon-kvm, libvirt-daemon-config-network, libvirt-client) and disabled by preset, as Dakota; ujust setup-virtualization turns it on; closes on the next baseline" }
 qemu = { status = "planned", area = "virt-dev", issue = "#1232", reason = "Installed from the factory (qemu-kvm, virtiofsd); closes on the next baseline" }
 usbredir = { status = "planned", area = "virt-dev", issue = "#1232" }
-toolbox = { status = "planned", area = "virt-dev", issue = "#1232", reason = "#1309 installs it" }
 nspawn = { status = "planned", area = "virt-dev", issue = "#1232" }
 flatpak-builder = { status = "planned", area = "virt-dev", issue = "#1232" }
-qemu-guest-agent = { status = "planned", area = "vm-guests", issue = "#1232", reason = "#1309 installs it" }
-spice-vdagent = { status = "planned", area = "vm-guests", issue = "#1232", reason = "#1309 installs it" }
 spice = { status = "planned", area = "vm-guests", issue = "#1232", reason = "spice-webdavd folder sharing for SPICE guests" }
 open-vm-tools = { status = "planned", area = "vm-guests", issue = "#1232", reason = "#1309 installs it" }
 hyperv-daemons = { status = "planned", area = "vm-guests", issue = "#1232", reason = "#1309 installs it" }
 "/usr/lib/systemd/system/global-preset-all.service" = { status = "planned", area = "system-daemons", issue = "#1233", reason = "GNOME OS first-boot preset-all; part of Dakota's enable-by-default service policy" }
-kmscon = { status = "planned", area = "system-daemons", issue = "#1237", reason = "Installed from the factory (kmscon, kmscon-pango); kmsconvt@ on the VTs with getty@ disabled, as GNOME OS and Dakota; closes on the next baseline" }
-bluefin = { status = "planned", area = "system-daemons", issue = "#1236", reason = "Dakota's own units: swapfile-init (#1224) and migrate-var-home-passwd (#1234) arrive with #1309, wallpaper-month (#1266), remove-installer" }
-"/usr/lib/systemd/system/ublue-wallpaper-month.service" = { status = "planned", area = "desktop-defaults", issue = "#1266", reason = "Ships in system_files with bluefin-wallpaper-month, as Dakota; the default wallpaper stays common's" }
-"/usr/bin/ublue-firstboot-date" = { status = "planned", area = "system-daemons", issue = "#1265", reason = "Ships with dakota-config-firstboot-date; records only once timesyncd replaces chrony (#1228)" }
-tailscale = { status = "planned", area = "networking", issue = "#1265", reason = "Dakota's Tailscale setup helper (desktop entry, polkit) ships with dakota-config-tailscale-setup; closes on the next Utah snapshot" }
 
 # --- User-visible apps and tools Utah should ship ---------------------------
 
@@ -64,11 +50,6 @@ ibus = { status = "planned", area = "accessibility-input", issue = "#1256", reas
 "/usr/bin/emoji-picker" = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "separate emoji-picker subpackage of ibus-typing-booster; installed in [parity], closes on the next baseline" }
 "/usr/share/applications/emoji-picker.desktop" = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "separate emoji-picker subpackage of ibus-typing-booster; installed in [parity], closes on the next baseline" }
 opensc = { status = "planned", area = "auth-security", issue = "#1257", reason = "#1309 installs it with GNOME OS's opensc.module" }
-rygel = { status = "planned", area = "desktop-apps", issue = "#1258", reason = "#1313 installs it; Settings > Sharing > Media Sharing needs it" }
-gst-editing-services = { status = "planned", area = "media", issue = "#1258", reason = "#1313 installs it as a rygel dependency" }
-gupnp-dlna = { status = "planned", area = "media", issue = "#1258", reason = "#1313 installs it as a rygel dependency" }
-git-lfs = { status = "planned", area = "cli-tools", issue = "#1259", reason = "#1309 installs it" }
-ifuse = { status = "planned", area = "files-devices", issue = "#1261", reason = "#1309 installs it" }
 
 # Still open (#1359): smart-card login resolves from the factory, but its PAM
 # and authselect wiring is decided together with opensc (#1257) before it is
@@ -88,19 +69,12 @@ gnupg = { status = "waived", area = "auth-security", reason = "gpg-wks-client an
 
 # Published since factory pin c288398 (#1347); tracked on #1360.
 NetworkManager = { status = "planned", area = "networking", issue = "#1360", reason = "nmtui from NetworkManager-tui, installed in [parity]; the initrd and nm-cloud-setup units stay out" }
-"/usr/bin/bpftool" = { status = "planned", area = "cli-tools", issue = "#1360", reason = "Installed in [parity]" }
-newt = { status = "planned", area = "cli-tools", issue = "#1360", reason = "whiptail, installed in [parity]" }
-lzip = { status = "planned", area = "cli-tools", issue = "#1360", reason = "Installed in [parity]" }
-libsmbios = { status = "planned", area = "hardware-power", issue = "#1360", reason = "Dell smbios-* tools (smbios-utils-bin, smbios-utils-python), installed in [parity]" }
 open-iscsi = { status = "planned", area = "network-fs", issue = "#1360", reason = "iscsi-initiator-utils, installed in [parity] with every unit off, as Dakota's 50-iscsi.preset" }
 open-isns = { status = "planned", area = "network-fs", issue = "#1360", reason = "isns-utils, installed in [parity]; isnsd stays off, as Dakota's 50-iscsi.preset" }
-erofs-utils = { status = "planned", area = "files-devices", issue = "#1360", reason = "Installed in [parity]; projectbluefin/utah-packages#1241 builds it without Intel QPL" }
-nicstat = { status = "planned", area = "cli-tools", issue = "#1360", reason = "Installed in [parity]" }
 
 # Decided on #1361 under Flatpak-first (#1270): background daemons native, apps
 # from Flathub.
 sysprof = { status = "planned", area = "desktop-apps", issue = "#1361", reason = "sysprof-cli (sysprofd, D-Bus-activated sysprof3.service) installed in [parity]; the app is org.gnome.Sysprof from Flathub (dakota-dev-flatpaks.Brewfile)" }
-syncthing = { status = "planned", area = "desktop-apps", issue = "#1361", reason = "Installed in [parity]; the syncthing.service user unit stays opt-in" }
 
 # --- Deliberate differences -------------------------------------------------
 

@@ -80,7 +80,9 @@ power-profiles-daemon's API is only observable from GNOME Settings (or
 
 After refreshing image snapshots, run `python3 scripts/image-baseline.py check`
 and remove each entry it reports as "no longer gaps"
-from `baselines/triage.toml`. Those notices are advisory, so a passing
+from `baselines/triage.toml`. Before removing each entry, check `packages/*.toml`
+and `docs/` for comments that point at it so no stale triage references remain.
+Those notices are advisory, so a passing
 check does not mean the triage cleanup is complete. If the refresh is
 still in an open PR, validate the cleanup with its snapshots and land
 the refresh first; the old snapshots still require those triage entries.
