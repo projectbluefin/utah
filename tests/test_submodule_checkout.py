@@ -23,7 +23,12 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
         self.assertFalse(checkout["with"]["submodules"])
         retry = next(step for step in steps if step.get("name") == "Checkout submodules with retry")
         self.assertEqual(retry["run"], "bash .github/scripts/update-submodules-with-retry.sh --force")
-        self.assertIn("bash .github/scripts/update-submodules-with-retry.sh\n", JUSTFILE)
+        self.assertIn(
+            'bash .github/scripts/update-submodules-with-retry.sh --force', JUSTFILE
+        )
+        self.assertIn(
+            'bash .github/scripts/update-submodules-with-retry.sh\n', JUSTFILE
+        )
 
     def test_retry_script_serializes_and_retries_submodule_fetches(self):
         self.assertIn("max_attempts=5", SCRIPT)
@@ -69,9 +74,9 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
             failed = git(checkout, "submodule", "update", "--init", "--recursive", check=False)
             self.assertNotEqual(failed.returncode, 0)
             self.assertFalse((checkout / "a" / "content").exists())
-            modules.write_text(original)
+            git(checkout, "config", "submodule.b.url", str(root / "b"))
 
-            subprocess.run(["bash", str(SCRIPT_PATH), "--force"], cwd=checkout, env=env, check=True, capture_output=True)
+            subprocess.run(["bash", str(SCRIPT_PATH)], cwd=checkout, env=env, check=True, capture_output=True)
             for name in ("a", "b"):
                 self.assertEqual((checkout / name / "content").read_text(), name)
                 git(checkout / name, "diff", "--exit-code", "HEAD")

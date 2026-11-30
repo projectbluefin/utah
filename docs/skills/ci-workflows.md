@@ -63,7 +63,8 @@ post-build verification workflows, not the complete workflow inventory:
   five-attempt, serialized retry step because external hosts can transiently
   return 5xx responses. CI passes `--force` so an interrupted clone that left an
   empty submodule worktree is re-checked out. The same helper is used by the
-  local `just check` preflight without `--force`, preserving uncommitted
+  local `just check` preflight without `--force`; it removes only empty
+  interrupted worktrees and preserves custom submodule URLs and uncommitted
   extension changes.
   Every flavor, including main, uses the kernel cache image as its base;
   keep workflow comments in sync with the artifacts `Containerfile.kernel`
