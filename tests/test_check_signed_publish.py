@@ -109,14 +109,19 @@ class PublishDetectionTests(SignedPublishTestCase):
                 self.assertEqual(len(self.find()), 1, command)
 
     def test_a_skopeo_destination_behind_a_redirection_or_variable_is_publishing(self):
-        # The destination is not always the last literal word. Redirections and
-        # a destination held in a variable must still be seen: missing one would
-        # let a job push unsigned while `just check` passes.
+        # The destination is not always the last literal word. Redirections,
+        # comments, subshells and global flags must still be seen: missing one
+        # would let a job push unsigned while `just check` passes.
         for command in (
             "skopeo copy docker://org/src docker://ghcr.io/org/img:t > log",
             "skopeo copy docker://org/src docker://ghcr.io/org/img:t >>log",
             "skopeo copy docker://org/src docker://ghcr.io/org/img:t 2>&1 | tee log",
             "skopeo copy docker://org/src docker://ghcr.io/org/img:t # note",
+            "skopeo copy docker://org/src docker://ghcr.io/org/img:t &",
+            "skopeo copy docker://org/src docker://ghcr.io/org/img:t --authfile f",
+            "( skopeo copy docker://org/src docker://ghcr.io/org/img:t )",
+            "skopeo --debug copy dir:a docker://ghcr.io/org/img:t",
+            "skopeo copy dir:${x##*/} docker://ghcr.io/org/img:t",
             'skopeo copy docker://org/src "$dest"',
             'skopeo copy docker://org/src "${dest}" &> log',
         ):
@@ -133,6 +138,10 @@ class PublishDetectionTests(SignedPublishTestCase):
             "skopeo copy docker://ghcr.io/org/img:tag dir:/tmp/img",
             "skopeo copy docker://ghcr.io/org/img:tag dir:/tmp/img > log",
             "skopeo copy docker://ghcr.io/org/img:tag dir:/tmp/img 2>&1 | tee log",
+            "skopeo copy docker://ghcr.io/org/img:tag dir:/tmp/img &",
+            "skopeo copy docker://ghcr.io/org/img:tag dir:/tmp/img --authfile f",
+            "skopeo copy docker://ghcr.io/org/img:tag dir:/tmp/img # docker://x",
+            "skopeo --debug copy docker://ghcr.io/org/img:tag dir:/tmp/img",
             "git push origin HEAD",
         ):
             with self.subTest(command):
