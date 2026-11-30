@@ -43,14 +43,16 @@ ALLOWLIST = Path(".github/signed-publish-allowlist.txt")
 # the name printed in a finding and the pattern that recognises it.
 PUBLISH_COMMANDS = (
     ("oras push", re.compile(r"\boras\s+push\b")),
-    ("podman push", re.compile(r"\bpodman\s+(?:manifest\s+)?push\b")),
-    ("docker push", re.compile(r"\bdocker\s+(?:manifest\s+)?push\b")),
+    ("podman push", re.compile(r"\bpodman\s+(?:(?:manifest|image)\s+)?push\b")),
+    ("docker push", re.compile(r"\bdocker\s+(?:(?:manifest|image)\s+)?push\b")),
     ("gh release", re.compile(r"\bgh\s+release\s+(?:create|upload)\b")),
     ("goreleaser release", re.compile(r"\bgoreleaser\s+release\b")),
     ("rclone", re.compile(r"\brclone\s+(?:copy|copyto|sync|move|moveto)\b")),
     ("aws s3", re.compile(r"\baws\s+s3\s+(?:cp|sync|mv)\b")),
 )
 SKOPEO_COPY = re.compile(r"\bskopeo\s+copy\b")
+# A shell redirection word: `>`, `2>&1`, `>>log`, `&>log`.
+REDIRECT = re.compile(r"(?:\d*|&)[<>]+[&|]?")
 
 # A signature the job mints for the artifact it just pushed. `cosign sign`
 # covers sign-blob and sign-attestation as prefixes of one command family.
@@ -97,11 +99,23 @@ def commands(text: str) -> list[str]:
 def skopeo_publishes(command: str) -> bool:
     """True when a `skopeo copy` writes to a registry (`docker://` destination)."""
     try:
-        words = shlex.split(command, posix=True)
+        words = shlex.split(command, comments=True, posix=True)
     except ValueError:
         return True  # unparseable: fail closed rather than guess
-    operands = [word for word in words[1:] if not word.startswith("-")]
-    return bool(operands) and operands[-1].startswith("docker://")
+    operands: list[str] = []
+    skip_target = False
+    for word in words[1:]:
+        if skip_target:
+            skip_target = False
+            continue
+        redirect = REDIRECT.match(word)
+        if redirect:
+            # A bare `>` takes the next word as its target; `>log` and `2>&1` do not.
+            skip_target = redirect.end() == len(word)
+        elif not word.startswith("-"):
+            operands.append(word)
+    # A destination held in a variable cannot be read here: fail closed.
+    return bool(operands) and operands[-1].startswith(("docker://", "$"))
 
 
 def publishing_command(command: str) -> str | None:

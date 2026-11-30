@@ -92,7 +92,10 @@ class PublishDetectionTests(SignedPublishTestCase):
     def test_every_publishing_command_family_is_recognised(self):
         for command in (
             "podman push localhost/img docker://ghcr.io/org/img:tag",
+            "podman image push localhost/img docker://ghcr.io/org/img:tag",
+            "podman manifest push localhost/img docker://ghcr.io/org/img:tag",
             "docker push ghcr.io/org/img:tag",
+            "docker image push ghcr.io/org/img:tag",
             "oras push ghcr.io/org/app:tag file.zst:application/zstd",
             "gh release upload v1 app.tar.gz",
             "gh release create v1 --notes x",
@@ -105,6 +108,22 @@ class PublishDetectionTests(SignedPublishTestCase):
                 self.write_workflow(publish_workflow(command))
                 self.assertEqual(len(self.find()), 1, command)
 
+    def test_a_skopeo_destination_behind_a_redirection_or_variable_is_publishing(self):
+        # The destination is not always the last literal word. Redirections and
+        # a destination held in a variable must still be seen: missing one would
+        # let a job push unsigned while `just check` passes.
+        for command in (
+            "skopeo copy docker://org/src docker://ghcr.io/org/img:t > log",
+            "skopeo copy docker://org/src docker://ghcr.io/org/img:t >>log",
+            "skopeo copy docker://org/src docker://ghcr.io/org/img:t 2>&1 | tee log",
+            "skopeo copy docker://org/src docker://ghcr.io/org/img:t # note",
+            'skopeo copy docker://org/src "$dest"',
+            'skopeo copy docker://org/src "${dest}" &> log',
+        ):
+            with self.subTest(command):
+                self.write_workflow(publish_workflow(command))
+                self.assertEqual(len(self.find()), 1, command)
+
     def test_pulls_and_local_copies_are_not_publishing(self):
         for command in (
             "oras pull ghcr.io/org/app:tag",
@@ -112,6 +131,8 @@ class PublishDetectionTests(SignedPublishTestCase):
             "skopeo inspect docker://ghcr.io/org/img:tag",
             "skopeo copy containers-storage:localhost/img dir:/tmp/img",
             "skopeo copy docker://ghcr.io/org/img:tag dir:/tmp/img",
+            "skopeo copy docker://ghcr.io/org/img:tag dir:/tmp/img > log",
+            "skopeo copy docker://ghcr.io/org/img:tag dir:/tmp/img 2>&1 | tee log",
             "git push origin HEAD",
         ):
             with self.subTest(command):
