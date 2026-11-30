@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JUST_DIR = ROOT / "system_files/shared/usr/share/ublue-os/just"
 RECIPES = JUST_DIR / "60-custom.just"
 # Dakota's recipe files Utah ships in place of Common's (#1231).
-DAKOTA_RECIPES = [JUST_DIR / name for name in ("default.just", "system.just", "flutter.just")]
+DAKOTA_RECIPES = [JUST_DIR / name for name in ("default.just", "system.just")]
 BASELINE = ROOT / "baselines/utah/rpms.tsv"
 
 
@@ -121,8 +121,8 @@ class UjustOverridesTests(unittest.TestCase):
             self.mock(name, f'echo "{name}" >> "$CALLS"; exit 99')
         self.mock("curl", 'echo "curl $*" >> "$CALLS"; echo \'{"body":"# Release notes"}\'')
         # Common's entry imports its recipe files, then 60-custom.just, at the
-        # same depth. Utah ships Dakota's default.just, system.just and
-        # flutter.just over Common's; changelog.just stays Common's, mocked
+        # same depth. Utah ships Dakota's default.just and system.just
+        # over Common's; changelog.just stays Common's, mocked
         # here with the recipe Utah overrides.
         common_recipes = self.root / "changelog.just"
         common_recipes.write_text("changelogs:\n    exit 99\n")

@@ -157,27 +157,6 @@ if [ -f "${IMAGE_INFO_SH}" ]; then
         exit 1
     fi
 fi
-# Non-interactive login shells (notably GDM's) source /etc/profile too: keep
-# uwelcome from activating the desktop portal outside interactive shells.
-UWELCOME_SH=/etc/profile.d/uwelcome.sh
-if [ -f "${UWELCOME_SH}" ]; then
-    if grep -qF 'case $- in' "${UWELCOME_SH}"; then
-        : already patched
-    elif grep -qF 'UWELCOME_SHOWN' "${UWELCOME_SH}"; then
-        sed -i '1a\
-\
-# GDM sources /etc/profile before graphical-session.target is active.\
-# Avoid portal activation and exporting UWELCOME_SHOWN into the desktop.\
-# Only interactive shells should run the greeting.\
-case $- in\
-    *i*) ;;\
-    *) return 0 ;;\
-esac' "${UWELCOME_SH}"
-    else
-        echo "ERROR: ${UWELCOME_SH} changed upstream -- re-fit the interactive-shell guard" >&2
-        exit 1
-    fi
-fi
 # Utah's bling.sh, bling.fish and ublue-bling are bluefin-cli shims
 # (projectbluefin/common#1719). Only Common's versions read these helpers;
 # bluefin-cli's init script keeps bash-preexec armed itself.

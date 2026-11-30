@@ -151,11 +151,6 @@ files = [
   # reconfigure", and degrades the boot. The drop-in adds ConditionPathIsReadWrite=/
   # so the unit is skipped, not failed. #585.
   "/usr/lib/systemd/system/systemd-remount-fs.service.d/10-utah-composefs-skip.conf",
-  # projectbluefin-countme.service.d/10-utah-burst-tolerance.conf. The daily
-  # ping exits 0 per start, but harness-driven bursts (test unmask/reload
-  # loops) trip systemd's default start limit and leave a failed unit that
-  # fails the health check. The drop-in widens the burst window; #741.
-  "/usr/lib/systemd/system/projectbluefin-countme.service.d/10-utah-burst-tolerance.conf",
   # Dakota desktop parity (#675): first-boot install-date stamping and the
   # booted-image snapshot for fastfetch, plus the one-shot removal of the live
   # ISO's installer Flatpak, all from dakota-config-firstboot-date (#1265).
@@ -184,6 +179,9 @@ files = [
   "/usr/bin/ublue-image-info.sh",
   "/usr/libexec/ublue-booted-image",
   "/etc/profile.d/uwelcome.sh",
+  # Common's countme unit carries the start limits (#741) Utah once added by
+  # drop-in; file_contains below fails the build if Common drops them.
+  "/usr/lib/systemd/system/projectbluefin-countme.service",
   "/etc/skel/.config/ghostty/config.ghostty",
   # Dakota's key remapper and its uinput helper (#1222): kanata's opt-in unit
   # and preset, and ydotool's uinput udev rule and modules-load drop-in.
@@ -372,6 +370,12 @@ files = [
 # /etc/profile too, so uwelcome must only greet interactive shells.
 "/etc/profile.d/uwelcome.sh" = [
   "case $- in",
+]
+# Burst tolerance (#741): harness-driven start bursts must not trip systemd's
+# default start limit and leave a failed unit. Common ships the widened window.
+"/usr/lib/systemd/system/projectbluefin-countme.service" = [
+  "StartLimitBurst=20",
+  "StartLimitIntervalSec=120",
 ]
 "/etc/profile.d/bluefin-shell-defaults.sh" = [
   ": \"${BLUEFIN_SHELL_ENABLE_MOTD:=0}\"",

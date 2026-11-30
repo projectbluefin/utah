@@ -302,6 +302,30 @@ class ServiceMaskParityTests(unittest.TestCase):
                 self.assertIn(path, files)
                 self.assertIn(path, file_contains)
 
+    def test_countme_start_limits_are_asserted_on_commons_unit(self):
+        # Common's pinned image ships the start limits (#741) and the
+        # interactive-shell guard that Utah once patched in. The contract must
+        # assert them on Common's own files, and Utah must not carry copies.
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
+        files = contract["configuration"]["files"]
+        file_contains = contract["configuration"]["file_contains"]
+        unit = "/usr/lib/systemd/system/projectbluefin-countme.service"
+        self.assertIn(unit, files)
+        self.assertIn("StartLimitBurst=20", file_contains[unit])
+        self.assertIn("StartLimitIntervalSec=120", file_contains[unit])
+        self.assertIn("case $- in", file_contains["/etc/profile.d/uwelcome.sh"])
+
+    def test_redundant_overrides_of_commons_fixes_are_gone(self):
+        shared = ROOT / "system_files/shared"
+        for rel in (
+            "usr/lib/systemd/system/projectbluefin-countme.service.d/10-utah-burst-tolerance.conf",
+            "usr/share/ublue-os/just/flutter.just",
+        ):
+            with self.subTest(path=rel):
+                self.assertFalse((shared / rel).exists())
+        script = (ROOT / "scripts/configure-services.sh").read_text()
+        self.assertNotIn("UWELCOME_SH", script)
+
     def test_every_file_contains_path_is_a_required_file(self):
         # The in-image verifier skips a file_contains check when the file is
         # absent. Only a files list makes a missing file fail the build, so
