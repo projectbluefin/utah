@@ -42,7 +42,11 @@ class ImageInfoPatchTests(unittest.TestCase):
     def patch(self):
         source = (ROOT / 'scripts/configure-services.sh').read_text()
         block = source.split('IMAGE_INFO_SH=/usr/bin/ublue-image-info.sh\n', 1)[1]
-        block = block.split('# Non-interactive login shells', 1)[0]
+        # Without this marker the block would run on to the end of the script
+        # and change the test host.
+        end = "# Utah's bling.sh, bling.fish and ublue-bling"
+        self.assertIn(end, block)
+        block = block.split(end, 1)[0]
         # Point the reader and snapshot at the sandbox, not the test host.
         block = block.replace('BOOTED_IMAGE_BIN=/usr/libexec/ublue-booted-image', 'BOOTED_IMAGE_BIN="$2"')
         block = block.replace('/run/ublue-os/booted-image', str(self.snapshot))
