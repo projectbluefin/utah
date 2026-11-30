@@ -15,11 +15,11 @@ name: Publish installer medium
 #      (iso/raw/shrink-raw-image.sh);
 #   4. compress the finished medium with zstd -19 --long=31, the download
 #      format measure_medium.py benchmarks, write a SHA-256 checksum, and push
-#      both with oras (v1.4.0) as an OCI artifact to
-#      ghcr.io/projectbluefin/<image>-installer, tags testing and
-#      testing-YYYYMMDD;
-#   5. sign the pushed digest with cosign, keyless, so the signature names this
-#      workflow on main (#1726). The checksum pushed beside the artifact cannot
+#      both with oras (v1.4.0) as an OCI artifact to the staging tag of
+#      ghcr.io/projectbluefin/<image>-installer;
+#   5. sign and verify the pushed digest with cosign, keyless, so the signature
+#      names this workflow on main (#1726), then move testing and
+#      testing-YYYYMMDD to it. The checksum pushed beside the artifact cannot
 #      do that job: whoever can overwrite the artifact can overwrite the
 #      checksum too. The README's verify command checks this identity.
 on:
