@@ -32,7 +32,6 @@
 kanata = { status = "planned", area = "accessibility-input", issue = "#1222", reason = "#1297 installs kanata from the factory in place of input-remapper" }
 ydotool = { status = "planned", area = "accessibility-input", issue = "#1222", reason = "Installed from the factory with kanata (#1297)" }
 "/usr/lib/systemd/system/dakota-secure-boot-update.service" = { status = "waived", area = "boot", issue = "#1225", reason = "maintains Dakota's own signing key and MOK; the 2026-11-20 owner decision rules out a Utah key, so Utah's chain is signed upstream instead (#1379, #1380, #1381)" }
-"/usr/lib/systemd/system/ublue-boot-timeout.service" = { status = "planned", area = "boot", issue = "#1225", reason = "#1728 adds the unit; closes on the next baseline that measures it" }
 genpeimg = { status = "waived", area = "boot", issue = "#1225", reason = "PE image tooling that signs EFI binaries with a local key; Utah signs nothing itself, systemd-boot and module signing come from Fedora and Hummingbird (#1380, #1381)" }
 efivar = { status = "waived", area = "boot", issue = "#1225", reason = "efisecdb edits the Secure Boot signature databases, which is key and MOK management Utah deliberately does not do (2026-11-20 owner decision)" }
 oo7-cli = { status = "planned", area = "auth-security", issue = "#1227", reason = "#1304 installs it" }
@@ -106,11 +105,7 @@ syncthing = { status = "planned", area = "desktop-apps", issue = "#1361", reason
 # --- Deliberate differences -------------------------------------------------
 
 apparmor = { status = "waived", reason = "Owner decision (#1226): Utah keeps SELinux from Hummingbird; Dakota confines with AppArmor" }
-baobab = { status = "waived", reason = "Flatpak-first: Utah ships org.gnome.baobab from Flathub (contracts/bluefin-desktop.toml)" }
-papers = { status = "waived", reason = "Flatpak-first: Utah ships org.gnome.Papers from Flathub; papers-libs, papers-thumbnailer and papers-nautilus are installed on the host" }
 ghostty = { status = "waived", reason = "Flatpak-first: Utah ships com.mitchellh.ghostty from the TunaOS Flatpak remote; Dakota builds it natively (#1270)" }
-sushi = { status = "waived", reason = "Flatpak-first: Utah ships org.gnome.NautilusPreviewer from Flathub (#1015)" }
-"/usr/share/applications/org.gnome.NautilusPreviewer.desktop" = { status = "waived", reason = "Flatpak-first: Utah ships org.gnome.NautilusPreviewer from Flathub (#1015)" }
 vim = { status = "waived", reason = "Flatpak-first: gvim stays out; vim-enhanced is installed" }
 umotd = { status = "waived", reason = "uwelcome is Utah's terminal greeting, and bluefin-cli works through it (#1370); decided on #1360" }
 freerdp = { status = "waived", reason = "FreeRDP client, proxy and shadow-server tools; gnome-remote-desktop uses the installed freerdp-libs, and RDP clients are Flatpaks (Flatpak-first)" }
