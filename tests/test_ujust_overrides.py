@@ -234,7 +234,7 @@ class UjustOverridesTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
 
     def setup_secure_boot_helper(self):
-        # The recipes exec /usr/local/libexec/utah-secure-boot, which the
+        # The recipes exec /usr/libexec/utah-secure-boot, which the
         # image's Containerfile installs from scripts/secure-boot.sh.
         # UTAH_SECURE_BOOT replaces that path so the wiring -- recipe to
         # subcommand -- is what these assertions see; the script's own

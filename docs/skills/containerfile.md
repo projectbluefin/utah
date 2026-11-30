@@ -228,14 +228,16 @@ the `unset` default.
 ## Adding a script
 
 All of Utah's scripts arrive in one COPY, staged under `/tmp/utah-scripts/`
-because a multi-source COPY cannot rename, and installed by name into
-`/usr/local/libexec/` by the rename loop in the same RUN (comment and loop,
-`Containerfile`). The checklist for a new script:
+because a multi-source COPY cannot rename. Build-time scripts are installed
+into `/usr/local/libexec/` by the rename loop in the same RUN. Runtime helpers
+must instead install into `/usr/libexec/`: `/usr/local` points into
+`/var/usrlocal`, which clean-stage removes. The Secure Boot helper is one such
+runtime helper, and the desktop contract requires its installed path.
 
 1. Add the file to the `COPY scripts/... /tmp/utah-scripts/` list.
-2. Add a `source:utah-<name>` pair to the rename loop so it lands at
-   `/usr/local/libexec/utah-<name>` -- every downstream path expects the
-   `utah-` prefix.
+2. For a build-time script, add a `source:utah-<name>` pair to the rename loop.
+   For a runtime helper, install it under `/usr/libexec/` and add it to the
+   desktop contract. Keep the `utah-` prefix in either case.
 3. Run `just check`.
 
 The destination directory may be absent in the Hummingbird base. Use

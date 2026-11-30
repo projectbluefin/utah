@@ -238,10 +238,10 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 fix-home-labels.sh:utah-fix-home-labels \
                 regenerate-initramfs.sh:utah-regenerate-initramfs \
                 live-kernel.py:utah-live-kernel \
-                install-v4l2loopback.sh:utah-install-v4l2loopback \
-                secure-boot.sh:utah-secure-boot; do \
+                install-v4l2loopback.sh:utah-install-v4l2loopback; do \
       install -Dm 0755 "/tmp/utah-inputs/tmp/utah-scripts/${pair%%:*}" "/usr/local/libexec/${pair##*:}" || exit 1; \
     done && \
+    install -Dm 0755 /tmp/utah-inputs/tmp/utah-scripts/secure-boot.sh /usr/libexec/utah-secure-boot && \
     /usr/local/libexec/utah-install-fedora-kernel check && \
     cp -a /tmp/utah-inputs/tmp/utah-common/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-bluefin/. / && \

@@ -86,6 +86,8 @@ fedora-version = '^\d+$'
 
 [configuration]
 files = [
+  # Runtime helper for Secure Boot status and TPM unlock recovery.
+  "/usr/libexec/utah-secure-boot",
   # wget2-wget supplies the traditional command as a link to wget2.
   "/usr/bin/wget",
   "/usr/bin/wget2",

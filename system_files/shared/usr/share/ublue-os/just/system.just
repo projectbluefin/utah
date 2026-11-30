@@ -7,7 +7,7 @@
 #     Fedora's, and the kernel, systemd-boot and module signing are taken
 #     upstream (#1379, #1380, #1381);
 #   - secure-boot-status, check-anticheat and reseal-tpm-unlock report and
-#     reseal this machine's own chain through /usr/local/libexec/utah-secure-boot
+#     reseal this machine's own chain through /usr/libexec/utah-secure-boot
 #     (UTAH_SECURE_BOOT replaces that path, which the tests use), instead of
 #     driving Dakota's signed systemd-boot chain;
 #   - toggle-network-monitoring is a stub: Utah ships no nethogs mount unit;
@@ -308,13 +308,13 @@ enroll-secure-boot-key:
 [group('System')]
 secure-boot-status:
     #!/usr/bin/env bash
-    exec "${UTAH_SECURE_BOOT:-/usr/local/libexec/utah-secure-boot}" status
+    exec "${UTAH_SECURE_BOOT:-/usr/libexec/utah-secure-boot}" status
 
 # Check whether this system meets Easy Anti-Cheat for Linux v2 requirements
 [group('System')]
 check-anticheat:
     #!/usr/bin/env bash
-    exec "${UTAH_SECURE_BOOT:-/usr/local/libexec/utah-secure-boot}" anticheat
+    exec "${UTAH_SECURE_BOOT:-/usr/libexec/utah-secure-boot}" anticheat
 
 # Allow per-process network statistics (Mission Center, nethogs) for all users
 [group('System')]
@@ -327,7 +327,7 @@ toggle-network-monitoring:
 [group('System')]
 reseal-tpm-unlock:
     #!/usr/bin/env bash
-    exec "${UTAH_SECURE_BOOT:-/usr/local/libexec/utah-secure-boot}" reseal
+    exec "${UTAH_SECURE_BOOT:-/usr/libexec/utah-secure-boot}" reseal
 
 # Show current kernel parameters and explain how to add persistent ones
 [group('System')]

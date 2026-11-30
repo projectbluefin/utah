@@ -83,7 +83,7 @@ the old slot's state is unknown: it tells you to check
 rather than claiming the slot was wiped.
 
 All three are `scripts/secure-boot.sh`, installed as
-`/usr/local/libexec/utah-secure-boot`. Its tests
+`/usr/libexec/utah-secure-boot`. Its tests
 (`tests/test_secure_boot.py`) drive it against a fixture tree standing in for
 `/sys`, `/boot` and `/proc`.
 

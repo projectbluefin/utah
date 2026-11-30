@@ -95,9 +95,9 @@ checks (`scripts/check-skill-frontmatter.sh`, `scripts/check-skill-index.sh`,
   distribution kernel is Fedora's rebuilt with the btrfs fs-verity fix, a
   temporary measure (`docs/skills/kernel-cache.md`). The Containerfile fails a
   build on the pristine Hummingbird base.
-- **Utah scripts install as `/usr/local/libexec/utah-*`** via one staged COPY
-  and a rename loop in the Containerfile. A new script means updating the COPY
-  list, the rename loop, and `just check`.
+- **Build-time Utah scripts install as `/usr/local/libexec/utah-*`** via one
+  staged COPY and a rename loop in the Containerfile. Runtime helpers install
+  under `/usr/libexec/` because cleanup removes `/var/usrlocal`.
 - **`ENABLE_SSHD=1` is local-diagnostic only.** Never in a published image.
 - **Fedora repositories are never enabled at runtime.** Packages come from the
   pinned `utah-packages` OCI repository and Hummingbird's own repository.
