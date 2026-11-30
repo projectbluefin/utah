@@ -139,12 +139,12 @@ REPO = HERE.parent.parent
 GUEST_SCRIPTS = "/var/tmp/utah-e2e"
 # GNOME extensions that must reach ACTIVE at first login (#969).
 EXTENSIONS = ("gsconnect@andyholmes.github.io",)
-# What check_no_startup_overview saves when the session starts in the overview.
+# What check_no_startup_overview saves when the overview state is not closed.
 OVERVIEW_DIAG = (
     "echo '== disable-overview-on-startup'; "
     "gsettings get org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup 2>&1; "
     "echo '== enabled-extensions'; gsettings get org.gnome.shell enabled-extensions 2>&1; "
-    "echo '== dash-to-dock'; gnome-extensions info dash-to-dock@micxgx.gmail.com 2>&1; "
+    "echo '== dash-to-dock'; timeout 5s gnome-extensions info dash-to-dock@micxgx.gmail.com 2>&1; "
     "echo '== patch in docking.js'; grep -c startupOverviewHandled "
     "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js 2>&1; "
     "echo '== session journal'; journalctl --user -b --no-pager -o short-monotonic 2>&1 "
@@ -2203,18 +2203,25 @@ class Harness:
         end = time.time() + 20
         while True:
             try:
-                active = "true" in runner(OVERVIEW_ACTIVE.format("Get", ""))
+                query = OVERVIEW_ACTIVE.format("Get", "").replace("gdbus call ", "gdbus call --timeout 5 ", 1)
+                active = "true" in runner(query)
             except Fail as e:
-                active = f"unreadable: {e}"
+                active = f"GNOME Shell did not answer the OverviewActive query: {e}"
             if active is False or time.time() >= end:
                 break
             time.sleep(2)
         problems = [] if active is False else [
-            "the session started in the Activities overview" if active is True else f"OverviewActive {active}"]
+            "the session started in the Activities overview" if active is True else active]
         self.results.check(phase, "startup overview", problems if patched else [])
         log(f"  {phase}: startup overview: {'; '.join(problems) or 'ok'}"
             + ("" if patched or not problems else " (image predates patches/dash-to-dock; not enforced)"))
         if problems:
+            if active is not True:
+                # Collect this first: a Shell-dependent diagnostic may also hang.
+                try:
+                    log("  session journal tail:\n" + runner("journalctl --user -b --no-pager -o short-monotonic -n 100 2>&1"))
+                except Fail as e:
+                    log(f"  session journal unavailable: {e}")
             # Why the dock did not keep it closed: the key, the extension's state, the
             # patch in the image, and the session's journal (extension enable order).
             self.save(f"overview-{slug(phase)}.txt", runner(OVERVIEW_DIAG))
