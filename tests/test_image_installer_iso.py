@@ -162,6 +162,11 @@ class HybridIsoTests(unittest.TestCase):
         self.assertIn("ConditionPathExists=|/etc/initrd-release", dropin)
         self.assertIn("ConditionKernelCommandLine=|!utah.live", dropin)
 
+    def test_boot_timeout_does_not_touch_the_read_only_live_esp(self):
+        service = (ROOT / "system_files/shared/usr/lib/systemd/system/"
+                   "ublue-boot-timeout.service").read_text()
+        self.assertIn("ConditionKernelCommandLine=!utah.live", service)
+
     def test_the_medium_is_attached_as_the_leg_asks(self):
         raw = raw_e2e.medium_drive("/w/medium.raw")
         self.assertIn("virtio-blk-pci", raw["device"])
