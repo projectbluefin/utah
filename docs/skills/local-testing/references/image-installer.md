@@ -267,7 +267,10 @@ except:
   Boot off, and gnome-setup seals the TPM2 policy (PCR 7) in the live
   session. With systemd-boot itself on the removable path, the first
   installed boot (shim -> GRUB) asked for the recovery key instead of
-  unlocking (run 45940409726, `fail-tpm-unlock-first-boot.png`).
+  unlocking (run 45940409726, `fail-tpm-unlock-first-boot.png`). The live
+  layer also adds a drop-in that leaves `ublue-boot-timeout.service` enabled
+  only for installed boots, so the medium's boot menu is not changed while
+  it is being used as the install source.
 - **An El Torito catalog** (EFI platform, no emulation, sector count 0 =
   "to the end of the medium") pointing at the ESP's first 2048-byte block,
   written into the gap between the GPT and the first partition (ISO9660
@@ -289,10 +292,6 @@ Evidence: `raw-evidence/iso.json` (`iso_bytes`, `build_seconds`),
 `iso-entry.conf`, `iso-loader.conf`, `iso-esp-files.txt`, `iso-repart.json`.
 
 How the root is found:
-
-- **Installed-only boot menu update:** `ublue-boot-timeout.service` is skipped
-  while `utah.live` is set. The hybrid ISO boots from a read-only ESP, so the
-  first-boot `bootctl set-timeout` must wait until the installed system starts.
 
 - **USB disk** (or `dd` to any disk): 512-byte sectors, the kernel reads the
   GPT as on the raw medium; `root=UUID=` is found as before.

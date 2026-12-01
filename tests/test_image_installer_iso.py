@@ -163,9 +163,12 @@ class HybridIsoTests(unittest.TestCase):
         self.assertIn("ConditionKernelCommandLine=|!utah.live", dropin)
 
     def test_boot_timeout_does_not_touch_the_read_only_live_esp(self):
+        dropin = (RAW / "src/usr/lib/systemd/system/"
+                  "ublue-boot-timeout.service.d/50-utah-live.conf").read_text()
+        self.assertIn("ConditionKernelCommandLine=!utah.live", dropin)
         service = (ROOT / "system_files/shared/usr/lib/systemd/system/"
                    "ublue-boot-timeout.service").read_text()
-        self.assertIn("ConditionKernelCommandLine=!utah.live", service)
+        self.assertNotIn("ConditionKernelCommandLine", service)
 
     def test_the_medium_is_attached_as_the_leg_asks(self):
         raw = raw_e2e.medium_drive("/w/medium.raw")
