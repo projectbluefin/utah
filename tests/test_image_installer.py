@@ -425,3 +425,16 @@ class ComposefsTests(unittest.TestCase):
         self.assertIn("^/boot: .*:boot_t:", build)
         harness = (RAW / "raw_e2e.py").read_text()
         self.assertIn('path=\\"/boot[/\\"]', harness)
+
+
+class BuilderImageTests(unittest.TestCase):
+    def test_builder_fedora_major_matches_the_renovate_cap(self):
+        import json
+        import re
+        text = (RAW / "Containerfile").read_text()
+        major = int(re.search(r"^ARG BUILDER_IMAGE=registry\.fedoraproject\.org/fedora:(\d+)@sha256:", text, re.M)[1])
+        rules = json.loads((ROOT / "renovate.json").read_text())["packageRules"]
+        rule = next(r for r in rules if r.get("matchFileNames") == ["iso/raw/Containerfile"]
+                    and "registry.fedoraproject.org/fedora" in r.get("matchPackageNames", []))
+        self.assertEqual(rule["allowedVersions"], f"<={major}")
+        self.assertEqual(major, 44)

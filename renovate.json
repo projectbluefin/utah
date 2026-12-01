@@ -46,7 +46,7 @@
   ],
   "packageRules": [
     {
-      "description": "iso/raw's BUILDER_IMAGE compiles gnome-setup and systemd-sysinstall that then run on the Hummingbird image, so its glibc must not be newer than Hummingbird's. Fedora 46 linked GLIBC_2.45 and the medium failed (#1499: /usr/bin/gnome-setup: version 'GLIBC_2.45' not found). Stay on the proven Fedora 43 major; its digest updates still flow. Raise this only with an E2E pass on the new major.",
+      "description": "iso/raw's BUILDER_IMAGE compiles gnome-setup and systemd-sysinstall that then run on the Hummingbird image, so its glibc must not be newer than Hummingbird's. Fedora 46 linked GLIBC_2.45 and the medium failed (#1499: /usr/bin/gnome-setup: version 'GLIBC_2.45' not found). Stay on the Fedora 44 major, the newest one proven by an installer E2E pass (Fedora 43 was proven earlier); its digest updates still flow. Raise this only with an E2E pass on the new major.",
       "matchDatasources": [
         "docker"
       ],
@@ -56,7 +56,7 @@
       "matchFileNames": [
         "iso/raw/Containerfile"
       ],
-      "allowedVersions": "<=43"
+      "allowedVersions": "<=44"
     },
     {
       "matchManagers": [
