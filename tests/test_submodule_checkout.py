@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())
 SCRIPT_PATH = ROOT / ".github/scripts/update-submodules-with-retry.sh"
 SCRIPT = SCRIPT_PATH.read_text()
+JUSTFILE = (ROOT / "Justfile").read_text()
 
 
 class ContractSubmoduleCheckoutTests(unittest.TestCase):
@@ -21,15 +22,23 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
         checkout = next(step for step in steps if step.get("name") == "Checkout")
         self.assertFalse(checkout["with"]["submodules"])
         retry = next(step for step in steps if step.get("name") == "Checkout submodules with retry")
-        self.assertEqual(retry["run"], "bash .github/scripts/update-submodules-with-retry.sh")
+        self.assertEqual(retry["run"], "bash .github/scripts/update-submodules-with-retry.sh --force")
+        self.assertIn(
+            'bash .github/scripts/update-submodules-with-retry.sh --force', JUSTFILE
+        )
+        self.assertIn(
+            'bash .github/scripts/update-submodules-with-retry.sh\n', JUSTFILE
+        )
 
     def test_retry_script_serializes_and_retries_submodule_fetches(self):
         self.assertIn("max_attempts=5", SCRIPT)
         self.assertIn("submodule.fetchJobs=1", SCRIPT)
-        self.assertIn("submodule update --init --recursive --force", SCRIPT)
+        self.assertIn("submodule update --init --recursive", SCRIPT)
         self.assertIn("sleep \"$delay\"", SCRIPT)
+        self.assertIn("force=(--force)", SCRIPT)
+        self.assertIn("usage: $0 [--force]", SCRIPT)
 
-    def test_retry_checks_out_submodules_cloned_before_failure(self):
+    def check_retry_fills_interrupted_submodules(self, *args):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             env = os.environ.copy()
@@ -48,10 +57,11 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
                     ["git", *args], cwd=cwd, env=env, check=check, capture_output=True
                 )
 
-            for name in ("a", "b", "parent"):
+            names = ("a", "c", "d", "e", "f", "g", "b")
+            for name in (*names, "parent"):
                 (root / name).mkdir()
                 git(root / name, "init", "-q")
-            for name in ("a", "b"):
+            for name in names:
                 (root / name / "content").write_text(name)
                 git(root / name, "add", "content")
                 git(root / name, "commit", "-qm", "initial")
@@ -65,12 +75,37 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
             failed = git(checkout, "submodule", "update", "--init", "--recursive", check=False)
             self.assertNotEqual(failed.returncode, 0)
             self.assertFalse((checkout / "a" / "content").exists())
+            git(checkout, "config", "submodule.b.url", str(root / "b"))
             modules.write_text(original)
 
-            subprocess.run(["bash", str(SCRIPT_PATH)], cwd=checkout, env=env, check=True, capture_output=True)
-            for name in ("a", "b"):
+            done = subprocess.run(
+                ["bash", str(SCRIPT_PATH), *args],
+                cwd=checkout,
+                env=env,
+                check=True,
+                capture_output=True,
+            )
+            # More interrupted submodules than attempts; none may cost a retry.
+            self.assertNotIn(b"retrying", done.stderr)
+            for name in names:
                 self.assertEqual((checkout / name / "content").read_text(), name)
                 git(checkout / name, "diff", "--exit-code", "HEAD")
+            if not args:
+                (checkout / "a" / "content").write_text("local edit")
+                subprocess.run(
+                    ["bash", str(SCRIPT_PATH)],
+                    cwd=checkout,
+                    env=env,
+                    check=True,
+                    capture_output=True,
+                )
+                self.assertEqual((checkout / "a" / "content").read_text(), "local edit")
+
+    def test_unforced_retry_fills_interrupted_submodules(self):
+        self.check_retry_fills_interrupted_submodules()
+
+    def test_forced_retry_fills_interrupted_submodules(self):
+        self.check_retry_fills_interrupted_submodules("--force")
 
 
 if __name__ == "__main__":
