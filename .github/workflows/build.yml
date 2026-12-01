@@ -68,7 +68,7 @@ jobs:
   pinned_fetches:
     permissions:
       contents: read
-    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@84098794cbdad50481b882d10769899f7986ee97 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@83fc6727743f8ced1bb6899ad809bf05f59d77d9 # v1
     with:
       mode: fail
 
@@ -280,7 +280,7 @@ jobs:
   build_main:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@84098794cbdad50481b882d10769899f7986ee97 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@83fc6727743f8ced1bb6899ad809bf05f59d77d9 # v1
     permissions:
       contents: read
       packages: write
@@ -374,7 +374,7 @@ jobs:
   build_kernel:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.kernel_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@84098794cbdad50481b882d10769899f7986ee97 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@83fc6727743f8ced1bb6899ad809bf05f59d77d9 # v1
     permissions:
       contents: read
       packages: write

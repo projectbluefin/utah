@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   sync:
-    uses: projectbluefin/actions/.github/workflows/reusable-sync-branches.yml@84098794cbdad50481b882d10769899f7986ee97 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-sync-branches.yml@83fc6727743f8ced1bb6899ad809bf05f59d77d9 # v1
     permissions:
       contents: write
 
