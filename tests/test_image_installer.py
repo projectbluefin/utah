@@ -6,6 +6,8 @@ Split from the former single tests/test_image_installer.py; see docs/adr/0001 an
 import contextlib
 import importlib.util
 import io
+import json
+import re
 import sys
 import unittest
 from itertools import repeat
@@ -429,12 +431,11 @@ class ComposefsTests(unittest.TestCase):
 
 class BuilderImageTests(unittest.TestCase):
     def test_builder_fedora_major_matches_the_renovate_cap(self):
-        import json
-        import re
         text = (RAW / "Containerfile").read_text()
         major = int(re.search(r"^ARG BUILDER_IMAGE=registry\.fedoraproject\.org/fedora:(\d+)@sha256:", text, re.M)[1])
         rules = json.loads((ROOT / "renovate.json").read_text())["packageRules"]
         rule = next(r for r in rules if r.get("matchFileNames") == ["iso/raw/Containerfile"]
                     and "registry.fedoraproject.org/fedora" in r.get("matchPackageNames", []))
         self.assertEqual(rule["allowedVersions"], f"<={major}")
-        self.assertEqual(major, 44)
+        # Fedora 43 reached end of life on 2026-12-02.
+        self.assertGreaterEqual(major, 44)

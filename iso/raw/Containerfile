@@ -61,7 +61,7 @@ RUN dnf -y install --setopt=install_weak_deps=False \
 # Fedora for the GTK -devel packages Hummingbird lacks; it runs against Utah's
 # GTK 4.24 and libadwaita 1.10 (it needs GTK 4.18 and libadwaita 1.5). Its
 # templates use translated strings in closures (blueprint-compiler 0.20+;
-# older Fedora releases ship 0.18), so blueprint-compiler comes from a pinned upstream
+# Fedora 43 shipped 0.18), so blueprint-compiler comes from a pinned upstream
 # release commit. The session units are dropped (Utah autostarts it in the
 # live user's session) and so is the desktop file (installed systems must not
 # offer an installer); the GNOME OS definitions become a link to the ones
