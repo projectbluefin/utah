@@ -333,7 +333,7 @@ build-ghcr base_name stream flavor kernel_pin="":
         esac
         cosign_bin="${RUNNER_TEMP:?}/utah-tools/cosign"
         mkdir -p "${cosign_bin%/*}"
-        curl -fsSL "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-${cosign_arch}" -o "$cosign_bin"
+        curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-${cosign_arch}" -o "$cosign_bin"
         echo "${cosign_sha}  ${cosign_bin}" | sha256sum --check --strict
         chmod 0755 "$cosign_bin"
       fi
@@ -389,7 +389,7 @@ build-ghcr base_name stream flavor kernel_pin="":
     done < packages/hummingbird.repo
     hb_revision=""
     if command -v curl >/dev/null 2>&1 \
-        && repomd="$(curl -fsSL --retry 3 --connect-timeout 10 --max-time 60 "${hb_baseurl%/}/repodata/repomd.xml")" \
+        && repomd="$(curl -fsSL --retry 5 --retry-all-errors --connect-timeout 10 --max-time 60 "${hb_baseurl%/}/repodata/repomd.xml")" \
         && [[ "$repomd" =~ \<revision\>([^<]+)\</revision\> ]]; then
       hb_revision="${BASH_REMATCH[1]}"
     fi

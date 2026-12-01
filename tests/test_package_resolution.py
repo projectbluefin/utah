@@ -185,7 +185,7 @@ class PackageResolutionTests(unittest.TestCase):
         self.assertTrue(url.group(1).endswith(".noarch.rpm"), url.group(1))
         sha = re.search(r"^ARG GENERIC_LOGOS_SHA256=([0-9a-f]{64})$", text, re.M)
         self.assertIsNotNone(sha)
-        self.assertIn("curl -fsSL \"${GENERIC_LOGOS_URL}\" -o /tmp/generic-logos.rpm", text)
+        self.assertIn('curl -fsSL --retry 5 --retry-all-errors "${GENERIC_LOGOS_URL}" -o /tmp/generic-logos.rpm', text)
         self.assertIn('echo "${GENERIC_LOGOS_SHA256}  /tmp/generic-logos.rpm" | sha256sum --check --strict', text)
 
     def test_swap_distro_logos_runs_erase_install_erase(self):
