@@ -157,6 +157,10 @@ DOCK_PATCH_MARKER = "startupOverviewHandled"
 # ("Set", " '<false>'").
 OVERVIEW_ACTIVE = ("gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell "
                    "--method org.freedesktop.DBus.Properties.{} org.gnome.Shell OverviewActive{}")
+# GNOME Shell can remain busy while enabling the image's extensions after the
+# desktop is visible. Give its session bus time to become responsive.
+STARTUP_OVERVIEW_QUERY_TIMEOUT = 10
+STARTUP_OVERVIEW_WAIT = 60
 # GRUB's menu on the medium: its help text and the live entry
 # (medium.LIVE_TITLE), as tesseract reads them, so a kernel console line
 # naming a "Utah live" unit is no menu. shim's fallback (fbx64.efi) screen
@@ -2192,7 +2196,8 @@ class Harness:
     def check_no_startup_overview(self, phase, runner):
         """GNOME starts on the desktop, not in the Activities overview (common's
         disable-overview-on-startup plus patches/dash-to-dock). The dock may close the
-        overview a few seconds in, so poll for 20 s.
+        overview a few seconds in, and extension initialization can delay Shell's
+        session bus, so poll until the session is responsive.
 
         Enforced only on an image that carries the patch: a pull request builds its medium
         from the :testing digest pinned in iso/raw/Containerfile, which can predate it
@@ -2200,10 +2205,11 @@ class Harness:
         candidate (4e9f57eb, Post-Testing run 46065121091) every live and first-boot
         login started on the desktop."""
         patched = DOCK_PATCH_MARKER in runner(f"grep -o {DOCK_PATCH_MARKER} {DOCK_JS} || true")
-        end = time.time() + 20
+        end = time.time() + STARTUP_OVERVIEW_WAIT
         while True:
             try:
-                query = OVERVIEW_ACTIVE.format("Get", "").replace("gdbus call ", "gdbus call --timeout 5 ", 1)
+                query = OVERVIEW_ACTIVE.format("Get", "").replace(
+                    "gdbus call ", f"gdbus call --timeout {STARTUP_OVERVIEW_QUERY_TIMEOUT} ", 1)
                 active = "true" in runner(query)
             except Fail as e:
                 active = f"GNOME Shell did not answer the OverviewActive query: {e}"
