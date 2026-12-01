@@ -8,7 +8,7 @@
 # The layers sit on top of a published Utah digest; the published image and
 # the ISO/fisherman path are unchanged.
 ARG SOURCE_IMAGE=ghcr.io/projectbluefin/utah:testing@sha256:dca043cffd1fd97646cc609916369539cad0ea39309e4c9de7ca937fb621ba02
-ARG BUILDER_IMAGE=registry.fedoraproject.org/fedora:43@sha256:71987689c4d39e994e4b1c113f62f6f623259fd975db876347bb012f9e9a2a25
+ARG BUILDER_IMAGE=registry.fedoraproject.org/fedora:44@sha256:07cb91e052b0e5ba34b0080aeb069d5cb9973b38d15f47d17a87b84d24a1db70
 
 # systemd-sysinstall's Varlink API (io.systemd.SysInstall, which gnome-setup
 # drives) and systemd-cryptenroll's (io.systemd.CryptEnroll, its recovery key
@@ -61,7 +61,7 @@ RUN dnf -y install --setopt=install_weak_deps=False \
 # Fedora for the GTK -devel packages Hummingbird lacks; it runs against Utah's
 # GTK 4.24 and libadwaita 1.10 (it needs GTK 4.18 and libadwaita 1.5). Its
 # templates use translated strings in closures (blueprint-compiler 0.20+;
-# Fedora 43 ships 0.18), so blueprint-compiler comes from a pinned upstream
+# Fedora 43 shipped 0.18), so blueprint-compiler comes from a pinned upstream
 # release commit. The session units are dropped (Utah autostarts it in the
 # live user's session) and so is the desktop file (installed systems must not
 # offer an installer); the GNOME OS definitions become a link to the ones
