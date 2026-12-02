@@ -332,6 +332,8 @@ ARG IMAGE_NAME=utah
 # under. Always utah; never flavored.
 ARG IMAGE_ID=utah
 ARG IMAGE_FLAVOR=main
+# Opt-in until #1379 (Fedora-signed kernel) lands: lockdown on main also drops v4l2loopback.
+ARG KERNEL_LOCKDOWN=false
 ARG IMAGE_VENDOR=projectbluefin
 ARG VERSION=testing
 ARG SHA_HEAD_SHORT=unknown
@@ -404,7 +406,7 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
 # NVIDIA path can bind its module to the exact kernel tree it will boot.
 # v4l2loopback comes last, after the NVIDIA installer, which may remove modules
 # it takes for an earlier driver's. It is omitted from main because its module
-# is unsigned and main enables kernel lockdown; the other flavors register the
+# is unsigned and main omits it only when KERNEL_LOCKDOWN=true (off by default); the other flavors register the
 # base module, and the gaming flavors compile one for OGC. Being last also makes
 # the OGC v4l2loopback run the point where the OGC build tree under /usr/src is
 # retired: install-v4l2loopback removes it once its module is verified, in this
@@ -429,8 +431,13 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
       main|gaming) ;; \
     esac && \
     case "${IMAGE_FLAVOR}" in \
-      main) cp -a /tmp/utah-lockdown/. / && \
-        /usr/local/libexec/utah-verify-module-signatures ;; \
+      main) if [ "${KERNEL_LOCKDOWN}" = true ]; then \
+          cp -a /tmp/utah-lockdown/. / && \
+          /usr/local/libexec/utah-verify-module-signatures; \
+        else \
+          cp -a /tmp/utah-v4l2loopback/. / && \
+          /usr/local/libexec/utah-install-v4l2loopback base; \
+        fi ;; \
       nvidia|gaming|nvidia-gaming) cp -a /tmp/utah-v4l2loopback/. / && \
         /usr/local/libexec/utah-install-v4l2loopback base ;; \
       *) echo "Unknown Utah image flavor: ${IMAGE_FLAVOR}" >&2; exit 2 ;; \

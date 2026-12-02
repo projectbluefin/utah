@@ -255,7 +255,7 @@ its build dependencies, compiles the module and `v4l2loopback-ctl` into
 `/out`, and the final stage bind mounts `/out` into the flavor step
 (`RUN --mount=type=bind,from=v4l2loopback,...`) instead of COPYing it, so no
 layer is added. The builder never runs `depmod` against `/out`: a partial
-`modules.dep` would be laid over the image's. On non-`main` flavors the flavor
+`modules.dep` would be laid over the image's. Unless `main` is built with `KERNEL_LOCKDOWN=true`, the flavor
 step copies the staged files in and `utah-install-v4l2loopback base` only
 registers and asserts them; `utah-install-v4l2loopback ogc` compiles against the OGC tree that
 `install-ogc-kernel.sh` preserves, which needs `CONFIG_VIDEO_DEV` in that
@@ -271,12 +271,11 @@ in the same RUN layer that unpacked the tree, where a deletion actually
 shrinks the layer. A later layer's whiteout only helps after chunkah
 rechunks, and a local `just medium` installs the un-rechunked layers as they are.
 
-The staged base module is copied into the image only in the non-`main` arms of
-the flavor step. Keeping it out of the shared prefix is required because
-`main` enables kernel lockdown and verifies every shipped module's signature;
-the staged `v4l2loopback.ko` is intentionally unsigned. This rollout precedes
-the Fedora-signed kernel blocker in #1379: Secure Boot remains disabled until
-that upstream kernel reaches the base image.
+The staged base module is copied into the image in the flavor step, except on
+`main` built with `KERNEL_LOCKDOWN=true`. Keeping it out of the shared prefix is required because
+that build enables kernel lockdown and verifies every shipped module's signature;
+the staged `v4l2loopback.ko` is intentionally unsigned. Lockdown is off by default
+because it must wait for the Fedora-signed kernel in #1379.
 
 After the final NVIDIA, OGC, and v4l2loopback package steps, the flavor layer
 runs `utah-regenerate-initramfs`. The helper selects the exact bootc kernel,
