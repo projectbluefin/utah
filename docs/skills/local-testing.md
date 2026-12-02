@@ -1,7 +1,7 @@
 ---
 name: local-testing
 version: "1.0"
-last_updated: "2026-11-27"
+last_updated: "2026-12-02"
 id: local-testing
 one_line_purpose: Build, install, and boot Utah locally in a VM or with the gnome-setup install medium.
 entry_point: docs/skills/local-testing.md
@@ -82,6 +82,39 @@ lifecycle upgrades or switches (such as switching from Bluefin via `bootc switch
 stages candidate images automatically in the background outside uupd policy,
 which can inadvertently undo a user rollback (`bootc rollback`) upon subsequent
 reboot (links #17, #101).
+
+### Update from the previous image (`just upgrade-lifecycle`)
+
+Every other E2E installs the image under test fresh, so a change that only
+breaks *updating* a machine someone has lived on is invisible to CI. Two did
+on 2026-12-02: the `/home` bind mount (#1234) stranded `/var/home/...` paths
+on Anaconda layouts, and an empty image `/boot` let systemd-gpt-auto mount
+the ESP over ostree's `/boot`, so `ostree-finalize-staged` failed at shutdown
+and staged updates were silently dropped (bootc-dev/bootc#2622; fixed in
+ostree 2026.7 by ostreedev/ostree#3690).
+
+`scripts/upgrade-lifecycle.py` installs image A to a disposable disk, seeds a
+lived-in home with `iso/scripts/lived-in-home.sh` (a `/home` user, a legacy
+`/var/home` user, bookmarks, a `.desktop` `Exec=`, a wallpaper, an absolute
+symlink and a user extension; `--layout anaconda`, the default, also moves
+the homes to an fstab-mounted `/home` subvolume), switches to B, reboots,
+verifies, rolls back and verifies again. After every reboot the booted digest
+must be the staged one: a dropped update is a `staged-deployment-lost`
+failure, not a clean boot. The guest idles 150 s before staging B
+(`--idle-before-update`): the `/boot` bug only fires once the ESP automount's
+120 s idle timeout has expired, and a harness that updated straight after boot
+passed on the broken image. Evidence is JSON, one record per stage.
+
+```bash
+just upgrade-lifecycle ghcr.io/projectbluefin/utah@sha256:<published> oci-archive:/path/candidate.oci.tar
+```
+
+A is what users run today (pin it by digest); B is a pinned ref or a local
+build saved with `podman save --format oci-archive`. It needs root, KVM,
+QEMU, OVMF and podman. On a host with podman but no QEMU (Karnataka), run
+`--prepare-only` with sudo on the host and `--prepared` inside a container
+that has QEMU. The offline tests are
+`tests/test_an_update_keeps_a_lived_in_machine_working.py`.
 
 ## Composing with local packages
 
