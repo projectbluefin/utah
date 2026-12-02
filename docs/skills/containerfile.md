@@ -307,24 +307,25 @@ left. To check a published image: `podman run --rm --network=none <image>
 find /boot` must print only `/boot`.
 
 The one deliberate exception is `/var/home`, created after clean-stage but
-before lint in that same RUN. useradd ships `HOME=/home` (#576) and
-`home.mount` binds `/var/home` over `/home` (Dakota's bind mount, #1234), so
+before lint in that same RUN. useradd ships `HOME=/home` (#576) and `/home`
+is Hummingbird's `/home -> var/home` symlink, so
 the homes live in `/var/home`, where the live medium's
 `utah-live-setup` creates liveuser's home (#602). clean-stage strips all of `/var` except cache,
 so the mkdir cannot go earlier; placing it before lint keeps lint proving
 the directory is covered by the `utah-home.conf` tmpfiles entry.
 
-The same RUN replaces Hummingbird's `/home -> var/home` symlink with an
-empty directory, the bind-mount point, and fails if anything is in it:
-`home.mount` hides it. A build has no mounts, so build-time code that
-creates a home must write `/var/home/<user>`, not `/home/<user>`.
-
-Installer note: fisherman's ostree path runs `chroot <deployment> useradd
---create-home`, which now writes a skel copy into the deployment's own
-`/home`, hidden at boot. The account still gets its home: fisherman also
-writes a tmpfiles `C /var/home/<user> - /etc/skel` rule that the first boot
-applies. Anything else an installer writes into `/home/<user>` before the
-first boot is lost the same way.
+The same RUN keeps `/home` the `var/home` symlink (recreating it from an
+empty directory, failing on anything else). Do not replace it with Dakota's
+bind mount of `/var/home` over an empty `/home` (#1234, reverted): an
+Anaconda-installed machine (every Bluefin user who rebases) carries an
+`/etc/fstab` line for its home subvolume at `/home`. Behind the symlink
+systemd mounts it at `/var/home`; over a real directory the fstab-generated
+`home.mount` overrides the image's unit, the subvolume lands on `/home`, and
+every stored `/var/home/...` path (bookmarks, wallpaper `picture-uri`,
+`.desktop` `Exec=`) dangles after the update. A fresh `bootc install` has no
+fstab line, so no fresh-install E2E sees it; reproduce with an fstab line
+(`tests/test_upgrades_keep_home_paths_working.py` has the measured run).
+Build-time code that creates a home should still name `/var/home/<user>`.
 
 The image also ships an empty `/efi` directory: GRUB can report the EFI system
 partition to systemd, whose generator selects `/efi` when `/boot` is occupied.
