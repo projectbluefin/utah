@@ -215,11 +215,13 @@ post-build verification workflows, not the complete workflow inventory:
   It does not require the dated tag still to name an old digest when given a
   digest directly. Only explicitly disabling dry-run enables the write job.
   All flavors must verify before any copy; copies use `--preserve-digests --all`
-  and the verified digest, never the input tag. The workflow shares
-  `utah-stable-release` concurrency with execute-release, checks stable has not
-  changed since preflight, and checks every destination afterward. A successful
-  live rollback creates a non-latest audit prerelease with actor, reason, run
-  link, build commits and before/after digests. Registry updates are not atomic:
+  and the verified digest, never the input tag. Only the live write job shares
+  `utah-stable-release` concurrency with execute-release, so previews do not
+  queue behind releases or displace pending ones. Under that lock, the write
+  job checks that stable has not changed since preflight before copying and
+  checks every destination afterward. A successful live rollback creates a
+  non-latest audit prerelease with actor, reason, run link, build commits and
+  before/after digests. Registry updates are not atomic:
   a failed copy or post-check may leave a partial set. Inspect the step logs and
   current digests before retrying; audit-release failure does not undo copies.
   Rollback does not pause future releases: a later manual/promotion release can
