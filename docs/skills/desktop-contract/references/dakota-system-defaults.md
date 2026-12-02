@@ -37,6 +37,15 @@ copies in `system_files`, and asserts the files it relies on in
   Utah's file can't go there, because the package transaction runs after
   `system_files` is copied and would overwrite it.
 
+## Boot menu timeout
+
+The `ublue-boot-timeout.service` preset sets a five-second menu timeout on
+the first successful systemd-boot run (#1728). The condition checks the
+UTF-16LE `systemd-boot ` prefix after the four-byte `LoaderInfo` attribute
+header, because Fedora GRUB's `bli` module also writes this EFI variable.
+The service records success in `/var/lib/ublue-os/boot-timeout-set` so it
+does not reset a timeout the user changes later.
+
 ## Firewall and fallback DNS
 
 Both come from the factory's `gnome-os-config` package, built from

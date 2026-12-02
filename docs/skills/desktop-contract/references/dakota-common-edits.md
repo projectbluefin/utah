@@ -5,7 +5,7 @@ before it installs them. Utah copies Common unedited and applies the same
 edits afterwards, so the composed image matches what Dakota actually ships.
 `configure-services.sh` guards each one: already applied is a no-op, and an
 upstream file of a different shape fails the build. `DakotaCommonEditTests`
-in `tests/test_desktop_contract.py` runs the blocks against Common-shaped and
+in `tests/test_desktop_contract_service_edits.py` runs the blocks against Common-shaped and
 foreign input.
 
 - **Monthly wallpaper.** Utah ships both of Dakota's month units:
@@ -34,5 +34,5 @@ foreign input.
   `img-logo-icon{,-text}-dark.svg` (dark), fetched by the `artwork` stage
   from `config/artwork.lock` ([About artwork](about-artwork.md)).
 - **Not applied:** `0004-policy-drop-redhat-gpg-entries`. Utah needs those
-  entries to verify Hummingbird images. `0003-uwelcome-interactive-only` was
-  already applied as the `uwelcome.sh` guard (#675).
+  entries to verify Hummingbird images. `0003-uwelcome-interactive-only` is
+  now in Common's `uwelcome.sh`; the contract asserts the guard is present.

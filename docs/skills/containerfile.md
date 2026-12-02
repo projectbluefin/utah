@@ -1,7 +1,7 @@
 ---
 name: containerfile
 version: "1.0"
-last_updated: "2026-11-21"
+last_updated: "2026-11-27"
 id: containerfile
 one_line_purpose: Edit the Containerfile without regressing layer count or cache hits.
 entry_point: docs/skills/containerfile.md
@@ -77,8 +77,13 @@ In summary:
   the unit digests (`UUPD_SERVICE_SHA256`, `UUPD_TIMER_SHA256`) cover the
   raw files at that tag and may be unchanged across releases (v1.4.0 and
   v1.5.5 serve identical units).
-- `COMMON_IMAGE_SHA` follows Common's latest published image: Renovate bumps
-  the digest, and each bump passes the desktop contract before it lands.
+- `COMMON_IMAGE_SHA` follows Common's latest published image: Renovate's regex
+  manager extracts the digest directly from the ARG, and each bump passes the
+  desktop contract before it lands. The built-in Dockerfile manager cannot
+  follow the composed `COMMON_IMAGE_REF` used for candidate image overrides;
+  after that override was introduced (#1214), Common disappeared from the
+  Dependency Dashboard and its pin stopped moving (#1766). If updates stop,
+  check the dashboard's regex section and the registry's `latest` digest.
   Dakota instead builds Common at a release tag (`v2026.11`, `07d6b3e`). Utah
   keeps tracking the digest on purpose (#1267): Common fixes Utah depends on,
   such as the PipeWire drop-in that now parses, would otherwise wait for a
@@ -88,9 +93,9 @@ In summary:
 - Artwork reaches the image through the throwaway `artwork` stage, which keeps
   the fetch tooling and unprocessed sources out of every layer.
   `WALLPAPERS_IMAGE`/`WALLPAPERS_IMAGE_SHA` pin the multi-arch index digest of
-  `ghcr.io/projectbluefin/bluefin-wallpapers-gnome`; Renovate bumps the one ARG
-  line exactly as it does `COMMON_IMAGE_SHA`. The stage applies Common's own
-  normalization to that image (flat `*.jxl`/`*.svg`/`*.xml` into
+  `ghcr.io/projectbluefin/bluefin-wallpapers-gnome`; Renovate's built-in
+  Dockerfile manager updates the ARG used directly in the `FROM`. The stage
+  applies Common's own normalization to that image (flat `*.jxl`/`*.svg`/`*.xml` into
   `/usr/share/backgrounds/bluefin`, `~/.local/share` rewritten to
   `/usr/share` in the XML), then fails if any path an XML names is missing.
   Its `/out/overlay` is copied after Common's files in the first RUN, so the
@@ -120,10 +125,10 @@ In summary:
   hummingbird-community bootc image, not in `/hi`) and the `v4l2loopback`
   stage, which compiles against the base's kernel; `iso/raw/Containerfile`'s
   Fedora builder, because the Hummingbird repositories lack
-  `blueprint-compiler` and the GTK4/libadwaita/gnome-desktop4/libgweather4/vte
-  `-devel` packages OS-Installer builds against; `ghcr.io/qemus/qemu`,
-  `easy-novnc` and tacklebox (no RHHI equivalent); and every image that runs
-  Utah itself (`check-repos`, `check-desktop-contract`, the ISO scripts).
+  the GTK4/libadwaita/gnome-desktop4 `-devel` packages gnome-setup builds
+  against; `ghcr.io/qemus/qemu` (no RHHI equivalent); and every image that
+  runs Utah itself (`check-repos`, `check-desktop-contract`, the install
+  medium).
 - The digest-pinned `packages` stage is the package factory's RPM repository,
   and it is **bind mounted, never copied**: `RUN --mount=type=bind,
   from=packages,source=/repository,target=/etc/utah-packages,ro` feeds it to the
@@ -223,14 +228,16 @@ the `unset` default.
 ## Adding a script
 
 All of Utah's scripts arrive in one COPY, staged under `/tmp/utah-scripts/`
-because a multi-source COPY cannot rename, and installed by name into
-`/usr/local/libexec/` by the rename loop in the same RUN (comment and loop,
-`Containerfile`). The checklist for a new script:
+because a multi-source COPY cannot rename. Build-time scripts are installed
+into `/usr/local/libexec/` by the rename loop in the same RUN. Runtime helpers
+must instead install into `/usr/libexec/`: `/usr/local` points into
+`/var/usrlocal`, which clean-stage removes. The Secure Boot helper is one such
+runtime helper, and the desktop contract requires its installed path.
 
 1. Add the file to the `COPY scripts/... /tmp/utah-scripts/` list.
-2. Add a `source:utah-<name>` pair to the rename loop so it lands at
-   `/usr/local/libexec/utah-<name>` -- every downstream path expects the
-   `utah-` prefix.
+2. For a build-time script, add a `source:utah-<name>` pair to the rename loop.
+   For a runtime helper, install it under `/usr/libexec/` and add it to the
+   desktop contract. Keep the `utah-` prefix in either case.
 3. Run `just check`.
 
 The destination directory may be absent in the Hummingbird base. Use
@@ -262,7 +269,7 @@ reasons: that script is in the kernel cache tag, and the cache tarball still
 has to carry the tree for the NVIDIA and v4l2loopback compiles; and it lands
 in the same RUN layer that unpacked the tree, where a deletion actually
 shrinks the layer. A later layer's whiteout only helps after chunkah
-rechunks, and a local `just iso` embeds the un-rechunked layers as they are.
+rechunks, and a local `just medium` installs the un-rechunked layers as they are.
 
 After the final NVIDIA, OGC, and v4l2loopback package steps, the flavor layer
 runs `utah-regenerate-initramfs`. The helper selects the exact bootc kernel,
@@ -302,9 +309,8 @@ find /boot` must print only `/boot`.
 The one deliberate exception is `/var/home`, created after clean-stage but
 before lint in that same RUN. useradd ships `HOME=/home` (#576) and
 `home.mount` binds `/var/home` over `/home` (Dakota's bind mount, #1234), so
-the homes live in `/var/home`: the installer pre-creates it in the
-stateroot, and the tacklebox customize container and live ISO build create
-liveuser's home there (#602). clean-stage strips all of `/var` except cache,
+the homes live in `/var/home`, where the live medium's
+`utah-live-setup` creates liveuser's home (#602). clean-stage strips all of `/var` except cache,
 so the mkdir cannot go earlier; placing it before lint keeps lint proving
 the directory is covered by the `utah-home.conf` tmpfiles entry.
 
@@ -326,6 +332,15 @@ An immutable root cannot create that mountpoint on boot. The installed-system
 ISO test checks the directory and that `efi.automount` has not failed; a GRUB
 `bootc install to-disk` VM should also be checked when changing this behavior.
 
+## Flavor-only files
+
+`system_files/shared` reaches every flavor through the script-staging RUN.
+`system_files/nvidia` is staged in the same `inputs` stage but bind mounted
+only into the flavor step, which copies it in the NVIDIA arm right after
+`utah-install-nvidia`, so its drop-ins land beside the packages they adjust
+and never on `main` or `gaming`. Put a file there only when it is meaningless
+without the NVIDIA packages; `tests/test_boot_noise.py` pins the wiring.
+
 ## `just` override and the 1.56 floor
 
 Utah's `00-entry.just` imports Common's renamed entry (`00-common.just`) plus
@@ -338,11 +353,12 @@ preserves the mechanism by renaming Common's `00-entry.just` to
 `00-common.just` before staging Utah's local files, so the shallower override
 is in place by the time the entry point runs.
 
-Utah's local files also replace Common's `default.just`, `system.just` and
-`flutter.just` with Dakota's (`files/just-overrides/` at `bf271777`, #1231),
+Utah's local files also replace Common's `default.just` and `system.just`
+with Dakota's (`files/just-overrides/` at `bf271777`, #1231),
 plus the two Brewfiles `system.just` reads from
 `/usr/share/ublue-os/homebrew/`. Common's entry still imports them by name;
-`changelog.just`, `update.just` and the other Common files stay Common's. The
+`changelog.just`, `update.just`, `flutter.just` (identical to the
+copy Utah used to carry) and the other Common files stay Common's. The
 headers list Utah's edits: issue links and `rebase-helper` target Utah, and
 recipes that need Dakota's signed systemd-boot chain (#1225) or nethogs mount
 exit with an explanation. Overrides of those recipes go in `60-custom.just`;

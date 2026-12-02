@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-21",
+  "generated_at": "2026-11-30",
   "generator": "scripts/generate-site-data.py",
   "groups": [
     {
@@ -182,6 +182,7 @@
         "dnsmasq",
         "dvb-tools",
         "dymo-cups-drivers",
+        "emoji-picker",
         "erofs-utils",
         "ethtool",
         "exfatprogs",
@@ -215,6 +216,8 @@
         "gnupg2-smime",
         "gnupg2-utils",
         "gnutls-utils",
+        "google-noto-naskh-arabic-vf-fonts",
+        "google-noto-sans-arabic-vf-fonts",
         "google-noto-sans-math-fonts",
         "google-noto-sans-mono-vf-fonts",
         "google-noto-sans-symbols-2-fonts",
@@ -244,9 +247,11 @@
         "hplip-libs",
         "htop",
         "hyperv-daemons",
+        "ibus-anthy",
         "ibus-gtk4",
         "ibus-hangul",
         "ibus-libpinyin",
+        "ibus-typing-booster",
         "ifuse",
         "integritysetup",
         "intel-gmmlib",
@@ -485,8 +490,8 @@
     }
   ],
   "totals": {
-    "installed": 428,
-    "unavailable": 4
+    "installed": 433,
+    "unavailable": 5
   },
   "unavailable": [
     {
@@ -506,6 +511,12 @@
         253
       ],
       "name": "grub2-efi-x64-cdboot"
+    },
+    {
+      "issues": [
+        1256
+      ],
+      "name": "ibus-rime"
     },
     {
       "issues": [

@@ -2385,7 +2385,6 @@
 (dakota)	/usr/share/applications/org.gnome.ColorProfileViewer.desktop
 (dakota)	/usr/share/applications/org.gnome.DiskUtility.desktop
 (dakota)	/usr/share/applications/org.gnome.Evolution-alarm-notify.desktop
-(dakota)	/usr/share/applications/org.gnome.NautilusPreviewer.desktop
 (dakota)	/usr/share/applications/org.gnome.OnlineAccounts.OAuth2.desktop
 (dakota)	/usr/share/applications/org.gnome.Settings.desktop
 (dakota)	/usr/share/applications/org.gnome.Shell.CalendarServer.desktop
@@ -2533,9 +2532,6 @@ avahi	/usr/sbin/avahi-resolve
 avahi	/usr/sbin/avahi-resolve-address
 avahi	/usr/sbin/avahi-resolve-host-name
 avahi	/usr/sbin/avahi-set-host-name
-baobab	/usr/bin/baobab
-baobab	/usr/sbin/baobab
-baobab	/usr/share/applications/org.gnome.baobab.desktop
 bash	/usr/bin/bash
 bash	/usr/sbin/bash
 bindfs	/usr/bin/bindfs
@@ -4570,14 +4566,6 @@ pango	/usr/bin/pango-view
 pango	/usr/sbin/pango-list
 pango	/usr/sbin/pango-segmentation
 pango	/usr/sbin/pango-view
-papers	/usr/bin/papers
-papers	/usr/bin/papers-previewer
-papers	/usr/bin/papers-thumbnailer
-papers	/usr/sbin/papers
-papers	/usr/sbin/papers-previewer
-papers	/usr/sbin/papers-thumbnailer
-papers	/usr/share/applications/org.gnome.Papers-previewer.desktop
-papers	/usr/share/applications/org.gnome.Papers.desktop
 parted	/usr/bin/parted
 parted	/usr/sbin/parted
 passim	/usr/bin/passim
@@ -4876,8 +4864,6 @@ sudo	/usr/bin/sudo_sendlog
 sudo	/usr/sbin/sudo
 sudo	/usr/sbin/sudo_logsrvd
 sudo	/usr/sbin/sudo_sendlog
-sushi	/usr/bin/sushi
-sushi	/usr/sbin/sushi
 svt-av1	/usr/bin/SvtAv1EncApp
 svt-av1	/usr/sbin/SvtAv1EncApp
 switcheroo-control	/usr/lib/systemd/system/switcheroo-control.service

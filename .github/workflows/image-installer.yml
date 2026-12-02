@@ -1,31 +1,32 @@
 name: Image-based installer (experimental)
 
-# The experimental install path of docs/adr/0001-image-based-installer.md,
-# run in parallel with the live ISO + bootc-installer/fisherman path so the two
-# can be compared on the same :testing digest. It is NOT a gate: nothing here
-# is a required check or in post-testing-e2e.yml's promote-to-testing needs,
-# it publishes nothing and moves no tag.
+# Utah's install path (docs/adr/0001-image-based-installer.md, #1569): the
+# gnome-setup medium. Post-Testing E2E calls it for each flavor's tested digest
+# and gates :testing on it; it also runs nightly, on dispatch and on pull
+# requests that touch it. It publishes nothing and moves no tag itself.
 #
 # Per flavor:
-#   1. build a live-capable layer on the exact :testing digest (iso/raw/Containerfile:
+#   1. build a live-capable layer on the exact digest (iso/raw/Containerfile:
 #      gnome-setup and systemd-sysinstall from pinned hanthor/gnome-setup and
-#      hanthor/systemd commits, OS-Installer from a pinned hanthor/os-installer
-#      commit, utah.live units);
+#      hanthor/systemd commits, utah.live units);
 #   2. `bootc install to-filesystem` it once into a raw disk image
-#      (iso/raw/build-raw-image.sh; `installer` picks what its live session
-#      offers, gnome-setup by default), then shrink that medium to its content
+#      (iso/raw/build-raw-image.sh), then shrink that medium to its content
 #      (iso/raw/shrink-raw-image.sh);
 #   3. iso/raw/raw_e2e.py: live boot -> GUI install into LUKS2 (gnome-setup
 #      with a recovery key and a software TPM, or without a TPM a disk
-#      passphrase; or OS-Installer) -> unlock ->
-#      gnome-initial-setup -> desktop + bootc status ->
-#      bootc switch -> bootc rollback, with a screenshot of every stage;
-#   4. measure the medium (raw, allocated, compressed, time to pack/unpack;
-#      iso/raw/measure_medium.py) and compare with the latest Post-Testing E2E
-#      luks job for the same digest (iso/raw/compare_paths.py): job summary
-#      and comparison.json.
-# Screenshots, logs and the comparison are uploaded; the medium and disks are
-# never uploaded (CI media carry test credentials).
+#      passphrase) -> unlock -> gnome-initial-setup -> desktop + bootc status
+#      -> bootc switch -> bootc rollback, with a screenshot of every stage.
+#      Pull requests and the nightly run add a leg for the main flavor with
+#      gnome-setup's "Encrypt Disk" switch off (--encryption off): an
+#      unencrypted root, no passphrase or recovery key page, no unlock;
+#   4. main flavor only (#1404): turn the medium into an El Torito hybrid ISO
+#      (iso/raw/build-hybrid-iso.sh: systemd-boot on its ESP, Secure Boot
+#      off) and run the same end-to-end from it, booted once as a CD-ROM and
+#      once as a USB disk;
+#   5. measure the medium (raw, allocated, compressed, time to pack/unpack;
+#      iso/raw/measure_medium.py).
+# Screenshots and logs are uploaded; the medium and disks are never uploaded
+# (CI media carry test credentials).
 on:
   workflow_dispatch:
     inputs:
@@ -42,19 +43,58 @@ on:
         type: choice
         options: [gui, script]
         default: gui
-      installer:
-        description: Installer the live medium offers (gnome-setup = systemd-sysinstall, recovery key, TPM2 via swtpm; os-installer = OS-Installer + install.sh)
-        type: choice
-        options: [gnome-setup, os-installer]
-        default: gnome-setup
       tpm:
-        description: gnome-setup only - give the VMs a software TPM 2.0 (off = no TPM; gnome-setup asks for a disk passphrase)
+        description: Give the VMs a software TPM 2.0 (off = no TPM; gnome-setup asks for a disk passphrase)
         type: boolean
         default: true
+      encryption:
+        description: gnome-setup's "Encrypt Disk" switch (on = its default, LUKS2 root; off = unencrypted root, no passphrase or recovery key)
+        type: choice
+        options: ['on', 'off']
+        default: 'on'
       backend:
         description: bootc backend of the medium (auto = composefs if the image's kernel has the btrfs fs-verity fix, else ostree; composefs fails on an unfixed kernel)
         type: choice
         options: [auto, composefs, ostree]
+        default: auto
+      btrfs_compress:
+        description: Compress the medium's btrfs root after the Flatpak bake (defragment -c<algorithm>, default level); off = uncompressed (empty = the default)
+        type: string
+        default: 'zstd:3'
+      flatpaks:
+        description: Bake the image's preinstall Flatpaks into the medium's /var (off = online first-boot preinstall)
+        type: boolean
+        default: true
+      formats:
+        description: Download formats to measure (iso/raw/measure_medium.py; xz-9 adds ~20 min)
+        type: string
+        default: zstd-3,zstd-19-long
+  # Post-Testing E2E runs it on each flavor's tested digest: the install gate (#1569).
+  workflow_call:
+    inputs:
+      image_ref:
+        description: Exact image to install (repo@sha256:...), the digest Post-Testing E2E tests
+        type: string
+        default: ''
+      all_flavors:
+        description: Every flavor in config/flavors.json (default main only)
+        type: boolean
+        default: false
+      install:
+        description: gui drives the installer's window; script runs the same install over SSH
+        type: string
+        default: gui
+      tpm:
+        description: Give the VMs a software TPM 2.0 (off = no TPM; gnome-setup asks for a disk passphrase)
+        type: boolean
+        default: true
+      encryption:
+        description: gnome-setup's "Encrypt Disk" switch (on = its default, LUKS2 root; off = unencrypted root, no passphrase or recovery key)
+        type: string
+        default: 'on'
+      backend:
+        description: bootc backend of the medium (auto = composefs if the image's kernel has the btrfs fs-verity fix, else ostree; composefs fails on an unfixed kernel)
+        type: string
         default: auto
       btrfs_compress:
         description: Compress the medium's btrfs root after the Flatpak bake (defragment -c<algorithm>, default level); off = uncompressed (empty = the default)
@@ -75,25 +115,25 @@ on:
     paths:
       - iso/raw/**
       - .github/workflows/image-installer.yml
-      - tests/test_image_installer.py
+      - tests/test_image_installer*.py
       - scripts/kernel_verity.py
 
 permissions: {}
 
 concurrency:
-  group: image-installer-${{ github.ref }}
+  group: image-installer-${{ github.ref }}-${{ inputs.image_ref || 'testing' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   resolve:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         timeout-minutes: 10
         with:
           persist-credentials: false
@@ -102,6 +142,8 @@ jobs:
         env:
           IMAGE_REF: ${{ inputs.image_ref }}
           ALL_FLAVORS: ${{ inputs.all_flavors && 'true' || 'false' }}
+          ENCRYPTION: ${{ inputs.encryption || 'on' }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           # The bootc switch target: the newest testing-YYYYMMDD-* digest that is not the baseline.
@@ -114,6 +156,9 @@ jobs:
             echo "no candidate digest for $repo" >&2; return 1
           }
           entries=()
+          # The hybrid ISO legs (#1404) and, on pull requests and the nightly
+          # run, the unencrypted leg run for the main flavor's image only.
+          mapfile -t main_images < <(python3 scripts/flavors.py list-main | jq -r '.[]' | xargs -n1 python3 scripts/flavors.py image)
           if [[ -n "$IMAGE_REF" ]]; then
             [[ "$IMAGE_REF" =~ ^ghcr\.io/projectbluefin/[a-z0-9-]+@sha256:[0-9a-f]{64}$ ]] \
               || { echo "image_ref must be ghcr.io/projectbluefin/<image>@sha256:<digest>" >&2; exit 1; }
@@ -121,35 +166,40 @@ jobs:
           elif [[ "$ALL_FLAVORS" == true ]]; then
             mapfile -t images < <(python3 scripts/flavors.py images | jq -r '.[].image')
           else
-            mapfile -t images < <(python3 scripts/flavors.py list-main | jq -r '.[]' | xargs -n1 python3 scripts/flavors.py image)
+            images=("${main_images[@]}")
           fi
           for image in "${images[@]}"; do
             repo="ghcr.io/projectbluefin/$image"
             if [[ -n "$IMAGE_REF" ]]; then digest="${IMAGE_REF#*@}"
             else digest=$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing"); fi
-            entries+=("$(jq -cn --arg image "$image" --arg ref "$repo@$digest" --arg digest "$digest" \
-              --arg candidate "$(candidate "$repo" "$digest")" '{image:$image,ref:$ref,digest:$digest,candidate:$candidate}')")
+            iso=false
+            for main in "${main_images[@]}"; do [[ "$image" != "$main" ]] || iso=true; done
+            entry="$(jq -cn --arg image "$image" --arg ref "$repo@$digest" --arg digest "$digest" \
+              --arg candidate "$(candidate "$repo" "$digest")" --argjson iso "$iso" --arg encryption "$ENCRYPTION" \
+              '{image:$image,ref:$ref,digest:$digest,candidate:$candidate,iso:$iso,encryption:$encryption}')"
+            entries+=("$entry")
+            # The same medium installed with gnome-setup's "Encrypt Disk" switch off (raw medium only).
+            if [[ "$iso" == true && "$ENCRYPTION" == on && ( "$EVENT" == pull_request || "$EVENT" == schedule ) ]]; then
+              entries+=("$(jq -c '.encryption = "off" | .iso = false' <<<"$entry")")
+            fi
           done
           matrix=$(printf '%s\n' "${entries[@]}" | jq -cs '{include: .}')
           echo "$matrix" | jq .
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   e2e:
-    name: e2e (${{ matrix.image }})
+    name: e2e (${{ matrix.image }}${{ matrix.encryption == 'off' && ', unencrypted' || '' }})
     needs: resolve
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 330
     permissions:
       contents: read
-      # compare_paths.py reads the Post-Testing E2E luks job's log and artifacts.
-      actions: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
     env:
       WORK: /mnt/image-installer
       INSTALL: ${{ inputs.install || 'gui' }}
-      INSTALLER: ${{ inputs.installer || 'gnome-setup' }}
       # Scheduled and PR runs pick the backend from the image's kernel (auto:
       # composefs only with the btrfs fs-verity fix, scripts/kernel_verity.py),
       # compress the root and bake the Flatpaks; a dispatch can force a backend
@@ -161,6 +211,8 @@ jobs:
       FLATPAKS: ${{ github.event_name != 'workflow_dispatch' || inputs.flatpaks }}
       FORMATS: ${{ inputs.formats || 'zstd-3,zstd-19-long' }}
       TPM: ${{ github.event_name != 'workflow_dispatch' || inputs.tpm }}
+      # gnome-setup's "Encrypt Disk" switch for every E2E of this leg (raw_e2e.py --encryption).
+      ENCRYPTION: ${{ matrix.encryption }}
     steps:
       - name: Resolve the btrfs compression
         timeout-minutes: 5
@@ -172,7 +224,7 @@ jobs:
           esac
           echo "btrfs compression: ${compress:-off}"
           echo "BTRFS_COMPRESS=$compress" >>"$GITHUB_ENV"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         timeout-minutes: 10
         with:
           persist-credentials: false
@@ -224,7 +276,7 @@ jobs:
           # no Plymouth hiding it. SELinux stays enforcing: the raw image is labeled.
           sudo env UTAH_RAW_LIVE_KARGS="utah.live.debug systemd.journald.forward_to_console=1 plymouth.enable=0 rd.plymouth=0" \
             UTAH_RAW_SSH_PUBKEY="$WORK/id_ed25519.pub" UTAH_RAW_DEBUG_SSHD=1 UTAH_RAW_EVIDENCE="$WORK/raw-evidence" \
-            UTAH_RAW_BACKEND="$BACKEND" UTAH_RAW_INSTALLER="$INSTALLER" \
+            UTAH_RAW_BACKEND="$BACKEND" \
             bash iso/raw/build-raw-image.sh localhost/utah-raw:ci "$WORK/medium.raw" "${SOURCE_REF%@*}:testing"
           # The backend the build chose (backend.json), for the steps below.
           echo "MEDIUM_BACKEND=$(jq -r .backend "$WORK/raw-evidence/backend.json")" >> "$GITHUB_ENV"
@@ -253,6 +305,18 @@ jobs:
           sudo chown -R "$USER" "$ev"
           sudo podman rmi -af >/dev/null || true
           df -h / /mnt
+      # #1404: the same medium as an El Torito hybrid ISO (systemd-boot on its
+      # ESP, Secure Boot off), for the main flavor.
+      - name: Build the hybrid ISO
+        id: iso
+        if: matrix.iso
+        run: |
+          set -euo pipefail
+          sudo env UTAH_RAW_EVIDENCE="$WORK/raw-evidence" \
+            bash iso/raw/build-hybrid-iso.sh "$WORK/medium.raw" "$WORK/medium.iso"
+          sudo chown "$USER" "$WORK/medium.iso"
+          sudo chown -R "$USER" "$WORK/raw-evidence"
+          df -h / /mnt
       - name: End-to-end with screenshots
         env:
           CANDIDATE: ${{ matrix.candidate }}
@@ -263,11 +327,44 @@ jobs:
           # gnome-setup binds the root to a TPM2 when there is one: give the VMs swtpm
           # unless the dispatch turned it off (the no-TPM disk passphrase path).
           tpm=()
-          [[ "$INSTALLER" != gnome-setup || "$TPM" != true ]] || tpm=(--tpm)
+          [[ "$TPM" != true ]] || tpm=(--tpm)
           python3 iso/raw/raw_e2e.py --raw "$WORK/medium.raw" --work "$WORK/e2e" --install "$INSTALL" \
-            --installer "$INSTALLER" "${tpm[@]}" \
+            "${tpm[@]}" --encryption "$ENCRYPTION" \
             --candidate "$CANDIDATE" --ssh-key "$WORK/id_ed25519" --backend "$MEDIUM_BACKEND" \
             --backend-decision "$WORK/raw-evidence/backend.json" "${baked[@]}" 2>&1 | tee "$WORK/e2e.log"
+      # The ISO legs run even when an earlier E2E failed; the job fails if any did.
+      - name: End-to-end, hybrid ISO booted as a CD-ROM
+        if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+          BOOT_AS: cdrom
+        run: |
+          set -euo pipefail
+          rm -f "$WORK"/e2e*/install.qcow2
+          baked=()
+          [[ "$FLATPAKS" != true ]] || baked=(--flatpaks "$WORK/raw-evidence/flatpak-apps.txt")
+          tpm=()
+          [[ "$TPM" != true ]] || tpm=(--tpm)
+          python3 iso/raw/raw_e2e.py --raw "$WORK/medium.raw" --iso "$WORK/medium.iso" --boot-as "$BOOT_AS" \
+            --work "$WORK/e2e-iso-$BOOT_AS" --install "$INSTALL" "${tpm[@]}" --encryption "$ENCRYPTION" \
+            --candidate "$CANDIDATE" --ssh-key "$WORK/id_ed25519" --backend "$MEDIUM_BACKEND" \
+            --backend-decision "$WORK/raw-evidence/backend.json" "${baked[@]}" 2>&1 | tee "$WORK/e2e-iso-$BOOT_AS.log"
+      - name: End-to-end, hybrid ISO booted as a USB disk
+        if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+          BOOT_AS: usb
+        run: |
+          set -euo pipefail
+          rm -f "$WORK"/e2e*/install.qcow2
+          baked=()
+          [[ "$FLATPAKS" != true ]] || baked=(--flatpaks "$WORK/raw-evidence/flatpak-apps.txt")
+          tpm=()
+          [[ "$TPM" != true ]] || tpm=(--tpm)
+          python3 iso/raw/raw_e2e.py --raw "$WORK/medium.raw" --iso "$WORK/medium.iso" --boot-as "$BOOT_AS" \
+            --work "$WORK/e2e-iso-$BOOT_AS" --install "$INSTALL" "${tpm[@]}" --encryption "$ENCRYPTION" \
+            --candidate "$CANDIDATE" --ssh-key "$WORK/id_ed25519" --backend "$MEDIUM_BACKEND" \
+            --backend-decision "$WORK/raw-evidence/backend.json" "${baked[@]}" 2>&1 | tee "$WORK/e2e-iso-$BOOT_AS.log"
       - name: Measure the medium
         # A medium whose bake or shrink failed is not the one under test.
         if: always() && steps.medium.outcome == 'success'
@@ -278,37 +375,22 @@ jobs:
           else out=size-3-no-flatpaks.json label="$medium: shrunk, no Flatpaks (tested medium)"; fi
           python3 iso/raw/measure_medium.py "$WORK/medium.raw" "$WORK/raw-evidence/$out" \
             --label "$label" --formats "$FORMATS"
-      - name: Compare with the ISO/fisherman path
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IMAGE: ${{ matrix.image }}
-          DIGEST: ${{ matrix.digest }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$WORK/e2e/evidence" "$WORK/raw-evidence"
-          shopt -s nullglob
-          sizes=("$WORK"/raw-evidence/size-*.json)
-          python3 iso/raw/compare_paths.py --repo "$GITHUB_REPOSITORY" --image "$IMAGE" --digest "$DIGEST" \
-            --evidence "$WORK/e2e/evidence" --raw-evidence "$WORK/raw-evidence" \
-            --sizes "${sizes[@]}" \
-            --image-build-seconds "${IMAGE_BUILD_SECONDS:-0}" \
-            --out "$WORK/comparison.json" --summary "$GITHUB_STEP_SUMMARY"
       - name: Contact sheet
         if: always()
         run: |
           set -euo pipefail
-          cd "$WORK/e2e/screenshots" 2>/dev/null || exit 0
           shopt -s nullglob
-          shots=(./*.png)
-          (( ${#shots[@]} )) || exit 0
-          montage -font DejaVu-Sans -pointsize 14 -label '%t' "${shots[@]}" \
-            -tile 4x -geometry 480x270+8+8 -background '#202020' -fill white contact-sheet.png
-      - name: Upload screenshots, logs and the comparison
+          for dir in "$WORK"/e2e "$WORK"/e2e-iso-*; do
+            shots=("$dir"/screenshots/*.png)
+            (( ${#shots[@]} )) || continue
+            montage -font DejaVu-Sans -pointsize 14 -label '%t' "${shots[@]}" \
+              -tile 4x -geometry 480x270+8+8 -background '#202020' -fill white "$dir/screenshots/contact-sheet.png"
+          done
+      - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: image-installer-${{ matrix.image }}
+          name: image-installer-${{ matrix.image }}${{ matrix.encryption == 'off' && '-unencrypted' || '' }}
           retention-days: 30
           if-no-files-found: warn
           path: |
@@ -317,5 +399,9 @@ jobs:
             ${{ env.WORK }}/e2e/debug/
             ${{ env.WORK }}/e2e/*.log
             ${{ env.WORK }}/e2e.log
+            ${{ env.WORK }}/e2e-iso-*/screenshots/
+            ${{ env.WORK }}/e2e-iso-*/evidence/
+            ${{ env.WORK }}/e2e-iso-*/debug/
+            ${{ env.WORK }}/e2e-iso-*/*.log
+            ${{ env.WORK }}/e2e-iso-*.log
             ${{ env.WORK }}/raw-evidence/
-            ${{ env.WORK }}/comparison.json

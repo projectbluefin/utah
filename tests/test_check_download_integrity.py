@@ -27,8 +27,8 @@ INSPECTED_FILES = [
     "scripts/install-ogc-kernel.sh",
     "scripts/install-v4l2loopback.sh",
     "scripts/configure-services.sh",
-    "iso/live/src/install-flatpaks.sh",
-    "iso/scripts/build-iso.sh",
+    "iso/raw/Containerfile",
+    "iso/raw/bake-flatpaks.sh",
 ]
 
 GUARDED_EXTENSIONS = [
@@ -77,6 +77,19 @@ class DownloadIntegrityTests(unittest.TestCase):
         result = self.run_check(cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("checked 8 build recipes: downloads are pinned and verified", result.stdout)
+
+    def test_every_inspected_recipe_exists_in_the_tree(self):
+        # check() skips a listed file that is missing, so that the tests
+        # below can run it in a directory holding one file. In the real tree
+        # that skip would let a renamed recipe go unchecked while the summary
+        # still says "checked 8", so every listed file must exist.
+        spec = importlib.util.spec_from_file_location("check_download_integrity", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual([str(path) for path in module.FILES], INSPECTED_FILES)
+        for path_str in INSPECTED_FILES:
+            with self.subTest(path=path_str):
+                self.assertTrue((ROOT / path_str).is_file(), f"{path_str} is listed but missing")
 
     def test_all_eight_inspected_paths_reject_mutable_latest_release(self):
         for path_str in INSPECTED_FILES:
@@ -183,7 +196,7 @@ class DownloadIntegrityTests(unittest.TestCase):
 
     def test_flathub_allowlist_is_exempt(self):
         self.write_file(
-            "iso/live/src/install-flatpaks.sh",
+            "iso/raw/Containerfile",
             "curl -LO https://dl.flathub.org/repo/flathub.flatpakrepo\n"
             "wget https://dl.flathub.org/repo/appstream\n",
         )

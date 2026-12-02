@@ -1,28 +1,28 @@
-ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:a98c8cf505b1fdde497fa78af26c2d7439f97071cc79cb4e35fc104d6bda4a79
+ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:7ab39d8c45f8aa748399bcf8d38826b06f00f8efc1e733f1424276a2142bef60
 # The package factory publishes a complete, digest-addressable RPM repository.
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:d824f8b3fe41a4fea591d35eb2a9ebf44eedef94411604060c16d9d27ab5f20d
+ARG PACKAGE_IMAGE_SHA=sha256:ded6e69c646a72b81ef6a2c469e99bcdf302eae202c80ec21932a04c67edc39f
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:248607e4c18370b586363a87290e73428dff0c0cd1a2fb2cad3191acd27b8776
+ARG COMMON_IMAGE_SHA=sha256:76e772f26d51c47f369713efcf15a17c584b439a094f02da0479de768983c2ba
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
-ARG BREW_IMAGE_SHA=sha256:9c51c948d48de69b0fadfb3d97dc1a7eaa91a4e5a2af7b2b6626fdd8fca362b1
+ARG BREW_IMAGE_SHA=sha256:5f432f48d8638406765feffbbb2f2f1e20c22a3e9e6d718605f40e67af18545c
 # Bluefin wallpapers, taken straight from the artwork repository's own image
 # rather than only through Common's pin of it, so wallpaper freshness does not
 # wait on a Common release. It is the multi-arch index digest: the contents are
 # architecture-independent. Renovate keeps it current like the pins above.
 ARG WALLPAPERS_IMAGE=ghcr.io/projectbluefin/bluefin-wallpapers-gnome
-ARG WALLPAPERS_IMAGE_SHA=sha256:f53a8a0053baf7cf16f2c3d831c3c4f9ab80b69afe79f84f30b8130b5582d52a
+ARG WALLPAPERS_IMAGE_SHA=sha256:6aa8f7f1a942e6cb080b392a9acc19086ea645cd2c967c15111b964f0e5da488
 # Generic shell for the throwaway artwork stage: Red Hat Hardened Images'
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key
 # (`just verify-rhhi-signatures`); Renovate bumps it like the pins above.
-ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:4a25abae7c3221e0d1138b0331c12cb66afe5382d617888cbe37df96494baa03
+ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:0b1cb132602c345749400c4126505c0874043c0dc22d14066aea4521bdf30d72
 
 FROM ${COMMON_IMAGE_REF} AS common
 FROM ${BREW_IMAGE}@${BREW_IMAGE_SHA} AS brew
@@ -116,12 +116,14 @@ COPY scripts/install-packages.py \
      scripts/regenerate-initramfs.sh \
      iso/scripts/live-kernel.py \
      scripts/install-v4l2loopback.sh \
+     scripts/secure-boot.sh \
      /tmp/utah-scripts/
 COPY --from=common /system_files/shared /tmp/utah-common
 COPY --from=common /system_files/bluefin /tmp/utah-bluefin
 COPY --from=brew /system_files /tmp/utah-brew
 COPY --from=artwork /out/overlay /tmp/utah-artwork
 COPY system_files/shared /tmp/utah-local
+COPY system_files/nvidia /tmp/utah-nvidia
 
 FROM ${BASE_IMAGE}
 
@@ -134,8 +136,8 @@ FROM ${BASE_IMAGE}
 # export, so unchanged packaged Python source/bytecode timestamps survive.
 # Direct builds retain the legacy fallback unless their caller supplies args.
 # ARG, not ENV: every RUN in this stage already sees it, and an ENV would
-# persist in the image config and leak the epoch into iso/live, every
-# `podman run`, and any downstream FROM.
+# persist in the image config and leak the epoch into the install medium,
+# every `podman run`, and any downstream FROM.
 ARG SOURCE_DATE_EPOCH=1704067200
 ARG UTAH_REWRITE_TIMESTAMPS=0
 
@@ -239,6 +241,7 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 install-v4l2loopback.sh:utah-install-v4l2loopback; do \
       install -Dm 0755 "/tmp/utah-inputs/tmp/utah-scripts/${pair%%:*}" "/usr/local/libexec/${pair##*:}" || exit 1; \
     done && \
+    install -Dm 0755 /tmp/utah-inputs/tmp/utah-scripts/secure-boot.sh /usr/libexec/utah-secure-boot && \
     /usr/local/libexec/utah-install-fedora-kernel check && \
     cp -a /tmp/utah-inputs/tmp/utah-common/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-bluefin/. / && \
@@ -373,6 +376,7 @@ ARG UUPD_SHA256=d8d420a153de11589abad3292eef2131a75ac3487414065a2661a558ef0d027c
 # mac_admin probe from plain services (#1198; the .cil says why not allow), and
 # systemd_nsresourced_t's dac_read_search on its own domain (#1329).
 RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork-branding,ro \
+    --mount=type=bind,source=patches/dash-to-dock,target=/tmp/utah-patches/dash-to-dock,ro \
     --mount=type=bind,from=common,source=/system_files/bluefin/usr/share/plymouth,target=/tmp/utah-common-plymouth,ro \
     mkdir -p /tmp/uupd && \
     curl -fsSL "https://github.com/ublue-os/uupd/releases/download/${UUPD_VERSION}/uupd_Linux_x86_64.tar.gz" \
@@ -404,14 +408,19 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
 # last also makes the OGC v4l2loopback run the point where the OGC build tree
 # under /usr/src is retired: install-v4l2loopback removes it once its module is
 # verified, in this same layer, so the ~286 MiB tree never ships (#684).
+# system_files/nvidia overlays the NVIDIA flavors only, after utah-install-nvidia
+# has installed the packages whose units it adjusts; system_files/shared, staged
+# in the step that copies Common's files, reaches every flavor.
 RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages,ro \
+    --mount=type=bind,from=inputs,source=/tmp/utah-nvidia,target=/tmp/utah-nvidia,ro \
     case "${IMAGE_FLAVOR}" in \
       gaming|nvidia-gaming) /usr/local/libexec/utah-install-ogc-kernel ;; \
       main|nvidia) ;; \
       *) echo "Unknown Utah image flavor: ${IMAGE_FLAVOR}" >&2; exit 2 ;; \
     esac && \
     case "${IMAGE_FLAVOR}" in \
-      nvidia|nvidia-gaming) /usr/local/libexec/utah-install-nvidia "${IMAGE_FLAVOR}" ;; \
+      nvidia|nvidia-gaming) /usr/local/libexec/utah-install-nvidia "${IMAGE_FLAVOR}" && \
+        cp -a /tmp/utah-nvidia/. / ;; \
       main|gaming) ;; \
     esac && \
     /usr/local/libexec/utah-install-v4l2loopback base && \
@@ -460,8 +469,7 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
 # tmpfiles.d entry (utah-home.conf). The directory must ship in the image:
 # useradd ships HOME=/home (#576) and home.mount binds /var/home over /home,
 # so the homes live there -- the installer pre-creates it in the stateroot,
-# and the tacklebox customize container and live ISO build create liveuser's
-# home in it (#602).
+# and the install medium's live session creates liveuser's home in it (#602).
 #
 # GRUB can report the ESP to systemd, which chooses /efi when /boot is busy.
 # The immutable root cannot create that mountpoint at boot (#1326).

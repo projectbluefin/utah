@@ -1,7 +1,7 @@
 ---
 name: package-contract
-version: "2.0"
-last_updated: "2026-11-20"
+version: "2.1"
+last_updated: "2026-11-24"
 id: package-contract
 one_line_purpose: Maintain Utah's base manifest, overlay and Dakota parity triage.
 entry_point: docs/skills/package-contract.md
@@ -66,6 +66,12 @@ payloads need an inline drop condition in `packages/utah.toml`; the factory
 follows the same rule when importing recipes. Dakota parity installs `wget2`
 and `wget2-wget` (the `wget` link); the desktop file contract checks both commands.
 
+When a newer parity decision supersedes part of a historical package decision,
+update both the decision and any summary in the old record. Preserve unaffected
+decisions and point to the issue and current manifest that establish the change.
+Also remove superseded packages from historical wanted lists and implementation
+summaries, so those lists do not imply they are still pending.
+
 Utah requests available Dakota input packages in `[parity]` (#1256).
 Dakota's Anthy library is packaged as `anthy-unicode`; it can ship independently
 of the `ibus-anthy` engine. `fcitx5-gtk` supplies GTK integration without
@@ -73,6 +79,11 @@ installing the Fcitx daemon. Keep the base manifest's Mozc and Unikey.
 Do not treat a published engine RPM as installable on its own: `ibus-anthy`
 needs Kasumi, `ibus-typing-booster` needs `cldr-emoji-annotation`, and
 `ibus-rime` needs `brise` and the OpenCC library through `librime`.
+The pinned factory provides both Kasumi and `cldr-emoji-annotation`, so Anthy
+and Typing Booster are in the install contract. Rime remains in `[unavailable]`:
+the published engine requires `brise`, which no enabled repository provides.
+Keep #1256 open until the Rime transaction resolves and the engine moves into
+`[parity]`.
 
 ## Wi-Fi documentation currency
 
@@ -86,7 +97,11 @@ hardware establishes that its radio works.
 
 ## [unavailable] rules
 
-`[unavailable]` means "no repository Utah enables provides this name at all".
+`[unavailable]` means "Utah cannot install this name from the repositories it
+enables". That covers a name no enabled repository carries, and a name the
+factory publishes but Utah cannot install, because the repository policy
+excludes it (`grub2-efi-x64-cdboot`) or because a package it requires is
+published nowhere (`ibus-rime` needs `brise`).
 It covers both kinds of parity gap: names in `base.toml`, and names a measured
 image ships outside that manifest (Dakota's gaps are triaged in
 `baselines/triage.toml`; `nss-mdns` came from the retired Bluefin image
@@ -94,6 +109,11 @@ baseline). Each entry
 **MUST carry a tracking issue**: the list is the documented parity debt, not
 a dumping ground for packages that are merely inconvenient (header comment,
 `packages/utah.toml`).
+
+The gate in `scripts/check-repo-availability.py` probes every entry with a real
+transaction against the pinned inputs, so an entry that becomes installable
+fails the build and names itself: that is the signal to move it into
+`[parity]`. A gap that is only written down in prose rots.
 
 ## Media packages and codec parity
 
@@ -366,20 +386,34 @@ systemd-boot, oo7, sudo-rs, virtualization and service policy),
 `waived` with a reason (GNOME OS or BuildStream internals, AppArmor since
 Utah keeps SELinux (#1226), the developer toolchain (#1263), library
 utilities GNOME OS ships unsplit, Flatpak-first apps
-such as Ghostty, baobab, Papers and sushi: #1270 keeps user apps as Flatpaks
+such as Ghostty: #1270 keeps user apps as Flatpaks
 even where Dakota builds them natively), `unavailable` for names in `[unavailable]`, or
 `untriaged` with an `area`. The 2026-11-20 re-measure left none untriaged.
 Closing a gap means shipping the files Utah lacks,
 usually by adding the Fedora package to `base.toml` or `utah.toml`, then
 re-measuring and dropping the entry `check` reports as no longer a gap.
+Runtime libraries can be absent from `GAP.md` when they install no user-visible
+path. Add one to `[parity]` only when a named Utah package loads it at runtime;
+otherwise leave it out and document the skipped consumer decision next to the
+manifest. Track related utility commands separately as waivers when they are gaps.
+Header-only dependencies such as `spice-protocol` are not install-contract
+entries and do not belong in `baselines/triage.toml`.
+
+A file the shared image dropped is waived instead: the other image still
+ships it, so the item is a gap Utah cannot close by shipping anything. Record
+that waiver on `main` even when `check` there reports the entry under "no
+longer gaps" — `main`'s snapshot predates the removal, so the pending refresh
+is what makes it a gap, and the refresh carries `main`'s triage file into its
+branch. See
+[closing baseline gaps](package-contract/references/factory-consumption.md#closing-baseline-gaps).
 
 Never append rows from a newer image to an older snapshot: `image.txt` must
 describe the same image as its `surface.tsv`; after a refresh,
 [remove resolved triage entries](package-contract/references/factory-consumption.md#closing-baseline-gaps).
 
 Current counts, per the README "Parity with Dakota" section: 57 base manifest
-packages installed, 371 Utah additions (GNOME 51, base-image parity, device
-firmware, desktop services), 4 genuinely unavailable. After changing a manifest,
+packages installed, 376 Utah additions (GNOME 51, base-image parity, device
+firmware, desktop services), 5 genuinely unavailable. After changing a manifest,
 run `python3 scripts/generate-site-data.py`, then
 `python3 scripts/check-doc-counts.py --write` to refresh both documents.
 `just check` validates the inventory and both sets of counts.

@@ -14,8 +14,8 @@ with Utah as the reference.
 | `ujust bluefin-cli` (Dakota's `system.just`: `ublue-bling` + `cli.Brewfile`) | Overridden in `60-custom.just`: `bluefin-cli shell <shell> on` + `bluefin-cli install cli`, or `off` when the rc file has bluefin-cli's line |
 | uwelcome greeting, `ujust toggle-user-motd` | Unchanged: Common's `uwelcome.sh`, `fish_greeting.fish` and `toggle-user-motd` |
 
-- **Greeting.** uwelcome greets as on every Bluefin image (Utah's
-  interactive-shell guard on `uwelcome.sh` is Dakota parity, #675).
+- **Greeting.** uwelcome greets as on every Bluefin image (Common's
+  `uwelcome.sh` carries the interactive-shell guard, Dakota parity, #675).
   Dakota's `bluefin-shell-defaults.sh` keeps bluefin-cli's own MOTD off.
   Where uwelcome is installed, `bluefin-cli motd show|toggle` drive uwelcome
   (`~/.config/uwelcome/disabled`). bluefin-cli's init script greets only
@@ -30,4 +30,4 @@ with Utah as the reference.
   `packages/utah.toml` installs it from `[parity]` and `[factory].parity`. A
   `/usr/bin` install never updates itself; bluefin-cli updates with the image.
 - **Tests.** `tests/test_ujust_overrides.py` (the recipe) and
-  `tests/test_desktop_contract.py` (shims and removals).
+  `tests/test_desktop_contract_services.py` (shims and removals).

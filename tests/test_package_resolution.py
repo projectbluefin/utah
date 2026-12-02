@@ -486,9 +486,11 @@ class ParityContractTests(unittest.TestCase):
 
     def test_input_methods_remain_in_the_install_contract(self):
         contract = set(installer.contract(self.MANIFEST, self.OVERLAY, "44"))
+        # Dakota parity must not replace the existing Mozc and Unikey engines.
         expected = {
             "anthy-unicode", "fcitx5-gtk",
-            "ibus-hangul", "ibus-libpinyin",
+            "ibus-anthy", "ibus-hangul", "ibus-libpinyin",
+            "ibus-typing-booster",
             "libhangul", "libpinyin", "m17n-db", "m17n-lib",
             "ibus-mozc", "ibus-unikey",
         }
@@ -621,8 +623,9 @@ class ImageSizeTests(unittest.TestCase):
             self.assertIn("COPY packages/RPM-GPG-KEY-redhat-release-2 /etc/pki/rpm-gpg/",
                           (ROOT / containerfile).read_text(), containerfile)
 
+class LiveInitramfsTests(unittest.TestCase):
     def test_live_initramfs_build_fails_on_a_dracut_error(self):
-        source = (ROOT / "iso/live/Containerfile").read_text()
+        source = (ROOT / "iso/raw/Containerfile").read_text()
         self.assertIn("mkdir -p /var/roothome", source)
         self.assertIn("set -euxo pipefail", source)
         self.assertIn("dracut\\[E\\]: FAILED", source)
@@ -635,7 +638,7 @@ class DesktopUnitEnablementTests(unittest.TestCase):
     Utah enables every unit no preset disables (98-utah-enable-default.preset,
     #1233), but Hummingbird's 90-default.preset sorts earlier and disables a
     few units Utah runs. Only 85-utah-desktop.preset can turn those back on.
-    ServiceMaskParityTests in test_desktop_contract.py covers the rest.
+    ServiceMaskParityTests in test_desktop_contract_services.py covers the rest.
     """
 
     PRESET = ROOT / (

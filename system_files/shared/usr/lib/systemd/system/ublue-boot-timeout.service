@@ -1,0 +1,18 @@
+[Unit]
+Description=Set systemd-boot menu timeout
+ConditionPathExists=!/var/lib/ublue-os/boot-timeout-set
+ConditionPathExists=/sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# Skip the four EFI attribute bytes, then match the UTF-16LE "systemd-boot " prefix.
+# Fedora GRUB's bli module also sets LoaderInfo, but with a different prefix.
+ExecCondition=/usr/bin/bash -o pipefail -c "od -An -v -tx1 -j4 -N26 -w26 /sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f | grep -Fxq ' 73 00 79 00 73 00 74 00 65 00 6d 00 64 00 2d 00 62 00 6f 00 6f 00 74 00 20 00'"
+ExecStart=/usr/bin/bootctl set-timeout 5
+ExecStart=/usr/bin/mkdir -p /var/lib/ublue-os
+ExecStart=/usr/bin/touch /var/lib/ublue-os/boot-timeout-set
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

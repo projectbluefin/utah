@@ -205,16 +205,27 @@ packages = [
     "totem-pl-parser",
     "gstreamer1-plugin-openh264",
     "openh264",
+    # Dakota runtime libraries intentionally skipped (#1264): c-ares is only a
+    # build dependency of packages Utah does not ship, libbluray and libpaper
+    # support is disabled in Utah's gvfs/FFmpeg and Ghostscript builds, and
+    # sonic and xcb-util-cursor have no Utah runtime consumer (Qt's xcb
+    # platform plugin, qt6-qtbase-gui, is not installed).
     # Locale and fonts
     "langpacks-en",
     "langpacks-fonts-en",
     # Input methods also shipped by Dakota (#1256). Keep the base manifest's
     # Mozc and Unikey engines: removing them would drop existing language support.
-    # Anthy, Typing Booster and Rime still need runtime dependencies (#1256).
+    # The pinned factory supplies Anthy's dictionary tool (kasumi-unicode),
+    # Typing Booster's emoji data (cldr-emoji-annotation), and its separate
+    # emoji-picker subpackage.
+    # Rime still needs brise; see [unavailable].
     "anthy-unicode",
+    "ibus-anthy",
     "fcitx5-gtk",
     "ibus-hangul",
     "ibus-libpinyin",
+    "ibus-typing-booster",
+    "emoji-picker",
     "libhangul",
     "libpinyin",
     "m17n-db",
@@ -228,6 +239,12 @@ packages = [
     "google-noto-serif-vf-fonts",
     "google-noto-sans-symbols-2-fonts",
     "google-noto-sans-math-fonts",
+    # Arabic script: gnome-setup's language list drew a missing-glyph box in
+    # "العربية — مصر" (installer E2E run 45918946265, setup-language.png, all
+    # flavors). Bluefin gets these from Fedora's langpacks, which the
+    # os-minimal base lacks; Hummingbird publishes both.
+    "google-noto-sans-arabic-vf-fonts",
+    "google-noto-naskh-arabic-vf-fonts",
     # Math-font core set. stix-fonts is published in the pinned factory image
     # (resolves utah-packages#147). default-fonts-core-math, which Requires
     # it, stays out until its own parity ticket (#263); this adds the font
@@ -617,7 +634,7 @@ packages = [
     # Papers integration the sandboxed Flatpak cannot provide: the thumbnailer
     # and Files property page run in the host's Nautilus. The Papers app itself
     # stays the org.gnome.Papers Flatpak (Bluefin has no `papers` RPM), and
-    # papers-previewer is waived (triage.toml).
+    # papers-previewer stays out.
     "papers-libs",
     "papers-thumbnailer",
     "papers-nautilus",
@@ -879,8 +896,12 @@ packages = [
 # semantics, so bootc install fails without it (#1431, #1433).
 
 [unavailable]
-# Parity gaps none of Utah's enabled repositories provide.  Two kinds of gap
-# land here and both count as parity debt:
+# Parity gaps Utah cannot install from the repositories it enables.  A name
+# lands here when no enabled repository provides it, and also when the
+# factory publishes it but Utah cannot install it: the policy excludes
+# grub2*, and two input-method engines need packages nothing publishes.
+#
+# The gaps come in two kinds, and both count as parity debt:
 #
 #   contract gaps  names in packages/base.toml that neither utah-packages nor
 #                  Hummingbird's repository carries
@@ -917,12 +938,19 @@ packages = [
 #   it (it is Bluefin parity). Returns when utah-packages#238 publishes a grub2
 #   built with efi_vendor=fedora. Tracked by #253.
 #
+# ibus-rime
+#   The factory builds Dakota's Rime engine, but it requires brise, which
+#   neither enabled repository provides. Move it into [parity] once the
+#   pinned repositories can resolve it.
+#   Tracked by #1256.
+#
 # pipewire-libs-extra is supplied by the pinned September 10 factory candidate
 # and returns to the install contract (#35).
 packages = [
     "grub2-efi-x64-cdboot",
     "anaconda-live",
     "firefox",
+    "ibus-rime",
     "slitherer",
 ]
 
@@ -1083,6 +1111,8 @@ parity = [
     "totem-pl-parser",
     "gstreamer1-plugin-openh264",
     "openh264",
+    "ibus-typing-booster",
+    "emoji-picker",
     # Bluefin tools consumed from the pinned factory (#263, #388, #392).
     "power-profiles-daemon",
     "thermald",

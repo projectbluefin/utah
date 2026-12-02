@@ -86,6 +86,8 @@ fedora-version = '^\d+$'
 
 [configuration]
 files = [
+  # Runtime helper for Secure Boot status and TPM unlock recovery.
+  "/usr/libexec/utah-secure-boot",
   # wget2-wget supplies the traditional command as a link to wget2.
   "/usr/bin/wget",
   "/usr/bin/wget2",
@@ -151,11 +153,6 @@ files = [
   # reconfigure", and degrades the boot. The drop-in adds ConditionPathIsReadWrite=/
   # so the unit is skipped, not failed. #585.
   "/usr/lib/systemd/system/systemd-remount-fs.service.d/10-utah-composefs-skip.conf",
-  # projectbluefin-countme.service.d/10-utah-burst-tolerance.conf. The daily
-  # ping exits 0 per start, but harness-driven bursts (test unmask/reload
-  # loops) trip systemd's default start limit and leave a failed unit that
-  # fails the health check. The drop-in widens the burst window; #741.
-  "/usr/lib/systemd/system/projectbluefin-countme.service.d/10-utah-burst-tolerance.conf",
   # Dakota desktop parity (#675): first-boot install-date stamping and the
   # booted-image snapshot for fastfetch, plus the one-shot removal of the live
   # ISO's installer Flatpak, all from dakota-config-firstboot-date (#1265).
@@ -163,6 +160,9 @@ files = [
   # ublue-firstboot-date.path, #1228).
   "/usr/lib/systemd/system/ublue-firstboot-date.path",
   "/usr/lib/systemd/system/ublue-firstboot-date.service",
+  # Utah's descriptions of the two install-date units (file_contains below).
+  "/usr/lib/systemd/system/ublue-firstboot-date.path.d/10-utah-description.conf",
+  "/usr/lib/systemd/system/ublue-firstboot-date.service.d/10-utah-description.conf",
   "/usr/bin/ublue-firstboot-date",
   "/usr/lib/systemd/system/ublue-booted-image.service",
   "/usr/bin/ublue-booted-image-sync",
@@ -181,6 +181,9 @@ files = [
   "/usr/bin/ublue-image-info.sh",
   "/usr/libexec/ublue-booted-image",
   "/etc/profile.d/uwelcome.sh",
+  # Common's countme unit carries the start limits (#741) Utah once added by
+  # drop-in; file_contains below fails the build if Common drops them.
+  "/usr/lib/systemd/system/projectbluefin-countme.service",
   "/etc/skel/.config/ghostty/config.ghostty",
   # Dakota's key remapper and its uinput helper (#1222): kanata's opt-in unit
   # and preset, and ydotool's uinput udev rule and modules-load drop-in.
@@ -198,6 +201,8 @@ files = [
   "/usr/share/xdg-desktop-portal/portals/oo7-portal.portal",
   "/usr/bin/oo7-cli",
   "/etc/pam.d/passwd",
+  # gdm 51's login stack, which unlocks the oo7 keyring (file_contains below).
+  "/usr/lib/pam.d/gdm-password",
   "/usr/share/xdg-desktop-portal/gnome-portals.conf",
   # kmscon on the VTs, as gnome-build-meta gnomeos-deps/kmscon.bst ships it
   # (#1237): Adwaita Mono font config and gdm's hand-over of tty1.
@@ -263,6 +268,8 @@ files = [
   "/usr/libexec/dakota-devmode",
   # GNOME OS firewall zone and fallback DNS (gnome-os-config subpackages).
   "/usr/lib/firewalld/zones/lax.xml",
+  # The lax zone as default; configure-services.sh edits this file.
+  "/etc/firewalld/firewalld.conf",
   "/usr/lib/systemd/resolved.conf.d/50-gnome-os-fallback-dns.conf",
   "/usr/share/polkit-1/rules.d/org.freedesktop.NetworkManager.rules",
   # Dakota's elements/bluefin/uupd.bst: the update units, user-startable
@@ -286,6 +293,8 @@ files = [
   # shipped and enabled by the nerd-fonts-symbols package (#1240).
   "/usr/share/fontconfig/conf.avail/10-nerd-font-symbols.conf",
   "/etc/fonts/conf.d/10-nerd-font-symbols.conf",
+  # authselect's nsswitch.conf, switched to mDNS for .local names (#499).
+  "/etc/nsswitch.conf",
 ]
 
 [configuration.file_contains]
@@ -363,6 +372,12 @@ files = [
 # /etc/profile too, so uwelcome must only greet interactive shells.
 "/etc/profile.d/uwelcome.sh" = [
   "case $- in",
+]
+# Burst tolerance (#741): harness-driven start bursts must not trip systemd's
+# default start limit and leave a failed unit. Common ships the widened window.
+"/usr/lib/systemd/system/projectbluefin-countme.service" = [
+  "StartLimitBurst=20",
+  "StartLimitIntervalSec=120",
 ]
 "/etc/profile.d/bluefin-shell-defaults.sh" = [
   ": \"${BLUEFIN_SHELL_ENABLE_MOTD:=0}\"",
