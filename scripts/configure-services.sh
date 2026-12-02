@@ -186,7 +186,7 @@ rm -f /usr/share/applications/syncthing-start.desktop \
 # new descriptor deserves a look before it ships.
 FLATHUB_REPO_SHA256=3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a
 install -d -m0755 /etc/flatpak/remotes.d
-curl --fail --retry 3 --silent --show-error \
+curl --fail --retry 5 --retry-all-errors --silent --show-error \
     --output /tmp/flathub.flatpakrepo \
     https://dl.flathub.org/repo/flathub.flatpakrepo
 echo "${FLATHUB_REPO_SHA256}  /tmp/flathub.flatpakrepo" | sha256sum --check --strict

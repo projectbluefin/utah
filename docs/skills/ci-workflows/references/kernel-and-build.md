@@ -145,3 +145,18 @@ immutable `github.sha`, and rejects publisher dispatches from refs other than
 `testing`. Therefore the `inputs.sha` preflight/cache tree and the reusable
 build's `github.sha` tree cannot diverge; if the branch moves during dispatch,
 the contract fails before either image publisher can run.
+
+## Build- and publish-time download retries
+
+Every `curl` download in Utah's build and publish recipes (`Containerfile*`,
+`Justfile`, `scripts/*.sh`, `iso/raw/*`, and `.github/workflows/*.yml`) must
+pass both `--retry` and `--retry-all-errors`. GitHub release downloads from
+hosted runners intermittently return non-standard HTTP status codes such as
+`618` across minutes (for example testing build run 46552345608 hit `618` on
+`uupd` across two whole-build attempts over six minutes apart), which plain
+`curl --retry` treats as permanent without `--retry-all-errors`. Avoid
+`--retry-delay` on GitHub release downloads (`uupd`, `cosign`, `oras`,
+`tilingshell`) because it disables curl's exponential backoff; use
+`--retry 8 --retry-all-errors --retry-max-time 600` (~255 s backoff) instead.
+`tests/test_check_download_integrity.py` dynamically scans those recipe and
+workflow globs for both flag-first and URL-first `curl` invocations.

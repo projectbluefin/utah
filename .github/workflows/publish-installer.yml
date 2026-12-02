@@ -100,7 +100,7 @@ jobs:
           sudo apt-get install -y podman skopeo qemu-system-x86 qemu-utils zstd xz-utils
           # oras v1.4.0, pinned and verified against the sha256 from the
           # official release checksums file at install time.
-          curl -fsSL -o /tmp/oras.tgz \
+          curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 -o /tmp/oras.tgz \
             "https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz"
           printf '%s  /tmp/oras.tgz\n' 'd8e1dce2fd8ce996f1d901845b688eb0cf505a6082897606f053825bb47935d1' \
             | sha256sum -c -
