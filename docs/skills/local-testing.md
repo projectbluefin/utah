@@ -116,6 +116,13 @@ QEMU, OVMF and podman. On a host with podman but no QEMU (Karnataka), run
 that has QEMU. The offline tests are
 `tests/test_an_update_keeps_a_lived_in_machine_working.py`.
 
+CI runs it as the `upgrade-lifecycle` job of `post-testing-e2e.yml`: A is the
+digest `:testing` points at, B the digest under test, evidence uploaded as the
+`upgrade-lifecycle` artifact. It is evidence only, not in
+`promote-to-testing`'s needs: a `:testing` that still drops staged updates
+fails every A -> B, which would freeze promotion. Make it a gate once
+`:testing` carries the `/boot` fix.
+
 ## Composing with local packages
 
 When iterating on package builds locally before publication, use:
