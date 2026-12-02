@@ -252,12 +252,12 @@ its own and hand over only the result. The `v4l2loopback` stage is the example
 (#291): it installs kernel-devel (from Koji, signature-checked against the
 committed `packages/RPM-GPG-KEY-fedora-44-primary`) plus Fedora 44 to resolve
 its build dependencies, compiles the module and `v4l2loopback-ctl` into
-`/out`, and the final stage bind mounts `/out` into the script-staging RUN
+`/out`, and the final stage bind mounts `/out` into the flavor step
 (`RUN --mount=type=bind,from=v4l2loopback,...`) instead of COPYing it, so no
 layer is added. The builder never runs `depmod` against `/out`: a partial
-`modules.dep` would be laid over the image's. `utah-install-v4l2loopback base`
-runs again in the flavor step, finds the staged module, and only registers and
-asserts it; `utah-install-v4l2loopback ogc` compiles against the OGC tree that
+`modules.dep` would be laid over the image's. On non-`main` flavors the flavor
+step copies the staged files in and `utah-install-v4l2loopback base` only
+registers and asserts them; `utah-install-v4l2loopback ogc` compiles against the OGC tree that
 `install-ogc-kernel.sh` preserves, which needs `CONFIG_VIDEO_DEV` in that
 kernel (enforced by its `required_config`). That `ogc` run is the tree's last
 consumer, so once its module is verified it removes `/usr/src/linux-<ogc>` and
@@ -274,7 +274,9 @@ rechunks, and a local `just medium` installs the un-rechunked layers as they are
 The staged base module is copied into the image only in the non-`main` arms of
 the flavor step. Keeping it out of the shared prefix is required because
 `main` enables kernel lockdown and verifies every shipped module's signature;
-the staged `v4l2loopback.ko` is intentionally unsigned.
+the staged `v4l2loopback.ko` is intentionally unsigned. This rollout precedes
+the Fedora-signed kernel blocker in #1379: Secure Boot remains disabled until
+that upstream kernel reaches the base image.
 
 After the final NVIDIA, OGC, and v4l2loopback package steps, the flavor layer
 runs `utah-regenerate-initramfs`. The helper selects the exact bootc kernel,

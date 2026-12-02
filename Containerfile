@@ -202,8 +202,6 @@ ARG GENERIC_LOGOS_URL=https://download.fedoraproject.org/pub/fedora/linux/releas
 ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807cacc50699e
 # Artwork's wallpapers and command-menu icon overlay Common's files, so they
 # win; the `artwork` stage above says why and what it checks.
-# The v4l2loopback stage's output is bind mounted rather than copied: it is two
-# files, and a COPY would be a layer of its own.
 # After Common's files are copied into place we rename its `00-entry.just` to
 # `00-common.just` so Utah's entry point (`system_files/.../00-entry.just`,
 # staged on the next line of this same RUN by `cp -a /tmp/utah-inputs/tmp/utah-local/. /`)
@@ -219,8 +217,7 @@ ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807c
 # rebuilt with the btrfs fs-verity fix (scripts/install-fedora-kernel.sh). A
 # build on the pristine Hummingbird base would ship a kernel that reports
 # intact composefs objects on btrfs as corrupt, so it fails here instead.
-RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopback,ro \
-    --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
+RUN --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
     cp -a /tmp/utah-inputs/usr/. /usr/ && \
     cp -a /tmp/utah-inputs/etc/. /etc/ && \
     for pair in install-packages.py:utah-install-packages \
@@ -415,6 +412,8 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
 # system_files/nvidia overlays the NVIDIA flavors only, after utah-install-nvidia
 # has installed the packages whose units it adjusts; system_files/shared, staged
 # in the step that copies Common's files, reaches every flavor.
+# The v4l2loopback stage's output is bind mounted rather than copied: it is two
+# files, and a COPY would be a layer of its own.
 RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages,ro \
     --mount=type=bind,from=inputs,source=/tmp/utah-nvidia,target=/tmp/utah-nvidia,ro \
     --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopback,ro \
