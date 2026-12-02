@@ -96,7 +96,8 @@ exclusion stays test-enforced; CUDA stays out (7.68 GB baked in vs toolkit +
 - Decisions: D1 strip devel leakage; D2 permanent Flatpak-first/container-CUDA;
   D3 fish in, zsh out (#1230; bash stays default), core emoji yes / font sprawl no;
   D4 toolbox in (#1232), vscode out (brew), extensions via git submodules,
-  v4l2loopback in, kernel-modules-extra out, vpnc in (#262, #389).
+  v4l2loopback in (superseded for `main` by #1731: out while lockdown is on),
+  kernel-modules-extra out, vpnc in (#262, #389).
 - Constraints: wanted-but-blocked packages all have open tracking issues —
   emoji #290, v4l2loopback #291, microcode_ctl #292, alsa-utils #293,
   cmake #294, libgda #106, ppp #107, grub2-cdboot #253 (plus factory-side
