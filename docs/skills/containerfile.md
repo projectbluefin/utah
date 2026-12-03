@@ -333,6 +333,16 @@ An immutable root cannot create that mountpoint on boot. The installed-system
 ISO test checks the directory and that `efi.automount` has not failed; a GRUB
 `bootc install to-disk` VM should also be checked when changing this behavior.
 
+With `/boot` empty, gpt-auto chooses `/boot` (not `/efi`) for the ESP when
+nothing claims it at generator time, and on the ostree backend that stacks
+its automount over ostree's `/sysroot/boot` bind. After the 120 s idle timeout
+`ostree-finalize-staged` cannot remount it and drops the staged deployment
+(bootc-dev/bootc#2622). `boot.automount.d/40-utah-ostree.conf` skips the
+automount when the `ostree=` karg is present; composefs boots keep it. Delete
+the drop-in once Hummingbird ships ostree >= 2026.7 (ostreedev/ostree#3690,
+redhat/hummingbird/rpms!5983). `just upgrade-lifecycle` from #1821 (150 s idle
+before the switch) is the reproducer.
+
 ## Flavor-only files
 
 `system_files/shared` reaches every flavor through the script-staging RUN.
