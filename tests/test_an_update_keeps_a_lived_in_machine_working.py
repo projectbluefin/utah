@@ -200,6 +200,14 @@ class TheCiJobCannotFreezePromotion(unittest.TestCase):
         self.assertEqual(bool(step.get("continue-on-error")), not gate)
 
 
+    def test_the_job_outlives_its_steps(self):
+        # A job-level timeout fails the job however continue-on-error is set.
+        yaml = __import__("yaml")
+        job = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())["jobs"]["upgrade-lifecycle"]
+        steps = sum(int(s.get("timeout-minutes", 0)) for s in job["steps"])
+        self.assertGreater(int(job["timeout-minutes"]), steps)
+
+
 class TheGuestCheckReallyChecks(unittest.TestCase):
     """`lived-in-home.sh check` is run here, against a real tree."""
 

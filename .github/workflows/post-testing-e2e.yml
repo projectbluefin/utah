@@ -127,7 +127,10 @@ jobs:
   upgrade-lifecycle:
     needs: [resolve, verify-provenance]
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    # Above the step budgets (checkout 10 + host 40 + resolve 10 + lifecycle
+    # 75 + upload): a job timeout would be the unexplained failure that
+    # continue-on-error keeps away from scripts/e2e-infra-rerun.py.
+    timeout-minutes: 150
     permissions:
       contents: read
     env:
