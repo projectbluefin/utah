@@ -188,6 +188,10 @@ packages = [
     "intel-mediasdk",
     "intel-vpl-gpu-rt",
     "libvpl",
+    # ostree 2026.7 carries the /boot finalize fix (ostreedev/ostree#3690,
+    # bootc-dev/bootc#2622); Hummingbird still ships 2026.4 (#1853).
+    "ostree",
+    "ostree-libs",
     # Explicitly install the published FFmpeg runtime closure and assert its
     # factory identity below (#12). These are still the curated -free builds:
     # keep OpenH264 until the factory publishes native H.264/HEVC decoders.
@@ -1098,6 +1102,9 @@ parity = [
     "libva-intel-media-driver",
     "intel-mediasdk",
     "intel-vpl-gpu-rt",
+    # ostree 2026.7 from the factory, so staged updates survive shutdown (#1853).
+    "ostree",
+    "ostree-libs",
     # The command and all seven FFmpeg libraries must remain factory builds.
     "ffmpeg-free",
     "libavcodec-free",

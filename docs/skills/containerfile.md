@@ -335,12 +335,11 @@ ISO test checks the directory and that `efi.automount` has not failed; a GRUB
 
 With `/boot` empty, gpt-auto chooses `/boot` (not `/efi`) for the ESP when
 nothing claims it at generator time, and on the ostree backend that stacks
-its automount over ostree's `/sysroot/boot` bind. After the 120 s idle timeout
-`ostree-finalize-staged` cannot remount it and drops the staged deployment
-(bootc-dev/bootc#2622). `boot.automount.d/40-utah-ostree.conf` skips the
-automount when the `ostree=` karg is present; composefs boots keep it. Delete
-the drop-in once Hummingbird ships ostree >= 2026.7 (ostreedev/ostree#3690,
-redhat/hummingbird/rpms!5983). `just upgrade-lifecycle` from #1821 (150 s idle
+its automount over ostree's `/sysroot/boot` bind. Before ostree 2026.7, after
+the 120 s idle timeout `ostree-finalize-staged` could not remount it and
+dropped the staged deployment (bootc-dev/bootc#2622). Utah now takes ostree
+and ostree-libs from the factory (`[parity]`, `[factory].parity`) instead of
+carrying a `boot.automount` drop-in. `just upgrade-lifecycle` (150 s idle
 before the switch) is the reproducer.
 
 ## Flavor-only files
