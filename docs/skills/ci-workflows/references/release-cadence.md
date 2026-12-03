@@ -3,11 +3,13 @@
 The cadence is RFC'd in #336. What runs today:
 
 - Open pull requests against `main`, never `testing`. `sync-main-to-testing.yml`
-  resets `testing` to `main` on every push to `main` that can change the image
-  and again nightly on its own `20 22 * * *` schedule. A push that touches only
-  `README.md`, `docs/` (except `docs/agent/`), `site/`, `baselines/`, `tests/`
-  or the installer track starts no sync: it reaches `testing` with the next
-  push that does, or with the nightly run (see
+  resets `testing` to `main` on every push to `main` and again nightly on its
+  own `20 22 * * *` schedule. The `build` job dispatches `build.yml` only when
+  the commits the sync brought in touch an image path
+  (`scripts/sync_needs_build.py`); nightly and manual runs always build. A push
+  that touches only `README.md`, `docs/` (except `docs/agent/`), `site/`,
+  `baselines/`, `tests/` or the installer track syncs `testing` without
+  rebuilding the image (see
   [kernel-and-build](kernel-and-build.md#sync-main-to-testing)). Because of
   that reset, a commit merged straight into `testing` is
   orphaned: #404 was lost this way and had to be re-landed. `build.yml` runs on

@@ -125,19 +125,23 @@ The E2E requirement is enforced against the promoted digests in
 
 Source pushes to `main` and the nightly schedule call
 `reusable-sync-branches.yml@v1`, then explicitly dispatch `build.yml` on
-`testing` with `actions: write`. A push rebuilds only when it touches
-something that can change the image: the `push` filter excludes `README.md`,
-`docs/` (except `docs/agent/`, which ships in the image), `site/`,
+`testing` with `actions: write`. Every push to `main` syncs `testing`; the
+`build` job dispatches `build.yml` only when the commits the sync brought in
+touch something that can change the image (`scripts/sync_needs_build.py`).
+Nightly and manual runs always build. The image paths are everything except
+`README.md`, `docs/` (except `docs/agent/`, which ships in the image), `site/`,
 `baselines/`, `tests/` and the image-installer track (`iso/raw/`,
-`image-installer.yml`, `publish-installer.yml`). Without it the pipeline fed
-itself: a build promotes `:testing`, Renovate repins that digest in
+`image-installer.yml`, `publish-installer.yml`). Without the gate the pipeline
+fed itself: a build promotes `:testing`, Renovate repins that digest in
 `iso/raw/Containerfile` and the E2E refreshes the README link, each push
 rebuilt the image, and Post-Testing E2E (one concurrency group, one pending
-run) replaced its queued run until `:testing` stopped moving (2026-11-25). A
-path that feeds the image (`Containerfile`, `packages/`, `system_files/`,
+run) replaced its queued run until `:testing` stopped moving (2026-11-25).
+A path that feeds the image (`Containerfile`, `packages/`, `system_files/`,
 `scripts/`, `config/`, `contracts/`, `.gitmodules`, `docs/agent/`, the
 `source_date_epoch` list in the Justfile) must never be excluded;
-`tests/test_sync_trigger.py` holds this. Nightly runs still sync everything.
+`tests/test_sync_trigger.py` holds this. A `concurrency` group keeps one run's
+build dispatch ahead of the next run's sync, and the `before` job records where
+`testing` pointed so the compare covers a run GitHub may have dropped.
 
 The sync workflow passes the current full `testing` SHA. Before checkout, the
 contract job rejects any non-empty `sha` input that differs from the run's

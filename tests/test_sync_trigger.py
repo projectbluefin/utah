@@ -1,24 +1,21 @@
-"""sync-main-to-testing rebuilds the image only for pushes that can change it."""
-import fnmatch
-import unittest
+"""sync-main-to-testing syncs every push but rebuilds only for image changes."""
+import importlib.util
+import io
 from pathlib import Path
+import sys
+import unittest
+from unittest import mock
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/sync-main-to-testing.yml").read_text())
-PATTERNS = WORKFLOW[True]["push"]["paths"]
-
-
-def triggers(path):
-    """GitHub's rule: the last pattern that matches decides; ! excludes."""
-    hit = False
-    for pattern in PATTERNS:
-        negated = pattern.startswith("!")
-        glob = pattern[1:] if negated else pattern
-        if fnmatch.fnmatchcase(path, glob) or (glob.endswith("/**") and path.startswith(glob[:-2])):
-            hit = not negated
-    return hit
+SCRIPT = ROOT / "scripts/sync_needs_build.py"
+SPEC = importlib.util.spec_from_file_location("sync_needs_build", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+PATTERNS = MODULE.PATTERNS
+triggers = MODULE.triggers
 
 
 class SyncTriggerTests(unittest.TestCase):
@@ -50,6 +47,40 @@ class SyncTriggerTests(unittest.TestCase):
 
     def test_the_nightly_sync_still_runs(self):
         self.assertIn("schedule", WORKFLOW[True])
+
+    def test_every_push_syncs(self):
+        push = WORKFLOW[True]["push"]
+        self.assertEqual(push["branches"], ["main"])
+        self.assertNotIn("paths", push)
+        self.assertNotIn("paths-ignore", push)
+
+    def test_runs_are_serialized(self):
+        self.assertEqual(WORKFLOW["concurrency"],
+                         {"group": "sync-main-to-testing", "cancel-in-progress": False})
+
+    def test_build_dispatch_is_gated(self):
+        steps = WORKFLOW["jobs"]["build"]["steps"]
+        dispatch = next(s for s in steps if "gh workflow run build.yml" in s.get("run", ""))
+        self.assertEqual(dispatch["if"], "steps.decide.outputs.build == 'true'")
+
+    def test_build_waits_for_the_pre_sync_record(self):
+        needs = WORKFLOW["jobs"]["build"]["needs"]
+        self.assertEqual(sorted(needs), ["before", "sync"])
+
+    def test_paths_decide_the_build(self):
+        self.assertFalse(MODULE.needs_build(["README.md", "iso/raw/Containerfile"]))
+        self.assertTrue(MODULE.needs_build(["README.md", "Containerfile"]))
+        self.assertFalse(MODULE.needs_build([]))
+
+    def test_main_prints_the_decision(self):
+        for stdin, expected in (("README.md\n", "build=false"),
+                                ("README.md\nContainerfile\n", "build=true"),
+                                ("", "build=false")):
+            with self.subTest(stdin=stdin), \
+                    mock.patch.object(sys, "stdin", io.StringIO(stdin)), \
+                    mock.patch.object(sys, "stdout", io.StringIO()) as out:
+                MODULE.main()
+            self.assertEqual(out.getvalue().strip(), expected)
 
 
 if __name__ == "__main__":
