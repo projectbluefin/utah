@@ -9,7 +9,10 @@ watches everything, and the `!` entries exclude the paths the pipeline itself
 writes back (the Renovate :testing repin, the E2E README refresh, baselines).
 `docs/agent/` ships in the image, so it is re-included after `!docs/**`.
 """
+import argparse
 import fnmatch
+import json
+from pathlib import Path
 import sys
 
 PATTERNS = [
@@ -41,8 +44,30 @@ def needs_build(paths):
     return any(triggers(path) for path in paths if path.strip())
 
 
-def main():
-    print("build=true" if needs_build(line.strip() for line in sys.stdin) else "build=false")
+def from_compare(path):
+    """Decide from a `gh api .../compare` response, failing open.
+
+    The compare API truncates at 300 files, so a longer list could hide an
+    image input; an unreadable response is equally unknowable. Both rebuild.
+    """
+    try:
+        files = [entry["filename"]
+                 for entry in json.loads(Path(path).read_text())["files"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
+    return len(files) >= 300 or needs_build(files)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compare", metavar="JSON",
+                        help="read a gh compare response instead of stdin paths")
+    args = parser.parse_args(argv)
+    if args.compare:
+        build = from_compare(args.compare)
+    else:
+        build = needs_build(line.strip() for line in sys.stdin)
+    print(f"build={'true' if build else 'false'}")
 
 
 if __name__ == "__main__":

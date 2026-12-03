@@ -43,7 +43,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          SHA="$(gh api "repos/$REPOSITORY/commits/testing" --jq .sha)"
+          # A failed lookup must not skip the sync: leave SHA empty so the
+          # build job treats the comparison as unknown and rebuilds.
+          SHA="$(gh api "repos/$REPOSITORY/commits/testing" --jq .sha 2>/dev/null || true)"
+          if [ -z "$SHA" ]; then
+            echo "::warning::could not read testing before the sync; the build job will rebuild"
+          fi
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
   sync:
@@ -76,21 +81,27 @@ jobs:
             echo "decision: $EVENT run, build=true"
             exit 0
           fi
+          # Any failed read means "not sure", and not sure builds. In
+          # particular a helper failure must not read as "no image inputs".
           BUILD=true
-          COUNT=0
-          # BEFORE is empty when the pre-sync read failed; the compare call
-          # fails for the same reason, and both mean "not sure", so build.
-          if [ -n "$BEFORE" ] && gh api "repos/$REPOSITORY/compare/${BEFORE}...testing" > compare.json; then
-            COUNT="$(jq '.files | length' compare.json)"
-            # The compare API truncates at 300 files; a truncated list could
-            # hide an image input, so build instead of guessing.
-            if [ "$COUNT" -lt 300 ]; then
-              BUILD="$(jq -r '.files[].filename' compare.json \
-                | python3 scripts/sync_needs_build.py | sed 's/^build=//')"
-            fi
+          if [ -z "$BEFORE" ]; then
+            echo "decision: pre-sync testing SHA unknown, build=true"
+          elif ! gh api "repos/$REPOSITORY/compare/${BEFORE}...testing" > compare.json; then
+            echo "decision: compare failed, build=true"
+          elif DECISION="$(python3 scripts/sync_needs_build.py --compare compare.json)"; then
+            # The helper fails open on an unreadable or truncated response.
+            BUILD="${DECISION#build=}"
+            case "$BUILD" in
+              true|false) ;;
+              *) echo "decision: helper produced no decision, build=true"; BUILD=true ;;
+            esac
+          else
+            # A crashed helper must not read as "no image inputs".
+            echo "decision: helper failed, build=true"
+            BUILD=true
           fi
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "decision: build=$BUILD ($COUNT files changed between ${BEFORE:-unknown} and testing)"
+          echo "decision: build=$BUILD (compare ${BEFORE:-unknown}...testing)"
 
       # Dispatch against the testing ref and pass its current full SHA. build.yml
       # rejects an input that differs from the run's github.sha before any publisher
