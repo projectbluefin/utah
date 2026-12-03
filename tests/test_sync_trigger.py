@@ -1,24 +1,169 @@
-"""sync-main-to-testing rebuilds the image only for pushes that can change it."""
-import fnmatch
-import unittest
+"""sync-main-to-testing syncs every push but rebuilds only for image changes."""
+import importlib.util
+import io
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/sync-main-to-testing.yml").read_text())
-PATTERNS = WORKFLOW[True]["push"]["paths"]
+SCRIPT = ROOT / "scripts/sync_needs_build.py"
+SPEC = importlib.util.spec_from_file_location("sync_needs_build", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+PATTERNS = MODULE.PATTERNS
+triggers = MODULE.triggers
+
+GH_STUB = """#!/usr/bin/env bash
+set -e
+for arg in "$@"; do
+  case "$arg" in
+    *commits/testing*)
+      if [ "${GH_FAIL_COMMITS:-0}" = 1 ]; then exit 1; fi
+      printf '%s\\n' "${GH_SHA:-abc123}"
+      exit 0
+      ;;
+    *compare*)
+      if [ "${GH_FAIL_COMPARE:-0}" = 1 ]; then exit 1; fi
+      printf '%s' "${GH_COMPARE_JSON:-}"
+      exit 0
+      ;;
+  esac
+done
+exit 1
+"""
 
 
-def triggers(path):
-    """GitHub's rule: the last pattern that matches decides; ! excludes."""
-    hit = False
-    for pattern in PATTERNS:
-        negated = pattern.startswith("!")
-        glob = pattern[1:] if negated else pattern
-        if fnmatch.fnmatchcase(path, glob) or (glob.endswith("/**") and path.startswith(glob[:-2])):
-            hit = not negated
-    return hit
+def step_run(job, needle):
+    return next(step["run"] for step in WORKFLOW["jobs"][job]["steps"]
+                if needle in step.get("run", ""))
+
+
+BEFORE_RUN = step_run("before", "commits/testing")
+DECIDE_RUN = step_run("build", "EVENT")
+
+
+def output_value(text, key):
+    for line in text.splitlines():
+        if line.startswith(key + "="):
+            return line[len(key) + 1:]
+    raise AssertionError(f"no {key}= in GITHUB_OUTPUT:\n{text}")
+
+
+class SyncFallbackTests(unittest.TestCase):
+    """The workflow must fail open: an unreadable decision rebuilds."""
+
+    def run_step(self, script, env, extra_binaries=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            (repo / "scripts").mkdir(parents=True)
+            (repo / "scripts" / "sync_needs_build.py").symlink_to(SCRIPT)
+            bin_dir = base / "bin"
+            bin_dir.mkdir()
+            (bin_dir / "gh").write_text(GH_STUB)
+            for name, body in (extra_binaries or {}).items():
+                (bin_dir / name).write_text(body)
+            for binary in bin_dir.iterdir():
+                binary.chmod(0o755)
+            output = base / "output"
+            output.touch()
+            merged = {
+                **os.environ,
+                "PATH": f"{bin_dir}:{os.environ['PATH']}",
+                "GITHUB_OUTPUT": str(output),
+                "REPOSITORY": "projectbluefin/utah",
+            }
+            merged.update(env)
+            result = subprocess.run(["bash", "-e", "-c", script], cwd=repo,
+                                    env=merged, capture_output=True, text=True)
+            return result, output.read_text()
+
+    def test_failed_pre_sync_lookup_records_empty_sha(self):
+        result, output = self.run_step(BEFORE_RUN, {"GH_FAIL_COMMITS": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output_value(output, "sha"), "")
+        self.assertIn("could not read testing", result.stdout)
+
+    def test_unknown_pre_sync_sha_builds(self):
+        result, output = self.run_step(
+            DECIDE_RUN, {"EVENT": "push", "BEFORE": "", "GH_FAIL_COMPARE": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output_value(output, "build"), "true")
+
+    def test_failed_compare_builds(self):
+        result, output = self.run_step(
+            DECIDE_RUN, {"EVENT": "push", "BEFORE": "abc123", "GH_FAIL_COMPARE": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output_value(output, "build"), "true")
+
+    def test_unreadable_compare_builds(self):
+        result, output = self.run_step(
+            DECIDE_RUN,
+            {"EVENT": "push", "BEFORE": "abc123", "GH_COMPARE_JSON": "not json"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output_value(output, "build"), "true")
+
+    def test_truncated_compare_builds(self):
+        files = [{"filename": "README.md"}] * 300
+        result, output = self.run_step(
+            DECIDE_RUN,
+            {"EVENT": "push", "BEFORE": "abc123",
+             "GH_COMPARE_JSON": json.dumps({"files": files})})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output_value(output, "build"), "true")
+
+    def test_helper_failure_builds(self):
+        result, output = self.run_step(
+            DECIDE_RUN,
+            {"EVENT": "push", "BEFORE": "abc123",
+             "GH_COMPARE_JSON": json.dumps({"files": [{"filename": "README.md"}]})},
+            extra_binaries={"python3": "#!/usr/bin/env bash\nexit 1\n"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output_value(output, "build"), "true")
+
+    def test_docs_only_push_skips_the_build(self):
+        result, output = self.run_step(
+            DECIDE_RUN,
+            {"EVENT": "push", "BEFORE": "abc123",
+             "GH_COMPARE_JSON": json.dumps({"files": [{"filename": "README.md"},
+                                                       {"filename": "docs/skills/ci-workflows.md"}]})})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output_value(output, "build"), "false")
+
+    def test_image_push_builds(self):
+        result, output = self.run_step(
+            DECIDE_RUN,
+            {"EVENT": "push", "BEFORE": "abc123",
+             "GH_COMPARE_JSON": json.dumps({"files": [{"filename": "README.md"},
+                                                       {"filename": "Containerfile"}]})})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output_value(output, "build"), "true")
+
+    def test_compare_helper_fails_open(self):
+        cases = {
+            "unreadable": "not json",
+            "missing files": json.dumps({}),
+            "truncated": json.dumps({"files": [{"filename": "README.md"}] * 300}),
+            "docs only": json.dumps({"files": [{"filename": "README.md"}]}),
+            "image": json.dumps({"files": [{"filename": "Containerfile"}]}),
+        }
+        expected = {"unreadable": True, "missing files": True, "truncated": True,
+                    "docs only": False, "image": True}
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, payload in cases.items():
+                with self.subTest(name):
+                    compare = Path(tmp) / "compare.json"
+                    compare.write_text(payload)
+                    self.assertEqual(MODULE.from_compare(str(compare)), expected[name])
+        self.assertTrue(MODULE.from_compare(str(Path(tmp) / "missing.json")))
 
 
 class SyncTriggerTests(unittest.TestCase):
@@ -50,6 +195,40 @@ class SyncTriggerTests(unittest.TestCase):
 
     def test_the_nightly_sync_still_runs(self):
         self.assertIn("schedule", WORKFLOW[True])
+
+    def test_every_push_syncs(self):
+        push = WORKFLOW[True]["push"]
+        self.assertEqual(push["branches"], ["main"])
+        self.assertNotIn("paths", push)
+        self.assertNotIn("paths-ignore", push)
+
+    def test_runs_are_serialized(self):
+        self.assertEqual(WORKFLOW["concurrency"],
+                         {"group": "sync-main-to-testing", "cancel-in-progress": False})
+
+    def test_build_dispatch_is_gated(self):
+        steps = WORKFLOW["jobs"]["build"]["steps"]
+        dispatch = next(s for s in steps if "gh workflow run build.yml" in s.get("run", ""))
+        self.assertEqual(dispatch["if"], "steps.decide.outputs.build == 'true'")
+
+    def test_build_waits_for_the_pre_sync_record(self):
+        needs = WORKFLOW["jobs"]["build"]["needs"]
+        self.assertEqual(sorted(needs), ["before", "sync"])
+
+    def test_paths_decide_the_build(self):
+        self.assertFalse(MODULE.needs_build(["README.md", "iso/raw/Containerfile"]))
+        self.assertTrue(MODULE.needs_build(["README.md", "Containerfile"]))
+        self.assertFalse(MODULE.needs_build([]))
+
+    def test_main_prints_the_decision(self):
+        for stdin, expected in (("README.md\n", "build=false"),
+                                ("README.md\nContainerfile\n", "build=true"),
+                                ("", "build=false")):
+            with self.subTest(stdin=stdin), \
+                    mock.patch.object(sys, "stdin", io.StringIO(stdin)), \
+                    mock.patch.object(sys, "stdout", io.StringIO()) as out:
+                MODULE.main([])
+            self.assertEqual(out.getvalue().strip(), expected)
 
 
 if __name__ == "__main__":

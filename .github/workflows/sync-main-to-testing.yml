@@ -1,50 +1,113 @@
 name: Sync main to testing
 
 on:
-  # Only a push that can change the image rebuilds it. Each testing build
-  # promotes a new :testing digest, Renovate then repins that digest in
-  # iso/raw/Containerfile (#1547, #1553, #1556), and the E2E refreshes the
-  # README's verified-ISO link (#1555, #1558): when those pushes rebuilt the
-  # image, every build queued the next one, and Post-Testing E2E replaced its
-  # pending run so often that :testing stopped moving (2026-11-25). The
-  # nightly schedule below still syncs everything. Later patterns win.
+  # Every push to main syncs testing, so the nightly promotion PR can never be
+  # squashed from a testing tree that is behind main. The build job decides
+  # whether to rebuild: only a push that touches an image input does. Each
+  # testing build promotes a new :testing digest, Renovate then repins that
+  # digest in iso/raw/Containerfile (#1547, #1553, #1556), and the E2E
+  # refreshes the README's verified-ISO link (#1555, #1558): when those pushes
+  # rebuilt the image, every build queued the next one, and Post-Testing E2E
+  # (one concurrency group, one pending run) replaced its queued run until
+  # :testing stopped moving (2026-11-25). Gating the build instead of the sync
+  # keeps that loop closed while testing still follows every push.
   push:
     branches: [main]
-    paths:
-      - '**'
-      - '!README.md'
-      - '!docs/**'
-      - 'docs/agent/**'
-      - '!site/**'
-      - '!baselines/**'
-      - '!tests/**'
-      - '!iso/raw/**'
-      # the raw-medium track's two workflows (iso/raw)
-      - '!.github/workflows/*-installer.yml'
   schedule:
     - cron: "20 22 * * *"
   workflow_dispatch:
+
+# One run's build dispatch finishes before the next run's sync moves testing.
+# Otherwise a push landing between the dispatch job reading testing and
+# `gh workflow run` makes build.yml reject its sha input and the skipped build
+# waits for the nightly run.
+concurrency:
+  group: sync-main-to-testing
+  cancel-in-progress: false
 
 permissions:
   contents: write
   actions: write
 
 jobs:
+  before:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.record.outputs.sha }}
+    steps:
+      - name: Record where testing points before the sync
+        id: record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          # A failed lookup must not skip the sync: leave SHA empty so the
+          # build job treats the comparison as unknown and rebuilds.
+          SHA="$(gh api "repos/$REPOSITORY/commits/testing" --jq .sha 2>/dev/null || true)"
+          if [ -z "$SHA" ]; then
+            echo "::warning::could not read testing before the sync; the build job will rebuild"
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
   sync:
+    needs: before
     uses: projectbluefin/actions/.github/workflows/reusable-sync-branches.yml@77f7875f1b510aa8b1c8c9e1df3ed2fa4cb41153 # v1
     permissions:
       contents: write
 
   build:
-    needs: sync
+    needs: [before, sync]
     runs-on: ubuntu-26.04
     permissions:
       actions: write
+      contents: read
     steps:
+      - name: Check out the build decision helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Decide whether the image inputs changed
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ needs.before.outputs.sha }}
+        run: |
+          # The nightly schedule and manual runs keep building every time.
+          if [ "$EVENT" != "push" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "decision: $EVENT run, build=true"
+            exit 0
+          fi
+          # Any failed read means "not sure", and not sure builds. In
+          # particular a helper failure must not read as "no image inputs".
+          BUILD=true
+          if [ -z "$BEFORE" ]; then
+            echo "decision: pre-sync testing SHA unknown, build=true"
+          elif ! gh api "repos/$REPOSITORY/compare/${BEFORE}...testing" > compare.json; then
+            echo "decision: compare failed, build=true"
+          elif DECISION="$(python3 scripts/sync_needs_build.py --compare compare.json)"; then
+            # The helper fails open on an unreadable or truncated response.
+            BUILD="${DECISION#build=}"
+            case "$BUILD" in
+              true|false) ;;
+              *) echo "decision: helper produced no decision, build=true"; BUILD=true ;;
+            esac
+          else
+            # A crashed helper must not read as "no image inputs".
+            echo "decision: helper failed, build=true"
+            BUILD=true
+          fi
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "decision: build=$BUILD (compare ${BEFORE:-unknown}...testing)"
+
       # Dispatch against the testing ref and pass its current full SHA. build.yml
       # rejects an input that differs from the run's github.sha before any publisher
       # runs, so a branch race fails closed instead of publishing a different tree.
       - name: Start the testing build explicitly after token-authenticated sync
+        if: steps.decide.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}

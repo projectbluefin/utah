@@ -109,8 +109,11 @@ post-build verification workflows, not the complete workflow inventory:
   PR; it never moves image tags and keeps `run_e2e: false` (the pinned reusable
   gate keys E2E status to the branch tip; see release-cadence).
 - `.github/workflows/sync-main-to-testing.yml` -- source pushes to `main`,
-  nightly cron, and manual dispatch; explicitly dispatches the testing build
-  after syncing. Token-authenticated branch pushes alone do not start CI.
+  nightly cron, and manual dispatch; syncs `testing` on every push and then
+  explicitly dispatches the testing build when the synced commits touch an
+  image input (`scripts/sync_needs_build.py`). Nightly and manual runs always
+  build, and an unreadable or truncated compare rebuilds rather than guessing.
+  Token-authenticated branch pushes alone do not start CI.
 - `.github/workflows/update-gnome-extensions.yml` -- weekly and manual
   submodule updates. `prepare-gnome-extension-bumps.py` validates each
   tracked-branch head; missing or invalid metadata keeps that source pinned,
