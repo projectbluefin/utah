@@ -15,7 +15,8 @@
 # HOME=/var/home/bob that Bluefin and pre-#576 Utah installs carry. Each gets
 # what users' files really record: absolute paths spelled through /var/home
 # (Nautilus bookmarks, a wallpaper, a .desktop Exec line, an absolute symlink)
-# and through $HOME, plus a user GNOME Shell extension.
+# and through $HOME, plus two user GNOME Shell extensions: one copied in, one
+# symlinked to a source checkout as PaperWM's `make install` does.
 #
 # --anaconda moves the homes onto their own btrfs subvolume and mounts it from
 # /etc/fstab at /home, as Anaconda installs (and so every Bluefin user who
@@ -71,7 +72,14 @@ seed_user() {
         echo "export default class { enable() {} disable() {} }" \
             >~/.local/share/gnome-shell/extensions/probe@utah.test/extension.js
         echo data >~/Projects/file.txt
-        ln -sfn "$REAL/Projects" ~/abs-link'
+        ln -sfn "$REAL/Projects" ~/abs-link
+        # An extension installed from a git checkout the way PaperWM'"'"'s
+        # `make install` does it: ln -snf $PWD into the extensions dir. With
+        # HOME=/var/home/<user> (Bluefin), $PWD and so the link start /var/home.
+        mkdir -p ~/src/paperwm-probe
+        printf "{\"uuid\":\"paperwm-probe@utah.test\",\"name\":\"paperwm-probe\",\"description\":\"probe\",\"shell-version\":[\"49\",\"50\",\"51\"]}\n" \
+            >~/src/paperwm-probe/metadata.json
+        (cd ~/src/paperwm-probe && ln -snf "$PWD" ~/.local/share/gnome-shell/extensions/paperwm-probe@utah.test)'
     {
         for base in "$real" "/home/$user"; do
             printf '%s\tdir\t%s\n' "$user" "$base/Projects"
@@ -80,6 +88,7 @@ seed_user() {
             printf '%s\texec\t%s\n' "$user" "$base/.local/bin/hello"
         done
         printf '%s\tfile\t%s\n' "$user" "/home/$user/abs-link/file.txt"
+        printf '%s\tfile\t%s\n' "$user" "/home/$user/.local/share/gnome-shell/extensions/paperwm-probe@utah.test/metadata.json"
         # What the user's own files recorded must still resolve.
         sed -n 's|^Exec=||p' "$real/.local/share/applications/hello.desktop" | sed "s|^|$user\texec\t|"
         sed -n 's|^file://\([^ ]*\) .*|\1|p' "$real/.config/gtk-3.0/bookmarks" | sed "s|^|$user\tdir\t|"
