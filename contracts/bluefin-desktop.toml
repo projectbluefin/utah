@@ -557,12 +557,10 @@ remote_url = "https://dl.flathub.org/repo/"
 apps = [
   "be.alexandervanhee.gradia",
   "com.github.PintaProject.Pinta",
-  "com.github.tchx84.Flatseal",
   "com.mattjakeman.ExtensionManager",
   "com.ranfdev.DistroShelf",
   "io.github.flattool.Ignition",
   "io.github.kolunmi.Bazaar",
-  "io.gitlab.adhami3310.Impression",
   "io.missioncenter.MissionCenter",
   "org.gnome.Calculator",
   "org.gnome.Calendar",
@@ -588,17 +586,7 @@ apps = [
   "org.gnome.font-viewer",
   "org.gtk.Gtk3theme.adw-gtk3",
   "org.gtk.Gtk3theme.adw-gtk3-dark",
-  # Spelled lower-case because Bluefin's Brewfile spells it that way. Flathub's
-  # application id is org.mozilla.Thunderbird, so this looks like a typo
-  # upstream -- but this list is a parity assertion against their Brewfile, not
-  # against Flathub, and correcting it here would report drift that is not
-  # ours. Follow it back if Thunderbird turns out not to install.
-  #
-  # The comparison is order-sensitive, so this list is in Brewfile order, not
-  # sorted: thunderbird precedes firefox there.
-  "org.mozilla.thunderbird",
   "org.mozilla.firefox",
-  "page.tesk.Refine",
   # Not in common's Brewfile: configure-services.sh appends it, as Dakota does
   # (projectbluefin/dakota elements/bluefin/common.bst).
   "io.github.maniacx.BudsLink",
