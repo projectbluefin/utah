@@ -151,6 +151,7 @@ jobs:
           test -c /dev/kvm && sudo chmod a+rw /dev/kvm
           df -h / /mnt
       - name: Resolve A, the digest :testing points at now
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           [[ "$IMAGE_B" == *@sha256:* ]]
@@ -159,15 +160,24 @@ jobs:
           echo "IMAGE_A=$repo@$digest" >> "$GITHUB_ENV"
           echo "A=$repo@$digest  B=$IMAGE_B"
       - name: Install A, live on it, update to B, roll back
+        id: lifecycle
+        # Evidence only: a red step must not fail the job, or
+        # scripts/e2e-infra-rerun.py sees an unexplained failure and stops
+        # retrying the real gates. Drop this in the change that makes it a gate.
+        continue-on-error: true
         timeout-minutes: 75
         run: |
           set -euo pipefail
           if [[ "$IMAGE_A" == "$IMAGE_B" ]]; then
-            echo "::notice:::testing already is the tested digest; nothing to update across."
+            # A re-run after promote-to-testing moved :testing to B.
+            echo "::warning:::testing already is the tested digest; nothing to update across, no evidence produced."
             exit 0
           fi
           sudo python3 scripts/upgrade-lifecycle.py --image-a "$IMAGE_A" --image-b "$IMAGE_B" \
             --workdir "$WORK" --evidence "$WORK/evidence.json"
+      - name: Report a failed lifecycle
+        if: steps.lifecycle.outcome == 'failure'
+        run: echo "::warning::upgrade-lifecycle failed A -> B; see the upgrade-lifecycle artifact."
       - name: Upload the lifecycle evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

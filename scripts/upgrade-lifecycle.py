@@ -4,7 +4,7 @@
 Every other Utah E2E installs the image under test fresh. Nothing installed
 the previous image, put a user's life on it, and then updated, so two
 update-only regressions reached users on 2026-12-02 (see
-docs/skills/local-testing.md, "Upgrade lifecycle"):
+docs/skills/local-testing.md, "Update from the previous image"):
 
 * the /home bind mount (#1234) stranded every /var/home/... path on
   Anaconda-installed machines, whose fstab mounts the home subvolume at

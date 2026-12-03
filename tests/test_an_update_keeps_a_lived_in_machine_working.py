@@ -181,6 +181,25 @@ class AnUpdateKeepsALivedInMachineWorking(unittest.TestCase):
         self.assertEqual(LC.validate_image(f"oci-archive:{archive}", "--image-b"), f"oci-archive:{archive}")
 
 
+class TheCiJobCannotFreezePromotion(unittest.TestCase):
+    """Evidence-only means the step cannot fail the run; a gate means it can.
+
+    scripts/e2e-infra-rerun.py retries a failed E2E only when every failed job
+    matches an infra signature. A red evidence-only job never does, so it
+    would switch off that retry for the real gates. When the job joins
+    promote-to-testing's needs, continue-on-error must go with it.
+    """
+
+    def test_continue_on_error_exactly_while_it_is_not_a_gate(self):
+        yaml = __import__("yaml")
+        workflow = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
+        jobs = workflow["jobs"]
+        needs = jobs["promote-to-testing"]["needs"]
+        gate = "upgrade-lifecycle" in (needs if isinstance(needs, list) else [needs])
+        step = next(s for s in jobs["upgrade-lifecycle"]["steps"] if s.get("id") == "lifecycle")
+        self.assertEqual(bool(step.get("continue-on-error")), not gate)
+
+
 class TheGuestCheckReallyChecks(unittest.TestCase):
     """`lived-in-home.sh check` is run here, against a real tree."""
 

@@ -20,7 +20,8 @@ def is_network_step(step: dict) -> bool:
             or "apt-get" in run
             or "podman pull" in run
             or "podman login" in run
-            or "skopeo login" in run)
+            or "skopeo login" in run
+            or "skopeo inspect" in run)
 
 
 class NetworkStepTimeoutTests(unittest.TestCase):
