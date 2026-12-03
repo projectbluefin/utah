@@ -72,8 +72,10 @@ boot's journal is still saved as `journal-failure.txt`.
 `promote-to-testing` needs `gnome-setup` and `testsuite` for every flavor
 (#1329, #1569): a red or skipped leg skips it, so nothing is recorded and no
 tag moves. Then it runs the ratchet described next. The job switches to an
-earlier digest rather than upgrading from the previous `:testing`, so the
-upgrade direction is covered by the testsuite's update scenarios, not here.
+earlier digest rather than upgrading from the previous `:testing`. The
+`upgrade-lifecycle` job covers that direction (`:testing` -> tested digest,
+then rollback) as evidence only: its step is `continue-on-error` and it is not
+in `promote-to-testing`'s needs.
 
 Every network step in the workflow (checkout, apt, GHCR login and pulls)
 carries its own `timeout-minutes`, so a wedged mirror or registry fails as a

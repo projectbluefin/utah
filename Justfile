@@ -609,6 +609,15 @@ generate-bootable-image stream="testing":
     sync
     echo "Bootable disk ready: $disk"
 
+# Install image A to a disposable disk, give it a lived-in home, update to B,
+# reboot, roll back, and check every seeded path after each boot
+# (scripts/upgrade-lifecycle.py; docs/skills/local-testing.md). B may be
+# oci-archive:PATH for a local build.
+upgrade-lifecycle image_a image_b layout="anaconda":
+    sudo python3 scripts/upgrade-lifecycle.py --image-a '{{ image_a }}' --image-b '{{ image_b }}' \
+      --layout '{{ layout }}' --workdir "{{ base_dir }}/upgrade-lifecycle" \
+      --evidence "{{ base_dir }}/upgrade-lifecycle/evidence.json"
+
 # Build the gnome-setup install medium (iso/raw, docs/adr/0001) from a local
 # image: a raw disk that boots live (utah.live) and installs by block copy.
 # Needs root (bootc install, loop devices). Write it to a USB stick with dd, or

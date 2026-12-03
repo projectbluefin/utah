@@ -146,7 +146,7 @@
       ],
       "description": "Local validation loop: build-ghcr, bootc install to-disk, QEMU/noVNC boot, the gnome-setup install medium, and Secure Boot strategy. Use when validating changes end-to-end or debugging boot, GDM, or live-session failures.",
       "version": "1.0",
-      "last_updated": "2026-11-27",
+      "last_updated": "2026-12-02",
       "doc_type": "runbook"
     },
     {

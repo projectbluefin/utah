@@ -117,6 +117,80 @@ jobs:
     with:
       image_ref: ${{ matrix.ref }}
 
+  # Update a lived-in install of what users run today (:testing) to the tested
+  # digest, then roll back (scripts/upgrade-lifecycle.py). Every other job
+  # installs the new image fresh, so update-only regressions (the /home bind
+  # mount stranding /var/home paths, updates dropped at shutdown by the ESP
+  # automount over /boot) pass them all. Evidence only for now: :testing
+  # itself drops staged updates until it carries the /boot fix, so A -> B
+  # cannot pass yet. Add it to promote-to-testing's needs once it is green.
+  upgrade-lifecycle:
+    needs: [resolve, verify-provenance]
+    runs-on: ubuntu-26.04
+    # Above the step budgets (checkout 10 + host 40 + resolve 10 + lifecycle
+    # 75 + upload): a job timeout would be the unexplained failure that
+    # continue-on-error keeps away from scripts/e2e-infra-rerun.py.
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    env:
+      WORK: /mnt/upgrade-lifecycle
+      IMAGE_B: ${{ fromJSON(needs.resolve.outputs.digests)['utah'] }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 10
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - name: Prepare host (podman storage and work dir on /mnt, QEMU, KVM)
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update
+          sudo apt-get install -y podman skopeo qemu-system-x86 qemu-utils ovmf
+          sudo mkdir -p /mnt/containers /var/lib/containers "$WORK"
+          sudo mount --bind /mnt/containers /var/lib/containers
+          test -c /dev/kvm && sudo chmod a+rw /dev/kvm
+          df -h / /mnt
+      - name: Resolve A, the digest :testing points at now
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_B" == *@sha256:* ]]
+          repo="${IMAGE_B%@*}"
+          digest=$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing")
+          echo "IMAGE_A=$repo@$digest" >> "$GITHUB_ENV"
+          echo "A=$repo@$digest  B=$IMAGE_B"
+      - name: Install A, live on it, update to B, roll back
+        id: lifecycle
+        # Evidence only: a red step must not fail the job, or
+        # scripts/e2e-infra-rerun.py sees an unexplained failure and stops
+        # retrying the real gates. Drop this in the change that makes it a gate.
+        continue-on-error: true
+        timeout-minutes: 75
+        run: |
+          set -euo pipefail
+          if [[ "$IMAGE_A" == "$IMAGE_B" ]]; then
+            # A re-run after promote-to-testing moved :testing to B.
+            echo "::warning:::testing already is the tested digest; nothing to update across, no evidence produced."
+            exit 0
+          fi
+          sudo python3 scripts/upgrade-lifecycle.py --image-a "$IMAGE_A" --image-b "$IMAGE_B" \
+            --workdir "$WORK" --evidence "$WORK/evidence.json"
+      - name: Report a failed lifecycle
+        if: steps.lifecycle.outcome == 'failure'
+        run: echo "::warning::upgrade-lifecycle failed A -> B; see the upgrade-lifecycle artifact."
+      - name: Upload the lifecycle evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: upgrade-lifecycle
+          path: |
+            /mnt/upgrade-lifecycle/evidence.json
+            /mnt/upgrade-lifecycle/serial.log
+          if-no-files-found: warn
+
   # Run the testsuite against each exact built digest, in parallel with the
   # ISO jobs. It surfaces scenario results and desktop screenshots for every
   # flavor, and it gates promotion: promote-to-testing needs it, so a red leg
