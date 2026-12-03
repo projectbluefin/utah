@@ -317,10 +317,10 @@ jobs:
     # The reviewed testsuite v1 commit, the one post-testing-e2e.yml runs: this
     # job holds packages: write, so it must never call unmerged testsuite code.
     # Renovate moves the uses: digest and test_ref together.
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@3a38dc6e6cae707a5c92c00c2736468da920b360 # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@ce39832d49b0324c9b8bb0b0a3cb5d2a5905c0bc # v1
     with:
       image: ${{ matrix.ref }}
       compose_image: false
       suites: ${{ matrix.suites }}
       test_repository: projectbluefin/testsuite
-      test_ref: 3a38dc6e6cae707a5c92c00c2736468da920b360 # v1
+      test_ref: ce39832d49b0324c9b8bb0b0a3cb5d2a5905c0bc # v1
