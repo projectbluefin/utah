@@ -90,8 +90,9 @@ class RollbackTests(unittest.TestCase):
 
     def test_live_copy_uses_pinned_digests_and_checks_destinations(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/rollback-stable.yml").read_text())
-        body = next(step["run"] for step in workflow["jobs"]["rollback"]["steps"]
-                    if step.get("name") == "Copy verified digests and check stable")
+        steps = workflow["jobs"]["rollback"]["steps"]
+        check = next(step["run"] for step in steps if step.get("name") == "Check stable has not changed")
+        body = next(step["run"] for step in steps if step.get("name") == "Copy verified digests and check stable")
         plan = self.prepare()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -114,16 +115,59 @@ else:
             env = {**os.environ, "PATH": f"{root}:{os.environ['PATH']}",
                    "FAKE_REGISTRY": directory, "PLAN": json.dumps(plan)}
             (root / "state").write_text(json.dumps(state))
-            result = subprocess.run(["bash", "-c", body], env=env, capture_output=True, text=True)
+            result = subprocess.run(["bash", "-c", check + "\n" + body], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             calls = [json.loads(line) for line in (root / "calls").read_text().splitlines()]
             self.assertEqual([call[0] for call in calls], ["inspect"] * 2 + ["copy"] * 2 + ["inspect"] * 2)
             self.assertTrue(all(value == DIGEST for value in json.loads((root / 'state').read_text()).values()))
             # A stable tag changed after preflight: no copy is allowed.
             (root / "calls").write_text("")
-            result = subprocess.run(["bash", "-c", body], env=env, capture_output=True, text=True)
+            result = subprocess.run(["bash", "-c", check + "\n" + body], env=env, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn('"copy"', (root / "calls").read_text())
+
+    def test_audit_failure_prevents_copy_and_success_records_intent(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/rollback-stable.yml").read_text())
+        steps = workflow["jobs"]["rollback"]["steps"]
+        names = ["Check stable has not changed", "Record rollback intent and hold",
+                 "Copy verified digests and check stable"]
+        selected = [next(step for step in steps if step.get("name") == name) for name in names]
+        self.assertEqual([steps.index(step) for step in selected], sorted(steps.index(step) for step in selected))
+        plan = self.prepare()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "skopeo").write_text(
+                '#!/bin/bash\nif [ "$1" = inspect ]; then echo "$OLD"; else echo copy >> "$CALLS"; exit 1; fi\n')
+            (root / "gh").write_text(
+                '#!/bin/bash\ncp rollback-notes.md "$NOTES"\nexit "$GH_EXIT"\n')
+            for name in ("skopeo", "gh"):
+                (root / name).chmod(0o755)
+            env = {**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "PLAN": json.dumps(plan),
+                   "OLD": OLD, "CALLS": str(root / "calls"), "NOTES": str(root / "notes"),
+                   "GITHUB_STEP_SUMMARY": str(root / "summary"), "GITHUB_ACTOR": "operator",
+                   "GITHUB_REPOSITORY": "projectbluefin/utah", "GITHUB_RUN_ID": "123",
+                   "GITHUB_RUN_ATTEMPT": "1", "AUDIT_SHA": SHA, "TARGET": TARGET, "REASON": "bad update"}
+            body = "\n".join(step["run"] for step in selected)
+            result = subprocess.run(["bash", "-e", "-c", body], cwd=root,
+                                    env={**env, "GH_EXIT": "1"}, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse((root / "calls").exists())
+            notes = (root / "notes").read_text()
+            self.assertIn("Copies may be incomplete", notes)
+            self.assertIn(f"| first | `{OLD}` | `{DIGEST}` | `{SHA}` |", notes)
+            result = subprocess.run(["bash", "-e", "-c", body], cwd=root,
+                                    env={**env, "GH_EXIT": "0"}, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((root / "calls").read_text(), "copy\n")
+            spec = importlib.util.spec_from_file_location("trigger", ROOT / "scripts/release-trigger.py")
+            trigger = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(trigger)
+            release = {"tag_name": "rollback-123-1", "draft": False, "prerelease": True,
+                       "published_at": "2026-12-01T00:00:00Z", "html_url": "https://example.com/audit",
+                       "body": (root / "notes").read_text()}
+            runner = Mock(return_value=subprocess.CompletedProcess([], 0, json.dumps(release), ""))
+            match = trigger.latest_matching_rollback("projectbluefin/utah", {"first": OLD}, None, runner=runner)
+            self.assertEqual(match[1:], ("https://example.com/audit", "first"))
 
     def test_workflow_safety_contract(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/rollback-stable.yml").read_text())
