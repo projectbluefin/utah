@@ -1,0 +1,14 @@
+# Reviewed Trivy suppressions, passed to the shared image scan by
+# .github/workflows/build.yml (scan-ignore-file). Every entry needs a
+# justification, the issue it was reviewed in, and an exp: date. When the
+# date passes Trivy reports the finding again; re-review it then, and either
+# extend the date with fresh evidence or drop the entry.
+
+# certifi 2026.1.4 (python3-certifi-2026.01.04-3.1.hum1, NVIDIA testing image).
+# Version-string match only: the Hummingbird RPM's certifi/core.py returns the
+# system trust store /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem instead
+# of certifi's bundled cacert.pem, and the system ca-certificates bundle does
+# not carry the root named in GHSA-6q48-6c7w-9gw2. Drop this entry once
+# python3-certifi reaches 2026.10.18 or later.
+# Reviewed in https://github.com/projectbluefin/utah/issues/1852 (2026-12-03).
+CVE-2026-144304 exp:2027-03-03

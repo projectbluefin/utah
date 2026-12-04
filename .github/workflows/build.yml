@@ -280,7 +280,7 @@ jobs:
   build_main:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@c2fbf14d383ff29cf59df824255956cb72279a15 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@959d8556b8dbefa4ae235e9fe5ef4bc2d9d43af8 # projectbluefin/actions#824 head; re-pin to v1 once it merges
     permissions:
       contents: read
       packages: write
@@ -299,6 +299,8 @@ jobs:
       # reusable workflow skips both on it by default. Overridden via
       # projectbluefin/actions#557, which the pinned reusable-build digest includes.
       rechunk: "true"
+      # Reviewed, dated CVE suppressions (#1852); entries expire via exp:.
+      scan-ignore-file: .trivyignore
 
   # `just build-ghcr` checks the revision label on the local image before the
   # push (#1400). The bytes that reach ghcr.io are produced after that check --
@@ -374,7 +376,7 @@ jobs:
   build_kernel:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.kernel_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@c2fbf14d383ff29cf59df824255956cb72279a15 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@959d8556b8dbefa4ae235e9fe5ef4bc2d9d43af8 # projectbluefin/actions#824 head; re-pin to v1 once it merges
     permissions:
       contents: read
       packages: write
@@ -390,6 +392,8 @@ jobs:
       publish_stream_tag: "false"
       # Same rechunk opt-in as build_main above.
       rechunk: "true"
+      # Same reviewed suppressions as build_main above.
+      scan-ignore-file: .trivyignore
 
   review_vm:
     if: github.event_name == 'workflow_dispatch' && inputs.review_vm && inputs.contract_only
