@@ -67,7 +67,11 @@ opt the testing stream into rechunking and build SBOMs, which
 reusable-build skips by default. That opt-in requires the reusable
 workflow's `rechunk` input added in projectbluefin/actions#557 (which
 ae7d740d261d56354aeaf0a72af6f87e442e0472 includes); `workflow_call` validates
-the caller's `with:` against the declared inputs.
+the caller's `with:` against the declared inputs. Both also pass
+`scan-ignore-file: .trivyignore` so the image scan honors the repository's
+dated, reviewed list of set-aside findings; that input needs
+projectbluefin/actions#824, so keep it on both calls and only pin a
+reusable-build digest that includes it.
 
 The two calls carry different `brand_name` values on purpose. The reusable
 workflow keys its own cancel-in-progress concurrency group on `brand_name`
