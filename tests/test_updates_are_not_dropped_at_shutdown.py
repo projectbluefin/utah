@@ -13,16 +13,17 @@ scripts/upgrade-lifecycle.py (#1821), testing-20261202-70c671d -> candidate, aft
     ostree[3362]: error: Remounting /boot read-write: Invalid argument
     systemd[1]: ostree-finalize-staged.service: Failed with result 'exit-code'.
 
-The fix is ostreedev/ostree#3690 (ostree 2026.7); Hummingbird shipped 2026.4
-(redhat/hummingbird/rpms!5983 tracks upstream). Until then Utah skips the
-automount on ostree boots only. Composefs boots rely on gpt-auto's /boot (see
-iso/raw's boot.automount.d), so the condition must name the ostree= karg and
-nothing broader.
+The fix is ostreedev/ostree#3690 (ostree 2026.7), which Utah now takes from
+the factory (#1853). Until an upgrade-lifecycle run confirms it on an image
+with 2026.7, Utah also keeps skipping the automount on ostree boots only.
+Composefs boots rely on gpt-auto's /boot (see iso/raw's boot.automount.d), so
+the condition must name the ostree= karg and nothing broader.
 """
 
 from __future__ import annotations
 
 import configparser
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -63,8 +64,14 @@ class UpdatesAreNotDroppedAtShutdown(unittest.TestCase):
 
     def test_it_says_when_to_delete_it(self):
         text = DROPIN.read_text(encoding="utf-8")
-        self.assertIn("ostree >= 2026.7", text)
-        self.assertIn("Delete this file then", text)
+        self.assertIn("ostree 2026.7", text)
+        self.assertIn("Delete this file once `just upgrade-lifecycle`", text)
+
+    def test_ostree_comes_from_the_factory(self):
+        manifest = tomllib.loads((ROOT / "packages/utah.toml").read_text(encoding="utf-8"))
+        for name in ("ostree", "ostree-libs"):
+            self.assertIn(name, manifest["parity"]["packages"])
+            self.assertIn(name, manifest["factory"]["parity"])
 
 
 if __name__ == "__main__":
