@@ -2215,16 +2215,19 @@ class Harness:
         login started on the desktop."""
         patched = DOCK_PATCH_MARKER in runner(f"grep -o {DOCK_PATCH_MARKER} {DOCK_JS} || true")
         start = time.time()
-        answered = False
+        answered_at = None
         while True:
             try:
                 query = OVERVIEW_ACTIVE.format("Get", "").replace("gdbus call ", "gdbus call --timeout 5 ", 1)
                 active = "true" in runner(query)
-                answered = True
+                if answered_at is None:
+                    answered_at = time.time()
             except Fail as e:
                 active = (f"GNOME Shell unresponsive: no answer to the OverviewActive query "
                           f"in {round(time.time() - start)} s: {e}")
-            end = start + (OVERVIEW_WAIT_ANSWERED if answered else OVERVIEW_WAIT_UNANSWERED)
+            # The answered window runs from the first answer, not from loop start.
+            end = (answered_at + OVERVIEW_WAIT_ANSWERED if answered_at is not None
+                   else start + OVERVIEW_WAIT_UNANSWERED)
             if active is False or time.time() >= end:
                 break
             time.sleep(2)
@@ -2241,8 +2244,7 @@ class Harness:
                 except Fail as e:
                     log(f"  shell state unavailable: {e}")
                 try:
-                    self.shot(f"overview-timeout-{slug(phase)}",
-                              f"{phase}: screen when GNOME Shell stopped answering OverviewActive")
+                    self.debug_shot(f"overview-timeout-{slug(phase)}")
                 except Exception as e:
                     log(f"  timeout screenshot unavailable: {e}")
                 try:
