@@ -620,8 +620,14 @@ class ImageSizeTests(unittest.TestCase):
         key = (ROOT / "packages/RPM-GPG-KEY-redhat-release-2").read_text()
         self.assertIn("BEGIN PGP PUBLIC KEY BLOCK", key)
         for containerfile in ("Containerfile", "Containerfile.kernel"):
-            self.assertIn("COPY packages/RPM-GPG-KEY-redhat-release-2 /etc/pki/rpm-gpg/",
-                          (ROOT / containerfile).read_text(), containerfile)
+            containerfile_text = (ROOT / containerfile).read_text()
+            self.assertIn("RPM-GPG-KEY-redhat-release-2", containerfile_text, containerfile)
+            self.assertIn("/etc/pki/rpm-gpg/", containerfile_text, containerfile)
+        self.assertIn(
+            "COPY packages/RPM-GPG-KEY-redhat-release-2 packages/RPM-GPG-KEY-fedora-44-primary "
+            "/etc/pki/rpm-gpg/",
+            (ROOT / "Containerfile").read_text(),
+        )
 
 class LiveInitramfsTests(unittest.TestCase):
     def test_live_initramfs_build_fails_on_a_dracut_error(self):

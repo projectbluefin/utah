@@ -201,7 +201,9 @@ class StartupOverviewTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(problems, [])
         self.assertEqual(len(queries), 2)
-        self.assertTrue(all("--timeout 5" in query for query in queries))
+        self.assertTrue(all(
+            f"--timeout {raw_e2e.STARTUP_OVERVIEW_QUERY_TIMEOUT}" in query
+            for query in queries))
         self.assertEqual(saved, {})
 
     def test_unanswered_queries_fail_with_session_journal(self):
