@@ -2243,10 +2243,7 @@ class Harness:
                     self.save(f"shell-state-{slug(phase)}.txt", runner(SHELL_STATE))
                 except Fail as e:
                     log(f"  shell state unavailable: {e}")
-                try:
-                    self.debug_shot(f"overview-timeout-{slug(phase)}")
-                except Exception as e:
-                    log(f"  timeout screenshot unavailable: {e}")
+                self.debug_shot(f"overview-timeout-{slug(phase)}")
                 try:
                     log("  session journal tail:\n" + runner("journalctl --user -b --no-pager -o short-monotonic -n 100 2>&1"))
                 except Fail as e:
