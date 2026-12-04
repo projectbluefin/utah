@@ -198,9 +198,9 @@ post-build verification workflows, not the complete workflow inventory:
 - `.github/workflows/execute-release.yml` -- promotion pushes to `main`,
   manual dispatch and a daily 06:00 UTC check retag `:stable`. The daily run
   releases only when `:stable` last moved over seven days ago (or is missing)
-  and `:testing` points at a different digest, and otherwise posts a
-  `::notice` saying why not. `scripts/release-trigger.py` dates `:stable` by
-  the retag step of past runs, never by image metadata
+  and `:testing` points at a different digest that has not been rolled back
+  since the last release. A skip posts a `::notice` explaining why.
+  `scripts/release-trigger.py` dates `:stable` by the retag step of past runs
   ([release-cadence](ci-workflows/references/release-cadence.md)). Its
   `e2e-evidence` job gates every release on
   the E2E evidence recorded for the exact digests `:testing` points at, not on
@@ -227,8 +227,14 @@ post-build verification workflows, not the complete workflow inventory:
   before/after digests. Registry updates are not atomic:
   a failed copy or post-check may leave a partial set. Inspect the step logs and
   current digests before retrying; audit-release failure does not undo copies.
-  Rollback does not pause future releases: a later manual/promotion release can
-  move stable forward again. Tests live in `tests/test_rollback_stable.py`.
+  Before a scheduled release, the daily check reads the published rollback
+  prereleases. If any flavor's current `:testing` digest matches a `From`
+  digest for that flavor in an audit published after the last execute-release
+  retag, the check skips the release and links to the audit. An unreadable
+  audit history fails the check. A new digest can release on the normal
+  weekly schedule. Manual dispatch and promotion releases can still move
+  stable forward through the usual release gates. Tests live in
+  `tests/test_rollback_stable.py` and `tests/test_release_trigger.py`.
 - `.github/workflows/graduation-check.yml` -- weekly and manual
   measurement of advisory gates. `scripts/graduation-check.py` grades only
   completed runs with a gate-job conclusion: missing jobs, cancelled runs,

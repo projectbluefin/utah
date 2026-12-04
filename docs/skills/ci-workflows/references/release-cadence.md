@@ -44,9 +44,12 @@ The cadence is RFC'd in #336. What runs today:
   with no `:stable` (a first release, or a new flavor) counts as stale and
   releases. If `:testing` equals `:stable` everywhere, nothing is new and
   nothing is released. Otherwise it releases only when `:stable` last moved
-  more than seven days ago, and every outcome is a `::notice` saying which rule
-  held it back. Whether `:testing` passes is still decided by the gates below,
-  not here. "Last moved" is the completion of the reusable release's `Promote
+  more than seven days ago. Before any scheduled release, the check reads
+  published rollback audits and skips the release when one records a current
+  `:testing` digest as rolled back for its flavor since the last retag. An
+  unreadable audit history fails the check. Each skip has a `::notice`.
+  The gates below still decide whether `:testing` passes.
+  "Last moved" is the completion of the reusable release's `Promote
   digests to target tags` step in the newest `execute-release.yml` run that
   ran it successfully, read in one GraphQL query per 100 runs (`checkType:
   ALL`, so a rerun cannot hide an earlier attempt that retagged). It is not the
