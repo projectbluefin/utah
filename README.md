@@ -1,9 +1,9 @@
 # Utahraptor
 
 <!-- BEGIN E2E VERIFICATION -->
-[![Verified install desktop](https://github.com/projectbluefin/utah/raw/2fb1db47457579d58ebed609fe3222af80e511fc/screenshots/14-first-boot-desktop.png)](https://github.com/projectbluefin/utah/tree/2fb1db47457579d58ebed609fe3222af80e511fc)
+[![Verified install desktop](https://github.com/projectbluefin/utah/raw/fef9ec09e36d69b155eeb2775900357268f3d7b1/screenshots/14-first-boot-desktop.png)](https://github.com/projectbluefin/utah/tree/fef9ec09e36d69b155eeb2775900357268f3d7b1)
 
-*gnome-setup install test passed for commit `533f3e2383d5`. [CI run](https://github.com/projectbluefin/utah/actions/runs/47157791761) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/2fb1db47457579d58ebed609fe3222af80e511fc).*
+*gnome-setup install test passed for commit `efa13c511ec5`. [CI run](https://github.com/projectbluefin/utah/actions/runs/47219654181) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/fef9ec09e36d69b155eeb2775900357268f3d7b1).*
 <!-- END E2E VERIFICATION -->
 
 †Utahraptor ostrommaysi
@@ -101,7 +101,7 @@ Bluefin's `base.toml` and is now edited by hand as Dakota parity work lands.
 | | count |
 | --- | --- |
 | Base manifest installed | **57** |
-| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 376 |
+| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 378 |
 | Genuinely unavailable | **5** |
 
 ## Known gaps
@@ -111,7 +111,7 @@ Why this is still pre-alpha:
 - **Disable Secure Boot.** No flavor boots with Secure Boot on yet. Every flavor runs Fedora's kernel rebuilt with a btrfs fs-verity fix, and that rebuild is not Fedora-signed. The gaming flavors' OGC kernel, the NVIDIA module and `v4l2loopback` are unsigned too. Utah will not sign them with its own key or ask you to enroll a MOK. Signing comes from upstream instead: the kernel fix going into Fedora's signed kernel, and signed systemd-boot and kernel modules through Hummingbird (#1225, #1379, #1380, #1381). Boot via UEFI with Secure Boot off, and write the install medium straight to the USB stick with Fedora Media Writer, GNOME Disks, Impression or `dd` (Ventoy and legacy BIOS are unsupported). The live session runs SELinux permissive; installed systems run Enforcing. Run `ujust secure-boot-status` on an installed system to see what it actually trusts, and `ujust check-anticheat` to see which anti-cheat requirement it misses.
 - **Switching from another `bootc` image.** Ostree's 3-way `/etc` merge can carry over `bootc-fetch-apply-updates.timer` from another image. Utah masks `bootc-fetch-apply-updates` so background updates go through `uupd` instead of silently undoing a `bootc rollback`. After switching, check `systemctl is-enabled bootc-fetch-apply-updates.timer`.
 - **Coming from Bluefin: two tools are gone.** Utah follows Dakota, so two things Bluefin ships are not in the image. Time sync is `systemd-timesyncd`, not chrony: there is no `chronyc`, so use `timedatectl timesync-status` (#1228). Input Remapper is replaced by [kanata](https://github.com/jtroo/kanata) and `ydotool` (#1222), and your Input Remapper presets do not carry over. Kanata has no GUI: write a config to `/etc/kanata/kanata.kbd`, then run `sudo systemctl enable --now kanata`.
-- **Updates from `testing-20261202` are silently dropped on ostree installs.** On that image, an update or `bootc switch` is staged, then lost at shutdown: the machine reboots into the same version (bootc-dev/bootc#2622). If `/proc/cmdline` contains `ostree=`, run `sudo systemctl mask boot.automount && systemctl reboot` once, then update. Composefs installs (`composefs=` in `/proc/cmdline`) are not affected; do not mask there. Images after it skip that automount on their own.
+- **Updates from `testing-20261202` are silently dropped on ostree installs.** On that image, an update or `bootc switch` is staged, then lost at shutdown (bootc-dev/bootc#2622). If `/proc/cmdline` contains `ostree=`, run `sudo systemctl mask boot.automount && systemctl reboot` once, then update. Composefs installs (`composefs=` in `/proc/cmdline`) are not affected; do not mask there.
 - **Bootloader updates.** Systems on `systemd-boot` update their EFI partition via `bootctl` (`systemd-boot-update.service`), so `bootupctl status` intentionally shows no components. Check `bootctl status` instead.
 - **Hardware, codecs, and drivers need real-world testing.** Intel/Linux Wi-Fi firmware and Intel media drivers are included, and the OGC kernel (`sched_ext`, `binderfs`) and open NVIDIA module compile, but hardware video decoding, Wi-Fi, and gaming flavors still need testing on physical machines (#383).
 - **The Wi-Fi password prompt can freeze the desktop on some laptops.** On at least one Intel AX201 machine, typing into the desktop's Wi-Fi password dialog stops GNOME Shell responding; the kernel and Wi-Fi stack keep running. Connect from a terminal instead: `sudo nmcli --ask device wifi connect <SSID>` (#354).
