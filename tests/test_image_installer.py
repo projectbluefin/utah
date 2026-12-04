@@ -163,6 +163,7 @@ class StartupOverviewTests(unittest.TestCase):
         harness.results = raw_e2e.Results("gui")
         saved = {}
         harness.save = saved.__setitem__
+        harness.shot = lambda label, proves: saved.__setitem__(f"{label}.png", proves)
         clock = [0]
         queries = []
         output = io.StringIO()
@@ -179,6 +180,8 @@ class StartupOverviewTests(unittest.TestCase):
                 return reply
             if command.startswith("journalctl "):
                 return "shell journal tail"
+            if command == raw_e2e.SHELL_STATE:
+                return "shell state"
             if command == raw_e2e.OVERVIEW_DIAG:
                 return "overview evidence"
             self.fail(f"unexpected command: {command}")
@@ -207,7 +210,10 @@ class StartupOverviewTests(unittest.TestCase):
     def test_unanswered_queries_fail_with_session_journal(self):
         problems, queries, saved, output, error = self.run_check(repeat(raw_e2e.Fail("timeout")))
         self.assertGreater(len(queries), 1)
-        self.assertIn("GNOME Shell did not answer", error)
+        self.assertIn("GNOME Shell unresponsive", error)
+        self.assertGreaterEqual(len(queries), 60 // 7)
+        self.assertEqual(saved["shell-state-live.txt"], "shell state")
+        self.assertIn("overview-timeout-live.png", saved)
         self.assertEqual(problems, [error.removeprefix("live: ").removesuffix(
             " although the image carries patches/dash-to-dock")])
         self.assertIn("shell journal tail", output)
