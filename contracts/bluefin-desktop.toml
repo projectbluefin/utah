@@ -262,6 +262,10 @@ files = [
   # tests/test_upgrades_keep_home_paths_working.py.
   "/usr/libexec/bluefin-migrate-var-home-passwd",
   "/usr/lib/systemd/system/bluefin-migrate-var-home-passwd.service",
+  # Skips gpt-auto's ESP automount over ostree's /boot, which drops staged
+  # updates at shutdown (bootc-dev/bootc#2622); stopgap until the
+  # #1853 lifecycle run passes on ostree 2026.7.
+  "/usr/lib/systemd/system/boot.automount.d/40-utah-ostree.conf",
   "/usr/lib/systemd/system-preset/80-bluefin-migrate-var-home-passwd.preset",
   # Dakota's devmode helper behind `ujust setup-virtualization` (#1232).
   "/usr/libexec/dakota-devmode",
