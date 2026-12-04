@@ -927,10 +927,10 @@ packages = [
 #   Tracked by #35 and utah-packages#112.
 #
 # anaconda-live, slitherer
-#   Utah's ISO uses bootc-installer. Both alternative installer packages need
-#   anaconda-webui, which the factory excludes because Cockpit authentication
-#   needs a working GHmac backend in Hummingbird's GLib. Slitherer also lacks
-#   its Qt WebEngine dependency closure. Match the factory's installer policy
+#   Utah installs with gnome-setup (#1569). Both alternative installer
+#   packages need anaconda-webui, which the factory excludes because Cockpit
+#   authentication needs a working GHmac backend in Hummingbird's GLib.
+#   Slitherer also lacks its Qt WebEngine dependency closure. Match the factory's installer policy
 #   until that path is supported; tracked by #83.
 #
 # grub2-efi-x64-cdboot
