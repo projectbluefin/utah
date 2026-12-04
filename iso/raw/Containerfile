@@ -1,14 +1,15 @@
-# Experimental image-based installer (docs/adr/0001-image-based-installer.md):
-# a Utah image whose installed disk can also boot as live media.
+# Image-based installer (docs/adr/0001-image-based-installer.md), Utah's
+# install path since it replaced fisherman (#1569): a Utah image whose
+# installed disk can also boot as live media.
 #
 # The shipped bootc disk image is the live medium (booted with `ro utah.live`:
 # an initrd tmpfs overlay over the root), and installing is a block copy of
 # it, done by gnome-setup driving systemd-sysinstall (hanthor/gnome-setup,
 # hanthor/systemd). utah.live.installer=gnome-setup on the live entry starts it.
-# The layers sit on top of a published Utah digest; the published image and
-# the ISO/fisherman path are unchanged.
+# The layers sit on top of a published Utah digest; the published image is
+# unchanged.
 ARG SOURCE_IMAGE=ghcr.io/projectbluefin/utah:testing@sha256:3be08dd50b5c968ab386715f95f938ebcde2204cbe363f0d2881adbe5116f8d1
-ARG BUILDER_IMAGE=registry.fedoraproject.org/fedora:44@sha256:d317f1db22b7782036867979e7333f58c81d46a3d9a5ca8e07812118b3373709
+ARG BUILDER_IMAGE=registry.fedoraproject.org/fedora:44@sha256:2009bed0eea039875805c29710f9cdfb89bbd1bc68c2d7970ef12ffb0e85d0a4
 
 # systemd-sysinstall's Varlink API (io.systemd.SysInstall, which gnome-setup
 # drives) and systemd-cryptenroll's (io.systemd.CryptEnroll, its recovery key

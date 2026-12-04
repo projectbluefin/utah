@@ -1,6 +1,6 @@
 # ADR-0001: Image-based installer (GNOME OS-style), in parallel with fisherman
 
-- **Status:** Proposed
+- **Status:** Accepted (implemented: gnome-setup replaced fisherman, #1569)
 - **Date:** 2026-11-21
 - **Tracking:** #1403 (track and comparison runs), epic #1236 (Dakota parity)
 - **Follow-ups:** #1404 (hybrid ISO, systemd-boot/UKIs), #1405 (TPM2, recovery
@@ -374,7 +374,29 @@ for the harness contract. These are disposable CI keys: the recovery page
 is captured in evidence, and CI disks/media must never be used for a real
 installation or uploaded as distributable installer images.
 
-## What remains before it can replace fisherman
+## Outcome: the image path replaced fisherman (#1569)
+
+The owner decided in #1569 to switch Utah's install media to the gnome-setup
+medium instead of opening a superseding ADR, so this ADR records the result.
+
+- Post-Testing E2E ran the gnome-setup install beside the `luks` job on every
+  tested digest (#1570), then became the promotion gate for `:testing` with
+  fisherman's jobs removed (#1575).
+- `iso/live`, the fisherman scripts and `luks-e2e.sh` were removed (#1578).
+  The installed-system checks the fisherman harness made are ported to
+  `iso/raw/raw_e2e.py`.
+- `projectbluefin/dakota-iso` publishes the medium
+  (`utah-installer-latest.raw.xz`) and no longer rebuilds the fisherman
+  `utah-live` ISO on a schedule.
+
+The sections above and below that describe fisherman as "today" or the track
+as experimental are kept as the record of the decision as it was made.
+
+## What remained before it could replace fisherman
+
+Kept as written at the time; #1569 and the Outcome above record how the switch
+was made.
+
 
 1. **Medium format** (#1404): an El Torito hybrid (`systemd-repart
    --el-torito`) with the kernel reachable from the ESP, which means
