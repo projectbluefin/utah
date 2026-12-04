@@ -337,12 +337,13 @@ With `/boot` empty, gpt-auto chooses `/boot` (not `/efi`) for the ESP when
 nothing claims it at generator time, and on the ostree backend that stacks
 its automount over ostree's `/sysroot/boot` bind. Before ostree 2026.7, after
 the 120 s idle timeout `ostree-finalize-staged` could not remount it and
-dropped the staged deployment (bootc-dev/bootc#2622). Utah now takes ostree
-and ostree-libs from the factory (`[parity]`, `[factory].parity`).
-`boot.automount.d/40-utah-ostree.conf` still skips the automount when the
-`ostree=` karg is present (composefs boots keep it); delete it only after
-`just upgrade-lifecycle` (150 s idle before the switch, the reproducer) passes
-on an image with ostree 2026.7 (#1853).
+dropped the staged deployment (bootc-dev/bootc#2622). ostreedev/ostree#3690
+(2026.7) finalizes through the boot fd instead, and Utah takes ostree and
+ostree-libs from the factory (`[parity]`, `[factory].parity`) until
+Hummingbird ships 2026.7. The `boot.automount.d` stopgap from #1823 is gone:
+`just upgrade-lifecycle` with the 150 s idle passed on an image with ostree
+2026.7 and no drop-in (#1853). Do not reintroduce a mask or condition on
+`boot.automount`; composefs boots mount the ESP there.
 
 ## Flavor-only files
 
