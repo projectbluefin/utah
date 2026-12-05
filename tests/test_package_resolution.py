@@ -743,20 +743,18 @@ class FlathubCollectionIdTests(unittest.TestCase):
         proc, _ = self.run_snippet("Url=https://dl.flathub.org/repo/\n")
         self.assertNotEqual(proc.returncode, 0)
 
-    def test_preinstall_dropin_keeps_only_oci_bus_override(self):
+    def test_preinstall_does_not_hold_up_boot(self):
+        # As a oneshot wanted by multi-user.target with default dependencies,
+        # graphical.target waited 60s for the Flathub download on first boot.
         import configparser
         dropin = ROOT / ("system_files/shared/usr/lib/systemd/system/"
                          "flatpak-preinstall.service.d/10-utah-background.conf")
         parser = configparser.ConfigParser(strict=False, interpolation=None)
         parser.optionxform = str
         parser.read_string(dropin.read_text())
-        self.assertNotIn("Unit", parser)
-        self.assertEqual(
-            parser["Service"]["ExecStart"],
-            "/usr/bin/dbus-run-session -- /usr/bin/flatpak preinstall -y",
-        )
-        self.assertNotIn("Nice", parser["Service"])
-        self.assertNotIn("IOSchedulingClass", parser["Service"])
+        self.assertEqual(parser["Unit"]["DefaultDependencies"], "no")
+        self.assertIn("basic.target", parser["Unit"]["After"].split())
+        self.assertIn("shutdown.target", parser["Unit"]["Conflicts"].split())
 
     def test_preinstall_service_is_not_disabled_by_a_preset(self):
         # Enable-by-default (#1233) turns it on unless a preset disables it;
