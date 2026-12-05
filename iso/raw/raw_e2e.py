@@ -186,8 +186,9 @@ GRUB_WAIT = 180
 # GRUB's menu is two colours (grey text on black, run 45935827310's
 # debug/grub-probe.png): any frame that is not flat is read back.
 GRUB_MIN_COLORS = 2
-# fastfetch-ocr-match.sh needs fastfetch's body and this sentinel.
-FASTFETCH_CMD = "fastfetch && echo UTAH-E2E-FASTFETCH"
+# fastfetch-ocr-match.sh needs fastfetch's body and this sentinel. The sentinel is
+# printed even if fastfetch exits non-zero (a module error), since the body is checked too.
+FASTFETCH_CMD = "fastfetch; echo UTAH-E2E-FASTFETCH"
 # /efi exists and neither EFI mount unit failed (#1330).
 EFI_CHECK = ('test -d /efi && for unit in efi.automount efi.mount; do '
              'load=$(systemctl show "$unit" -p LoadState --value) && '
