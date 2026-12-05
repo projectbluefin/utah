@@ -24,7 +24,7 @@
 #
 # The cache image's own build has no /utah-cache, so the same scripts take their
 # source-build path here.  There is no second implementation to drift.
-ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:7ab39d8c45f8aa748399bcf8d38826b06f00f8efc1e733f1424276a2142bef60
+ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:10a1473715bfd929449d957a8038f41c2f65aa7cb7d78c5548f3d9f9ce78a612
 
 FROM ${BASE_IMAGE} AS builder
 
