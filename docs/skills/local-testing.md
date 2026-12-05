@@ -118,11 +118,11 @@ that has QEMU. The offline tests are
 
 CI runs it as the `upgrade-lifecycle` job of `post-testing-e2e.yml`: A is the
 digest `:testing` points at, B the digest under test, evidence uploaded as the
-`upgrade-lifecycle` artifact. It is evidence only (the step is
-`continue-on-error`, so a red result never disables the infra auto-rerun of
-the real gates) and not in `promote-to-testing`'s needs: a `:testing` that still drops staged updates
-fails every A -> B, which would freeze promotion. Make it a gate once
-`:testing` carries the `/boot` fix, dropping `continue-on-error` in the same change.
+`upgrade-lifecycle` artifact. It gates promotion (`promote-to-testing` needs
+it) since `:testing` carried the `/boot` fix. When it goes red, read the
+evidence's failed stage: `staged-deployment-lost` and `home-paths` are image
+regressions, `infra` is the runner or QEMU. A re-run after promotion has
+already moved `:testing` to B passes with a warning and no evidence.
 
 ## Composing with local packages
 

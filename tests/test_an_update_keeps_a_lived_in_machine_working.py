@@ -186,8 +186,8 @@ class TheCiJobCannotFreezePromotion(unittest.TestCase):
 
     scripts/e2e-infra-rerun.py retries a failed E2E only when every failed job
     matches an infra signature. A red evidence-only job never does, so it
-    would switch off that retry for the real gates. When the job joins
-    promote-to-testing's needs, continue-on-error must go with it.
+    would switch off that retry for the real gates. The job is a gate now, so
+    continue-on-error must stay off and promotion must wait for it.
     """
 
     def test_continue_on_error_exactly_while_it_is_not_a_gate(self):
@@ -198,6 +198,12 @@ class TheCiJobCannotFreezePromotion(unittest.TestCase):
         gate = "upgrade-lifecycle" in (needs if isinstance(needs, list) else [needs])
         step = next(s for s in jobs["upgrade-lifecycle"]["steps"] if s.get("id") == "lifecycle")
         self.assertEqual(bool(step.get("continue-on-error")), not gate)
+
+    def test_it_gates_promotion(self):
+        yaml = __import__("yaml")
+        promote = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())["jobs"]["promote-to-testing"]
+        self.assertIn("upgrade-lifecycle", promote["needs"])
+        self.assertIn("needs.upgrade-lifecycle.result == 'success'", promote["if"])
 
 
     def test_the_job_outlives_its_steps(self):

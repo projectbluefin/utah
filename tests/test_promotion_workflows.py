@@ -71,11 +71,13 @@ class PromoteToTestingTests(unittest.TestCase):
 
     def test_the_job_can_write_statuses_and_stays_behind_the_full_matrix(self):
         self.assertEqual(self.job["permissions"]["statuses"], "write")
-        self.assertEqual(set(self.job["needs"]), {"resolve", "gnome-setup", "testsuite"})
+        gates = {"resolve", "gnome-setup", "testsuite", "upgrade-lifecycle"}
+        self.assertEqual(set(self.job["needs"]), gates)
         # Every need must succeed: the gnome-setup install of every flavor
-        # (#1569) and the whole testsuite matrix (#1329).
+        # (#1569), the whole testsuite matrix (#1329), and the update from
+        # the current :testing (#1821).
         condition = self.job["if"]
-        for need in ["resolve", "gnome-setup", "testsuite"]:
+        for need in sorted(gates):
             self.assertIn(f"needs.{need}.result == 'success'", condition)
         self.assertIn("!cancelled()", condition)
         self.assertNotIn("always()", condition)
