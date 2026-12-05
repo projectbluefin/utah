@@ -185,7 +185,8 @@ files = [
   # drop-in; file_contains below fails the build if Common drops them.
   "/usr/lib/systemd/system/projectbluefin-countme.service",
   # Common's first-boot Flatpak unit, which Utah's drop-in extends. Its
-  # background ordering is not asserted: the pinned Common predates #1812.
+  # background ordering is not asserted: the pinned Common predates
+  # https://github.com/projectbluefin/common/issues/1812.
   "/usr/lib/systemd/system/flatpak-preinstall.service",
   "/etc/skel/.config/ghostty/config.ghostty",
   # Dakota's key remapper and its uinput helper (#1222): kanata's opt-in unit
