@@ -10,7 +10,7 @@ import json
 import re
 import sys
 import unittest
-from itertools import repeat
+from itertools import chain, repeat
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -163,6 +163,7 @@ class StartupOverviewTests(unittest.TestCase):
         harness.results = raw_e2e.Results("gui")
         saved = {}
         harness.save = saved.__setitem__
+        harness.debug_shot = lambda label: saved.__setitem__(f"{label}.png", "debug")
         clock = [0]
         queries = []
         output = io.StringIO()
@@ -179,6 +180,8 @@ class StartupOverviewTests(unittest.TestCase):
                 return reply
             if command.startswith("journalctl "):
                 return "shell journal tail"
+            if command == raw_e2e.SHELL_STATE:
+                return "shell state"
             if command == raw_e2e.OVERVIEW_DIAG:
                 return "overview evidence"
             self.fail(f"unexpected command: {command}")
@@ -204,10 +207,22 @@ class StartupOverviewTests(unittest.TestCase):
         self.assertTrue(all("--timeout 5" in query for query in queries))
         self.assertEqual(saved, {})
 
+    def test_open_overview_gets_twenty_seconds_after_late_first_answer(self):
+        # Five timeouts, then an answer every two seconds from the first through the deadline.
+        answered_queries = 1 + 20 // 2
+        replies = chain(repeat(raw_e2e.Fail("timeout"), 5), repeat("(<true>,)", answered_queries))
+        problems, queries, _, _, error = self.run_check(replies)
+        self.assertIn("session started in the Activities overview", error)
+        self.assertEqual(problems, ["the session started in the Activities overview"])
+        self.assertEqual(len(queries), 5 + answered_queries)
+
     def test_unanswered_queries_fail_with_session_journal(self):
         problems, queries, saved, output, error = self.run_check(repeat(raw_e2e.Fail("timeout")))
         self.assertGreater(len(queries), 1)
-        self.assertIn("GNOME Shell did not answer", error)
+        self.assertIn("GNOME Shell unresponsive", error)
+        self.assertGreaterEqual(len(queries), 60 // 7)
+        self.assertEqual(saved["shell-state-live.txt"], "shell state")
+        self.assertEqual(saved["overview-timeout-live.png"], "debug")
         self.assertEqual(problems, [error.removeprefix("live: ").removesuffix(
             " although the image carries patches/dash-to-dock")])
         self.assertIn("shell journal tail", output)

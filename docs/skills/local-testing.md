@@ -197,10 +197,14 @@ gnome-initial-setup, `bootc switch` and `rollback`), its installed-system
 checks (`iso/scripts/e2e-services.sh` and the others it runs in the guest:
 [installed-system checks](local-testing/references/image-installer.md#installed-system-checks-ported-from-the-fisherman-harness))
 and gotchas: [image-installer](local-testing/references/image-installer.md).
-When the installer test cannot read the startup overview state, its log
-includes the last 100 lines of the user session journal. Check those lines
-and `evidence/overview-<phase>.txt` to distinguish a slow runner from a
-desktop or extension stall; the 20-second poll does not diagnose the cause.
+The installer test allows 60 seconds for GNOME Shell to first report its
+startup overview state. Once the Shell answers, it gives the dock up to 20
+seconds to close the overview. On a query timeout failure, check the last
+100 lines of the user session journal in the log, `evidence/shell-state-<phase>.txt`,
+`evidence/overview-<phase>.txt`, and `debug/overview-timeout-<phase>.png`.
+The timeout screenshot is captured through `debug_shot`, which keeps it
+outside the stage screenshot manifest. Tests that construct a bare harness
+can stub `debug_shot` to verify that the timeout captures a diagnostic frame.
 
 A candidate in CI: dispatch `build.yml` with `contract_only` and `review_vm`
 ([review VM](local-testing/references/iso-review.md)).

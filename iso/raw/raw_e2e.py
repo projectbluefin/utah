@@ -149,6 +149,16 @@ OVERVIEW_DIAG = (
     "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js 2>&1; "
     "echo '== session journal'; journalctl --user -b --no-pager -o short-monotonic 2>&1 "
     "| grep -iE 'gnome-shell|extension|dock|overview' | head -300; true")
+# Whether GNOME Shell is running and busy, saved when it never answers OverviewActive.
+SHELL_STATE = (
+    "echo '== gnome-shell processes'; pgrep -a gnome-shell 2>&1; "
+    "echo '== cpu and state'; ps -C gnome-shell -o pid,stat,pcpu,etime,wchan:24 2>&1; "
+    "echo '== load'; cat /proc/loadavg 2>&1; "
+    "echo '== top'; ps -eo pid,pcpu,comm --sort=-pcpu 2>&1 | head -8; true")
+# Seconds to keep asking while the Shell has never answered (it may still be loading),
+# and after it has answered (the dock may close the overview a few seconds in).
+OVERVIEW_WAIT_UNANSWERED = 60
+OVERVIEW_WAIT_ANSWERED = 20
 # patches/dash-to-dock's module flag: an image without it predates the
 # startup-overview fix, so check_no_startup_overview records but does not enforce.
 DOCK_JS = "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js"
@@ -2067,6 +2077,8 @@ class Harness:
                 self.write_manifest()
             self.ssh("root", f"systemctl --machine={USER}@.host --user stop {unit}", check=False)
         problems = [] if seen else [f"fastfetch output was not visible in {png.name} (evidence/{transcript.name})"]
+        if not seen:
+            log(f"  {phase}: fastfetch OCR text (last read):\n{transcript.read_text() if transcript.exists() else '(none)'}")
         desktop = self.shots / f"{prefix}-desktop.png"
         if desktop.exists() and png.exists() and desktop.read_bytes() == png.read_bytes():
             problems.append(f"{desktop.name} and {png.name} are byte-identical; they must capture distinct states")
@@ -2192,7 +2204,9 @@ class Harness:
     def check_no_startup_overview(self, phase, runner):
         """GNOME starts on the desktop, not in the Activities overview (common's
         disable-overview-on-startup plus patches/dash-to-dock). The dock may close the
-        overview a few seconds in, so poll for 20 s.
+        overview a few seconds in, so poll for 20 s once the Shell answers. A Shell that has
+        never answered is polled for 60 s (a slow first login, #1864); if it still does not,
+        the failure says "unresponsive", with its process state and a screenshot saved.
 
         Enforced only on an image that carries the patch: a pull request builds its medium
         from the :testing digest pinned in iso/raw/Containerfile, which can predate it
@@ -2200,13 +2214,20 @@ class Harness:
         candidate (4e9f57eb, Post-Testing run 46065121091) every live and first-boot
         login started on the desktop."""
         patched = DOCK_PATCH_MARKER in runner(f"grep -o {DOCK_PATCH_MARKER} {DOCK_JS} || true")
-        end = time.time() + 20
+        start = time.time()
+        answered_at = None
         while True:
             try:
                 query = OVERVIEW_ACTIVE.format("Get", "").replace("gdbus call ", "gdbus call --timeout 5 ", 1)
                 active = "true" in runner(query)
+                if answered_at is None:
+                    answered_at = time.time()
             except Fail as e:
-                active = f"GNOME Shell did not answer the OverviewActive query: {e}"
+                active = (f"GNOME Shell unresponsive: no answer to the OverviewActive query "
+                          f"in {round(time.time() - start)} s: {e}")
+            # The answered window runs from the first answer, not from loop start.
+            end = (answered_at + OVERVIEW_WAIT_ANSWERED if answered_at is not None
+                   else start + OVERVIEW_WAIT_UNANSWERED)
             if active is False or time.time() >= end:
                 break
             time.sleep(2)
@@ -2218,6 +2239,11 @@ class Harness:
         if problems:
             if active is not True:
                 # Collect this first: a Shell-dependent diagnostic may also hang.
+                try:
+                    self.save(f"shell-state-{slug(phase)}.txt", runner(SHELL_STATE))
+                except Fail as e:
+                    log(f"  shell state unavailable: {e}")
+                self.debug_shot(f"overview-timeout-{slug(phase)}")
                 try:
                     log("  session journal tail:\n" + runner("journalctl --user -b --no-pager -o short-monotonic -n 100 2>&1"))
                 except Fail as e:
