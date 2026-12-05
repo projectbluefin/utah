@@ -320,11 +320,15 @@ class ServiceMaskParityTests(unittest.TestCase):
         for rel in (
             "usr/lib/systemd/system/projectbluefin-countme.service.d/10-utah-burst-tolerance.conf",
             "usr/share/ublue-os/just/flutter.just",
+            "usr/share/ublue-os/homebrew/dakota-fonts.Brewfile",
         ):
             with self.subTest(path=rel):
                 self.assertFalse((shared / rel).exists())
         script = (ROOT / "scripts/configure-services.sh").read_text()
         self.assertNotIn("UWELCOME_SH", script)
+        system_just = (shared / "usr/share/ublue-os/just/system.just").read_text()
+        self.assertNotIn("dakota-fonts.Brewfile", system_just)
+        self.assertIn("homebrew/fonts.Brewfile", system_just)
 
     def test_every_file_contains_path_is_a_required_file(self):
         # The in-image verifier skips a file_contains check when the file is

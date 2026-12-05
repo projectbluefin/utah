@@ -155,7 +155,7 @@ install-dev-fonts:
     echo "Includes OpenDyslexic Nerd Font (different family names from original OpenDyslexic)."
     echo "This does not remove original OpenDyslexic fonts or change application font selections."
     gum confirm "Install optional extra fonts through Homebrew?" || exit 0
-    if brew bundle install --file=/usr/share/ublue-os/homebrew/dakota-fonts.Brewfile; then
+    if brew bundle install --file=/usr/share/ublue-os/homebrew/fonts.Brewfile; then
         echo "Optional fonts installed."
     else
         status=$?
