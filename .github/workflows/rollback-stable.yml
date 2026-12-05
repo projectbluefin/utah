@@ -71,23 +71,16 @@ jobs:
         run: echo "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       # All preflight checks precede the first write. Registry tag updates are
       # not transactional: on failure inspect the logs before retrying.
-      - name: Copy verified digests and check stable
+      - name: Check stable has not changed
         run: |
           set -euo pipefail
           while IFS=$'\t' read -r image before digest; do
             now=$(skopeo inspect --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
             [ "$now" = "$before" ] || { echo "stable changed since verification: $image"; exit 1; }
           done < <(jq -r '.[] | [.image, .from, .to] | @tsv' <<< "$PLAN")
-          while IFS=$'\t' read -r image digest; do
-            skopeo copy --preserve-digests --all \
-              "docker://ghcr.io/projectbluefin/${image}@${digest}" \
-              "docker://ghcr.io/projectbluefin/${image}:stable"
-          done < <(jq -r '.[] | [.image, .to] | @tsv' <<< "$PLAN")
-          while IFS=$'\t' read -r image digest; do
-            now=$(skopeo inspect --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
-            [ "$now" = "$digest" ] || { echo "stable digest mismatch: $image"; exit 1; }
-          done < <(jq -r '.[] | [.image, .to] | @tsv' <<< "$PLAN")
-      - name: Record audit prerelease
+      - name: Record rollback intent and hold
+        # Publish before the first copy so an audit failure cannot leave an
+        # unrecorded rollback. A failed or partial copy retains the hold.
         env:
           AUDIT_SHA: ${{ github.sha }}
         run: |
@@ -97,14 +90,14 @@ jobs:
           import os
           from pathlib import Path
           plan = json.loads(os.environ['PLAN'])
-          notes = ['# Stable rollback', '', f"Actor: @{os.environ['GITHUB_ACTOR']}",
+          notes = ['# Stable rollback intent', '', f"Actor: @{os.environ['GITHUB_ACTOR']}",
                    f"Run: https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
                    f"Target: {os.environ['TARGET']}", '', '## Reason', '', os.environ['REASON'], '',
                    '## Verified digest changes', '', '| Image | From | To | Build commit |',
                    '| --- | --- | --- | --- |']
           for entry in plan:
               notes.append(f"| {entry['image']} | `{entry['from']}` | `{entry['to']}` | `{entry['sha']}` |")
-          notes += ['', 'Signatures and both per-digest E2E gates verified before copying; all stable digests rechecked afterward.']
+          notes += ['', 'Signatures and both per-digest E2E gates verified. Copies may be incomplete; check the linked run for the outcome.']
           Path('rollback-notes.md').write_text('\n'.join(notes) + '\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               summary.write('\n'.join(notes) + '\n')
@@ -113,3 +106,15 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$AUDIT_SHA" \
             --title "Stable rollback ${GITHUB_RUN_ID}" \
             --notes-file rollback-notes.md --prerelease --latest=false
+      - name: Copy verified digests and check stable
+        run: |
+          set -euo pipefail
+          while IFS=$'\t' read -r image digest; do
+            skopeo copy --preserve-digests --all \
+              "docker://ghcr.io/projectbluefin/${image}@${digest}" \
+              "docker://ghcr.io/projectbluefin/${image}:stable"
+          done < <(jq -r '.[] | [.image, .to] | @tsv' <<< "$PLAN")
+          while IFS=$'\t' read -r image digest; do
+            now=$(skopeo inspect --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
+            [ "$now" = "$digest" ] || { echo "stable digest mismatch: $image"; exit 1; }
+          done < <(jq -r '.[] | [.image, .to] | @tsv' <<< "$PLAN")
