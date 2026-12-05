@@ -260,6 +260,13 @@ class OgcKernelConfigGateTests(unittest.TestCase):
                 self.assertIn(f"missing CONFIG_{symbol}", result.stderr)
         self.assertIn("--enable ZSWAP --enable CRYPTO_ZSTD", self.SCRIPT.read_text())
 
+    def test_crypto_ecdh_is_required_and_built_in_for_xone(self):
+        # xone_gip calls crypto_ecdh_key_len, crypto_ecdh_encode_key, and
+        # crypto_alloc_kpp("ecdh-nist-p256"); without CRYPTO_ECDH, modpost fails.
+        symbols = self.required_symbols()
+        self.assertIn("CRYPTO_ECDH", symbols)
+        self.assertRegex(self.SCRIPT.read_text(), r"--enable CRYPTO_ECDH(?:\s|$)")
+
     def test_a_config_missing_btrfs_is_rejected_by_name(self):
         body = "".join(f"CONFIG_{s}=y\n" for s in self.required_symbols()
                        if s != "BTRFS_FS")
