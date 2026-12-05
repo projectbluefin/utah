@@ -1,0 +1,80 @@
+BOOT_IMAGE=(hd0,gpt2)/bootc_composefs-e25783cd6c9dd10f28b50d6c395ab1086927b35aef0fa1bf022f904b8b20073ba86bb768cd0a89e9550a5c47917d205a269d460b57ca3238dcbba8c5f7dc757b/vmlinuz root=UUID=3fab2c21-870f-40fc-85dc-457d6934ae0f rootflags=subvol=/ rw boot=UUID=bd26ebc5-22ac-4ead-b879-543d6ea8af40 rhgb quiet composefs.digest=v1-sha512-12:e25783cd6c9dd10f28b50d6c395ab1086927b35aef0fa1bf022f904b8b20073ba86bb768cd0a89e9550a5c47917d205a269d460b57ca3238dcbba8c5f7dc757b systemd.mount-extra=UUID=bd26ebc5-22ac-4ead-b879-543d6ea8af40:/boot:auto:ro console=tty1 console=ttyS0,115200n8 plymouth.ignore-serial-consoles zswap.enabled=1 zswap.compressor=zstd zswap.max_pool_percent=20 zswap.shrinker_enabled=1 rd.luks.uuid=b48ee14f-82ce-4530-9205-f1fdb0cd68fe rd.luks.options=b48ee14f-82ce-4530-9205-f1fdb0cd68fe=tpm2-device=auto,discard
+
+btrfs /dev/mapper/luks-b48ee14f-82ce-4530-9205-f1fdb0cd68fe
+ext4 /dev/vda2 ro,relatime,seclabel
+NAME                                          FSTYPE      FSVER LABEL      UUID                                 FSAVAIL FSUSE% MOUNTPOINTS
+sr0                                                                                                                            
+vda                                                                                                                            
+|-vda1                                        vfat        FAT32 EFI-SYSTEM 254B-58E4                                           
+|-vda2                                        ext4        1.0   boot       bd26ebc5-22ac-4ead-b879-543d6ea8af40  349.9M    57% /boot
+`-vda3                                        crypto_LUKS 2     luks-root  b48ee14f-82ce-4530-9205-f1fdb0cd68fe                
+  `-luks-b48ee14f-82ce-4530-9205-f1fdb0cd68fe btrfs             root       3fab2c21-870f-40fc-85dc-457d6934ae0f   34.8G    24% /var
+                                                                                                                               /etc
+                                                                                                                               /sysroot
+Enforcing
+luks-b48ee14f-82ce-4530-9205-f1fdb0cd68fe UUID=b48ee14f-82ce-4530-9205-f1fdb0cd68fe none tpm2-device=auto,discard
+active
+active
+apiVersion: org.containers.bootc/v1
+kind: BootcHost
+metadata:
+  name: host
+spec:
+  image:
+    image: ghcr.io/projectbluefin/utah:testing
+    transport: registry
+  bootOrder: default
+status:
+  staged: null
+  booted:
+    image:
+      image:
+        image: ghcr.io/projectbluefin/utah:testing
+        transport: registry
+      version: testing-20261205-8dc0154
+      timestamp: 2026-12-05T03:42:04.896371875Z
+      imageDigest: sha256:adc3cc6f994ec8096306328f8665ef77e02fa92dd64c7e7729b00ad3d7e7d743
+      architecture: amd64
+    cachedUpdate: null
+    incompatible: false
+    pinned: false
+    softRebootCapable: false
+    downloadOnly: false
+    store: null
+    ostree: null
+    composefs:
+      verity: e25783cd6c9dd10f28b50d6c395ab1086927b35aef0fa1bf022f904b8b20073ba86bb768cd0a89e9550a5c47917d205a269d460b57ca3238dcbba8c5f7dc757b
+      bootType: Bls
+      bootloader: grub
+      bootDigest: 36bf94c190420ac4f5cb9c3881157241abee81e7e91fba10da5a505ca625afcc
+      missingVerityAllowed: false
+  rollback:
+    image:
+      image:
+        image: ghcr.io/projectbluefin/utah@sha256:272671929bc98ebb871d2cc0ec33cb53adb5aede22205087332b6315333e4f25
+        transport: registry
+      version: testing-20261205-cf00c0a
+      timestamp: 2026-12-05T00:41:09Z
+      imageDigest: sha256:272671929bc98ebb871d2cc0ec33cb53adb5aede22205087332b6315333e4f25
+      architecture: amd64
+    cachedUpdate: null
+    incompatible: false
+    pinned: false
+    softRebootCapable: false
+    downloadOnly: false
+    store: null
+    ostree: null
+    composefs:
+      verity: 9eb99dda4dd3f1ef660cc44b7b699a4f6396c03c508f9fad6c1ac444ddd10d6173f55f37da31c9c1bbae303adb47f6a9418980048982c8ed60776e8b82d4920c
+      bootType: Bls
+      bootloader: grub
+      bootDigest: fdd6d120351548fe69b43f33aa43046de20fbeab115addd30dede87e2f37ebea
+      missingVerityAllowed: false
+  rollbackQueued: false
+  type: null
+  usrOverlay: null
+  readOnly: false
+== /etc/resolv.conf
+lrwxrwxrwx. 1 root root system_u:object_r:net_conf_t:s0 37 Dec  5 05:14 /etc/resolv.conf -> /run/systemd/resolve/stub-resolv.conf
+/run/systemd/resolve/stub-resolv.conf
+== SELinux denials

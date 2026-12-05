@@ -1,0 +1,162 @@
+{
+ "result": "pass",
+ "error": null,
+ "install": "gui",
+ "installer": "gnome-setup",
+ "medium": {
+  "medium": "raw"
+ },
+ "backend": {
+  "backend": "composefs",
+  "requested": "auto",
+  "kernel": "7.3.5-200.1.utah1.fc44.x86_64",
+  "fixed": true,
+  "reason": "7.3.5-200.1.utah1.fc44.x86_64 is Utah's build with the btrfs fs-verity fix (.utah marker)"
+ },
+ "encryption": {
+  "encrypted": true,
+  "tpm2": true,
+  "unlocks": {
+   "first boot": "tpm",
+   "after bootc switch": "recovery",
+   "after bootc rollback": "tpm"
+  },
+  "switch_default": "on",
+  "confirmation": "encrypted",
+  "slots": [
+   "recovery",
+   "tpm2"
+  ]
+ },
+ "stages": [
+  {
+   "stage": "live boot",
+   "status": "pass",
+   "seconds": 44
+  },
+  {
+   "stage": "install",
+   "status": "pass",
+   "seconds": 151
+  },
+  {
+   "stage": "first boot unlock",
+   "status": "pass",
+   "seconds": 83
+  },
+  {
+   "stage": "initial setup",
+   "status": "pass",
+   "seconds": 101
+  },
+  {
+   "stage": "first boot desktop",
+   "status": "pass",
+   "seconds": 87
+  },
+  {
+   "stage": "bootc switch",
+   "status": "pass",
+   "seconds": 211
+  },
+  {
+   "stage": "bootc rollback",
+   "status": "pass",
+   "seconds": 112
+  }
+ ],
+ "boots": {
+  "live": {
+   "selinux": "Enforcing",
+   "failed_units": []
+  },
+  "first boot": {
+   "selinux": "Enforcing",
+   "failed_units": []
+  },
+  "after bootc switch": {
+   "selinux": "Enforcing",
+   "failed_units": []
+  },
+  "after bootc rollback": {
+   "selinux": "Enforcing",
+   "failed_units": []
+  }
+ },
+ "flatpaks": {
+  "first boot": {
+   "apps": 32,
+   "problems": []
+  },
+  "after bootc switch": {
+   "apps": 31,
+   "problems": []
+  },
+  "after bootc rollback": {
+   "apps": 31,
+   "problems": []
+  }
+ },
+ "composefs": {
+  "first boot": {
+   "objects": 92183,
+   "verity_objects": 92183,
+   "read": true,
+   "read_errors": 0,
+   "read_bytes": 6790566497,
+   "root_source": "composefs:e25783cd6c9dd10f28b50d6c395ab1086927b35aef0fa1bf022f904b8b20073ba86bb768cd0a89e9550a5c47917d205a269d460b57ca3238dcbba8c5f7dc757b",
+   "seconds": 29,
+   "corrupted_reports": 0,
+   "problems": []
+  },
+  "after bootc switch": {
+   "objects": 92233,
+   "verity_objects": 92233,
+   "read": false,
+   "read_errors": 0,
+   "read_bytes": 0,
+   "root_source": "composefs:9eb99dda4dd3f1ef660cc44b7b699a4f6396c03c508f9fad6c1ac444ddd10d6173f55f37da31c9c1bbae303adb47f6a9418980048982c8ed60776e8b82d4920c",
+   "seconds": 5,
+   "corrupted_reports": 0,
+   "problems": []
+  },
+  "after bootc rollback": {
+   "objects": 92233,
+   "verity_objects": 92233,
+   "read": false,
+   "read_errors": 0,
+   "read_bytes": 0,
+   "root_source": "composefs:e25783cd6c9dd10f28b50d6c395ab1086927b35aef0fa1bf022f904b8b20073ba86bb768cd0a89e9550a5c47917d205a269d460b57ca3238dcbba8c5f7dc757b",
+   "seconds": 5,
+   "corrupted_reports": 0,
+   "problems": []
+  }
+ },
+ "installed_checks": {
+  "live": {
+   "startup overview": []
+  },
+  "first boot": {
+   "startup overview": [],
+   "boot state": [],
+   "flavor": [],
+   "countme": [],
+   "extensions": [],
+   "fastfetch": [],
+   "flathub remote": [],
+   "setup units": []
+  },
+  "after bootc switch": {
+   "startup overview": []
+  },
+  "after bootc rollback": {
+   "startup overview": [],
+   "flathub remote": [],
+   "setup units": []
+  }
+ },
+ "timings": {
+  "gui-install-seconds-after-confirm": 89,
+  "bootc-switch-seconds": 18
+ }
+}
