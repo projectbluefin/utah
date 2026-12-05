@@ -33,7 +33,7 @@
     },
     {
       "customType": "regex",
-      "description": "Tracks only the floating v1 ref of projectbluefin/testsuite (git-refs follows one named ref, not newer tags), so a testsuite v2 is never proposed. Majors are bumped by hand: change the v1 comment and the pinned SHA in the workflows together, then widen these matchStrings.",
+      "description": "Tracks only the floating v1 ref of projectbluefin/testsuite: both matchStrings capture a literal (?<currentValue>v1), so Renovate only refreshes the v1 digest and never proposes a testsuite v2. Majors are bumped by hand: change the v1 comment and the pinned SHA on every uses: and (gate_)test_ref pin together, then update the v1 capture in these matchStrings.",
       "managerFilePatterns": [
         "/^\\.github/workflows/(post-testing-e2e|execute-release|candidate-common)\\.yml$/"
       ],
