@@ -76,8 +76,7 @@ they are harmless: `ratbagd.service` (D-Bus alias), `selinux-check-proper-disabl
 `[services].enabled` asserts, in the built image: `avahi-daemon.service`,
 `avahi-daemon.socket`, `bluetooth.service`, `ublue-firstboot-date.path`,
 `ublue-booted-image.service`, `bluefin-remove-installer.service`
-(dakota-config-firstboot-date, #1265), `ublue-wallpaper-month.service`,
-`bluefin-wallpaper-month.service` (#1266), `bootc-unified-storage.timer`,
+(dakota-config-firstboot-date, #1265), `bootc-unified-storage.timer`,
 `brew-setup.service`, `cups.socket`,
 `dconf-update.service`, `flatpak-nuke-fedora.service`,
 `flatpak-preinstall.service`, `gdm.service`, `colord.service`,

@@ -5,17 +5,18 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-# Shape of Common's ublue-image-info.sh: it asks the booted-image reader for the
-# tag. The rpm-ostree lock glyph is the legacy block Utah still strips.
+# Shape of Common's image-info script with its guarded legacy lock glyph.
 IMAGE_INFO = '''#!/bin/bash
 IMAGE_TAG=latest
 BOOTED_TAG="$("@READER@" tag 2>/dev/null)"
 if [[ -n "${BOOTED_TAG}" ]]; then IMAGE_TAG="${BOOTED_TAG}"; fi
 echo -n "utah:${IMAGE_TAG}"
-if [[ "$(rpm-ostree status --booted)" =~ "signed" ]]; then
-    echo -n " 🔐"
-else
-    echo -n -e " \\033[5m🔓\\033[0m"
+if command -v rpm-ostree >/dev/null 2>&1; then
+    if [[ "$(rpm-ostree status --booted)" =~ "signed" ]]; then
+        echo -n " locked"
+    else
+        echo -n " unlocked"
+    fi
 fi
 '''
 # Stand-in for Common's /usr/libexec/ublue-booted-image: prints the tag of the
@@ -57,11 +58,12 @@ class ImageInfoPatchTests(unittest.TestCase):
     def run_info(self):
         return subprocess.run(['bash', str(self.info)], capture_output=True, text=True)
 
-    def test_rpm_ostree_removed_repeat_safe_and_snapshot_read(self):
+    def test_snapshot_read_without_modifying_image_info(self):
+        original = self.info.read_text()
         for _ in range(2):
             result = self.patch()
             self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn('rpm-ostree', self.info.read_text())
+        self.assertEqual(self.info.read_text(), original)
         result = self.run_info()
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, 'utah:latest', ''))
         self.snapshot.write_text('ghcr.io/projectbluefin/utah:stable\n')
@@ -69,35 +71,6 @@ class ImageInfoPatchTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, 'utah:stable', ''))
         self.snapshot.write_text('ghcr.io/projectbluefin/utah@sha256:abc\n')
         self.assertEqual(self.run_info().stdout, 'utah:latest')
-
-    def test_guarded_rpm_ostree_block_removed(self):
-        # Newer Common wraps the glyph in a `command -v rpm-ostree` guard with
-        # a tab-indented inner block and a comment that names rpm-ostree.
-        guarded = IMAGE_INFO.split('if [[ "$(rpm-ostree', 1)[0] + (
-            '\n# bootc-only images (Dakota, Utah) ship no rpm-ostree; print no marker there.\n'
-            'if command -v rpm-ostree >/dev/null 2>&1; then\n'
-            '\tif [[ "$(rpm-ostree status --booted)" =~ "signed" ]]; then\n'
-            '\t\techo -n " 🔐"\n'
-            '\telse\n'
-            '\t\techo -n -e " \\033[5m🔓\\033[0m"\n'
-            '\tfi\n'
-            'fi\n')
-        self.info.write_text(guarded.replace('@READER@', str(self.reader)))
-        for _ in range(2):
-            result = self.patch()
-            self.assertEqual(result.returncode, 0, result.stderr)
-        code = [line for line in self.info.read_text().splitlines()
-                if not line.lstrip().startswith('#')]
-        self.assertFalse([line for line in code if 'rpm-ostree' in line])
-        self.assertNotIn('🔐', self.info.read_text())
-        result = self.run_info()
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, 'utah:latest', ''))
-
-    def test_unknown_rpm_ostree_probe_fails_build(self):
-        self.info.write_text(self.info.read_text().replace('rpm-ostree status --booted', 'rpm-ostree status --json'))
-        result = self.patch()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('re-fit the rpm-ostree removal', result.stderr)
 
     def test_image_info_not_using_reader_fails_build(self):
         self.info.write_text(self.info.read_text().replace(str(self.reader), '/bin/true'))
