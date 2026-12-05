@@ -80,8 +80,12 @@ The cadence is RFC'd in #336. What runs today:
   candidate digests, with no scenarios excluded. `gate_test_ref` pins the
   gate to the testsuite commit `post-testing-e2e.yml` validated (`test_ref`,
   #773), which is the same commit as the pinned testsuite
-  `e2e.yml` workflow (#946); Renovate bumps all three together and a test
-  enforces it. If a scenario group goes red
+  `e2e.yml` workflow (#946). Renovate tracks both the `uses:` digest and the
+  `(gate_)?test_ref` lines under one `custom.regex` (`git-refs`) manager and
+  disables `github-actions` for `projectbluefin/testsuite` so every pin comes
+  from a single `v1` lookup instead of two managers that can drift (#1738);
+  `tests/test_iso_ci.py` enforces both the matching pins and the single-manager
+  config. If a scenario group goes red
   for a reason outside this repo, scope it with `gate_extra_tags`
   (actions#655) plus the matching `extra-tags` in `post-testing-e2e.yml` and a
   tracking issue; never switch the whole gate off. A stale `:stable` whose
