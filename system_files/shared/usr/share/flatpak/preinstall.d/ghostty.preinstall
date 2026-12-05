@@ -1,4 +1,9 @@
+# Ghostty, TunaOS's build of upstream Ghostty, installed once on first boot by
+# flatpak-preinstall.service from FlatPark (com.mitchellh.ghostty, stable
+# branch), the GPG-signed remote the image carries from projectbluefin/common
+# (/usr/share/flatpak/remotes.d/flatpark.flatpakrepo). No CollectionID: FlatPark
+# has none, and no other configured remote has this id (Flathub does not).
+# It used to come from the tuna-os OCI remote, which TunaOS no longer uses.
 [Flatpak Preinstall com.mitchellh.ghostty]
-Branch=master
+Branch=stable
 IsRuntime=false
-CollectionID=org.tunaos

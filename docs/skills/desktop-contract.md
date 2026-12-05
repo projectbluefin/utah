@@ -112,6 +112,11 @@ The TOML's sections are the contract's table of contents:
   Editing the descriptor on a booted system changes nothing once the repo
   exists (`xa.applied-remotes`); use `flatpak remote-modify --collection-id`.
 
+  FlatPark (common's `/usr/share/flatpak/remotes.d/flatpark.flatpakrepo`) has
+  no collection ID, so its preinstall entries (`ghostty.preinstall`) name no
+  `CollectionID` and use `Branch=stable`; flatpak takes the one remote that has
+  the id. Utah uses no TunaOS OCI remote (`tunaos.org/flatpak`).
+
   Once enabled, the preinstall's Flathub download held `graphical.target` for
   60 s on first boot: common's unit is a oneshot wanted by `multi-user.target`.
   `flatpak-preinstall.service.d/10-utah-background.conf` sets
