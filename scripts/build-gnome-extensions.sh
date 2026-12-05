@@ -16,9 +16,17 @@ echo "::group:: ===$(basename "$0")==="
 mv /usr/share/gnome-shell/extensions/tmp/bazaar-integration@kolunmi.github.io/src/ /usr/share/gnome-shell/extensions/bazaar-integration@kolunmi.github.io/
 
 # Blur My Shell
-make -C /usr/share/gnome-shell/extensions/blur-my-shell@aunetx
-unzip -o /usr/share/gnome-shell/extensions/blur-my-shell@aunetx/build/blur-my-shell@aunetx.shell-extension.zip -d /usr/share/gnome-shell/extensions/blur-my-shell@aunetx
-rm -rf /usr/share/gnome-shell/extensions/blur-my-shell@aunetx/build
+# Upstream moved the extension zip out of `make build` into a new `pack`
+# target (aunetx/blur-my-shell#1282). Use `pack` when the pinned Makefile
+# has it, so the old and new pins both produce the same zip.
+blur_dir="/usr/share/gnome-shell/extensions/blur-my-shell@aunetx"
+if grep -q '^pack:' "${blur_dir}/Makefile"; then
+    make -C "${blur_dir}" pack
+else
+    make -C "${blur_dir}"
+fi
+unzip -o "${blur_dir}/build/blur-my-shell@aunetx.shell-extension.zip" -d "${blur_dir}"
+rm -rf "${blur_dir}/build"
 
 # Caffeine
 # The Caffeine extension is built/packaged into a temporary subdirectory (tmp/caffeine/caffeine@patapon.info).
@@ -26,6 +34,14 @@ rm -rf /usr/share/gnome-shell/extensions/blur-my-shell@aunetx/build
 mv /usr/share/gnome-shell/extensions/tmp/caffeine/caffeine@patapon.info /usr/share/gnome-shell/extensions/caffeine@patapon.info
 
 # Dash to Dock
+# patches/dash-to-dock (shared byte-for-byte with Dakota): GNOME Shell imports
+# every enabled extension before it enables any, so the dock can come up after
+# startup-complete; disable-overview-on-startup then never applied and the
+# session started in the Activities overview. git apply runs from / (no
+# repository) and fails the build when a submodule bump no longer takes a patch.
+for patch in /tmp/utah-patches/dash-to-dock/*.patch; do
+    (cd / && git apply -p1 --directory=usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com "${patch}")
+done
 make -C /usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com
 
 # Gradia Capture
@@ -73,7 +89,7 @@ done
 tilingshell_zip="/tmp/tilingshell@ferrarodomenico.com.zip"
 tilingshell_sha256="451d6836e2d205d5c96f4abde7cf8e672e30181f722ef8418ad811dcd4c08c1f"
 tilingshell_dir="/usr/share/gnome-shell/extensions/tilingshell@ferrarodomenico.com"
-curl -fsSL "https://github.com/domferr/tilingshell/releases/download/18.0-candidate/tilingshell@ferrarodomenico.com.zip" -o "${tilingshell_zip}"
+curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 "https://github.com/domferr/tilingshell/releases/download/18.0-candidate/tilingshell@ferrarodomenico.com.zip" -o "${tilingshell_zip}"
 echo "${tilingshell_sha256}  ${tilingshell_zip}" | sha256sum --check --strict
 mkdir -p "${tilingshell_dir}"
 unzip -o "${tilingshell_zip}" -d "${tilingshell_dir}"
@@ -83,7 +99,7 @@ rm -f "${tilingshell_zip}"
 hider_zip="/tmp/quicksettings-audio-devices-hider.zip"
 hider_sha256="217082e049572ae54bc90bc09240f896e25f4a2609e0c0aa4b7133bed46d935d"
 hider_dir="/usr/share/gnome-shell/extensions/quicksettings-audio-devices-hider@marcinjahn.com"
-curl -fsSL "https://extensions.gnome.org/download-extension/quicksettings-audio-devices-hider@marcinjahn.com.shell-extension.zip?version_tag=69924" -o "${hider_zip}"
+curl -fsSL --retry 5 --retry-all-errors "https://extensions.gnome.org/download-extension/quicksettings-audio-devices-hider@marcinjahn.com.shell-extension.zip?version_tag=69924" -o "${hider_zip}"
 echo "${hider_sha256}  ${hider_zip}" | sha256sum --check --strict
 mkdir -p "${hider_dir}"
 unzip -o "${hider_zip}" -d "${hider_dir}"
@@ -93,7 +109,7 @@ rm -f "${hider_zip}"
 renamer_zip="/tmp/quicksettings-audio-devices-renamer.zip"
 renamer_sha256="a4f33897983376a23c5de69d6a008d1451afcc05cd7ce3b56630bd739c095a2e"
 renamer_dir="/usr/share/gnome-shell/extensions/quicksettings-audio-devices-renamer@marcinjahn.com"
-curl -fsSL "https://extensions.gnome.org/download-extension/quicksettings-audio-devices-renamer@marcinjahn.com.shell-extension.zip?version_tag=69925" -o "${renamer_zip}"
+curl -fsSL --retry 5 --retry-all-errors "https://extensions.gnome.org/download-extension/quicksettings-audio-devices-renamer@marcinjahn.com.shell-extension.zip?version_tag=69925" -o "${renamer_zip}"
 echo "${renamer_sha256}  ${renamer_zip}" | sha256sum --check --strict
 mkdir -p "${renamer_dir}"
 unzip -o "${renamer_zip}" -d "${renamer_dir}"

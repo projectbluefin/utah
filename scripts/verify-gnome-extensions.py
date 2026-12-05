@@ -97,7 +97,7 @@ def source_provenance() -> list[dict]:
         if uuid in ARCHIVES:
             prefix = ARCHIVES[uuid]
             digest = re.search(rf'^{prefix}_sha256="([0-9a-f]{{64}})"$', build, re.M)
-            url = re.search(rf'^curl -fsSL "([^"\n]+)" -o "\$\{{{prefix}_zip\}}"$', build, re.M)
+            url = re.search(rf'^curl -fsSL(?: --retry[^\n"]*)? "([^"\n]+)" -o "\$\{{{prefix}_zip\}}"$', build, re.M)
             if not digest or not url:
                 raise ValueError(f"{uuid}: cannot resolve verified archive")
             # The gitlink is reference source; the verified archive is what ships.

@@ -6,8 +6,9 @@ Utah composes [Bluefin](https://projectbluefin.io) on the Fedora Hummingbird
 Bluefin on GNOME OS): `baselines/GAP.md` measures what Dakota ships that Utah
 lacks, and structural differences are tracked under #1236. Experimental
 pre-alpha: it has a build, not users, and nothing is ready for real machines.
-It publishes `:testing` container images, a live ISO built monthly from
-`:stable` by `projectbluefin/dakota-iso`, and a rolling `:stable` tag that
+It publishes `:testing` container images, a gnome-setup install medium
+(`utah-installer-latest.raw.xz`) built monthly from `:stable` by
+`projectbluefin/dakota-iso`, and a rolling `:stable` tag that
 `execute-release.yml` releases once the release gate passes: on a promotion
 merge, a manual run, or the daily 06:00 UTC check when `:stable` is over a
 week old and `:testing` has moved on (#336; see
@@ -29,12 +30,12 @@ week old and `:testing` has moved on (#336; see
 ```bash
 just check                            # full static validation (run before every commit)
 just baselines                        # re-measure Dakota vs Utah, rewrite baselines/GAP.md (podman, gh)
-just check-repos                      # contract packages resolvable in enabled repos (network)
+just check-repos                      # package resolution and pinned release-name check (network)
 just build-ghcr utah testing main     # local image build -> localhost/utah:testing
 just check-desktop-contract           # in-image verifiers against a built image
 just generate-bootable-image testing  # bootc install to-disk -> output/bootable.raw
 just boot-vm                          # QEMU/noVNC; confirm GDM + GNOME Shell render
-just iso testing && just boot-iso     # live ISO build + boot (see docs/skills/local-testing.md)
+sudo just medium testing              # gnome-setup install medium -> output/medium.raw (docs/skills/local-testing.md)
 ```
 
 `just check` is the gate CI runs first; a change that fails it fails the whole
@@ -61,12 +62,14 @@ checks (`scripts/check-skill-frontmatter.sh`, `scripts/check-skill-index.sh`,
   literally — `just check` fails on it. Retire a flavor by moving it under
   `retired` with the reason.
 - **Containerfile ARG digests are pinned** (`BASE_IMAGE`, `PACKAGE_IMAGE_SHA`,
-  `COMMON_IMAGE_SHA`, `BREW_IMAGE_SHA`, `WALLPAPERS_IMAGE_SHA`). Do not bump
-  them by hand unless the task is exactly that. All five pins are
-  Renovate-managed. Utah's regex
-  manager discovers `PACKAGE_IMAGE_SHA` and the repository's `# factory-pin:`
-  stamp as one grouped Docker digest update, preserving the package ARG
-  indirection and local image override. `Containerfile` and
+  `COMMON_IMAGE_SHA`, `BREW_IMAGE_SHA`, `WALLPAPERS_IMAGE_SHA`,
+  `ARTWORK_BUILDER_IMAGE`). Do not bump them by hand unless the task is exactly
+  that. All six pins are Renovate-managed. `ARTWORK_BUILDER_IMAGE` is a signed
+  Red Hat Hardened Images builder (`registry.access.redhat.com/hi/`); CI
+  verifies it with `just verify-rhhi-signatures`. Utah's regex managers discover
+  `COMMON_IMAGE_SHA` independently and group `PACKAGE_IMAGE_SHA` with the
+  repository's `# factory-pin:` stamp as one Docker digest update, preserving
+  the package ARG indirection and local image override. `Containerfile` and
   `Containerfile.kernel` must share the same `BASE_IMAGE` line; `just check`
   asserts it. A `PACKAGE_IMAGE_SHA` bump must also move the `# factory-pin:`
   stamp in `packages/utah-packages.repo` — the stamp is the transaction's
@@ -92,9 +95,9 @@ checks (`scripts/check-skill-frontmatter.sh`, `scripts/check-skill-index.sh`,
   distribution kernel is Fedora's rebuilt with the btrfs fs-verity fix, a
   temporary measure (`docs/skills/kernel-cache.md`). The Containerfile fails a
   build on the pristine Hummingbird base.
-- **Utah scripts install as `/usr/local/libexec/utah-*`** via one staged COPY
-  and a rename loop in the Containerfile. A new script means updating the COPY
-  list, the rename loop, and `just check`.
+- **Build-time Utah scripts install as `/usr/local/libexec/utah-*`** via one
+  staged COPY and a rename loop in the Containerfile. Runtime helpers install
+  under `/usr/libexec/` because cleanup removes `/var/usrlocal`.
 - **`ENABLE_SSHD=1` is local-diagnostic only.** Never in a published image.
 - **Fedora repositories are never enabled at runtime.** Packages come from the
   pinned `utah-packages` OCI repository and Hummingbird's own repository.

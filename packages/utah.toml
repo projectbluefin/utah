@@ -188,6 +188,10 @@ packages = [
     "intel-mediasdk",
     "intel-vpl-gpu-rt",
     "libvpl",
+    # ostree 2026.7 carries the /boot finalize fix (ostreedev/ostree#3690,
+    # bootc-dev/bootc#2622); Hummingbird still ships 2026.4 (#1853).
+    "ostree",
+    "ostree-libs",
     # Explicitly install the published FFmpeg runtime closure and assert its
     # factory identity below (#12). These are still the curated -free builds:
     # keep OpenH264 until the factory publishes native H.264/HEVC decoders.
@@ -205,16 +209,27 @@ packages = [
     "totem-pl-parser",
     "gstreamer1-plugin-openh264",
     "openh264",
+    # Dakota runtime libraries intentionally skipped (#1264): c-ares is only a
+    # build dependency of packages Utah does not ship, libbluray and libpaper
+    # support is disabled in Utah's gvfs/FFmpeg and Ghostscript builds, and
+    # sonic and xcb-util-cursor have no Utah runtime consumer (Qt's xcb
+    # platform plugin, qt6-qtbase-gui, is not installed).
     # Locale and fonts
     "langpacks-en",
     "langpacks-fonts-en",
     # Input methods also shipped by Dakota (#1256). Keep the base manifest's
     # Mozc and Unikey engines: removing them would drop existing language support.
-    # Anthy, Typing Booster and Rime still need runtime dependencies (#1256).
+    # The pinned factory supplies Anthy's dictionary tool (kasumi-unicode),
+    # Typing Booster's emoji data (cldr-emoji-annotation), and its separate
+    # emoji-picker subpackage.
+    # Rime still needs brise; see [unavailable].
     "anthy-unicode",
+    "ibus-anthy",
     "fcitx5-gtk",
     "ibus-hangul",
     "ibus-libpinyin",
+    "ibus-typing-booster",
+    "emoji-picker",
     "libhangul",
     "libpinyin",
     "m17n-db",
@@ -228,6 +243,12 @@ packages = [
     "google-noto-serif-vf-fonts",
     "google-noto-sans-symbols-2-fonts",
     "google-noto-sans-math-fonts",
+    # Arabic script: gnome-setup's language list drew a missing-glyph box in
+    # "العربية — مصر" (installer E2E run 45918946265, setup-language.png, all
+    # flavors). Bluefin gets these from Fedora's langpacks, which the
+    # os-minimal base lacks; Hummingbird publishes both.
+    "google-noto-sans-arabic-vf-fonts",
+    "google-noto-naskh-arabic-vf-fonts",
     # Math-font core set. stix-fonts is published in the pinned factory image
     # (resolves utah-packages#147). default-fonts-core-math, which Requires
     # it, stays out until its own parity ticket (#263); this adds the font
@@ -488,15 +509,12 @@ packages = [
     # kmscon.conf and the gdm drop-in: system_files.
     "kmscon",
     "kmscon-pango",
-    # sudo-rs as sudo and uutils as coreutils, as Dakota ships them
-    # (bluefin/sudo-rs.bst, bluefin/uutils-coreutils.bst; #1229).
-    # uutils-coreutils-replace takes coreutils-single's place ([swap] below)
-    # and gnu-env keeps /usr/bin/env GNU's; configure-services.sh points sudo
-    # at sudo-rs. See docs/skills/desktop-contract/references/sudo-rs-uutils.md.
+    # sudo-rs as sudo, as Dakota ships it (bluefin/sudo-rs.bst; #1229);
+    # configure-services.sh points sudo at sudo-rs. uutils is not in the
+    # image: it comes from Homebrew (`brew install uutils-coreutils`), and GNU
+    # coreutils stay because bootupd and bootc rely on GNU cp (#1433).
+    # See docs/skills/desktop-contract/references/sudo-rs.md.
     "sudo-rs",
-    "uutils-coreutils",
-    "uutils-coreutils-replace",
-    "gnu-env",
     # Network file systems and Windows domain clients (the NFS family follows
     # in the second-wave block below).
     "cifs-utils",
@@ -620,7 +638,7 @@ packages = [
     # Papers integration the sandboxed Flatpak cannot provide: the thumbnailer
     # and Files property page run in the host's Nautilus. The Papers app itself
     # stays the org.gnome.Papers Flatpak (Bluefin has no `papers` RPM), and
-    # papers-previewer is waived (triage.toml).
+    # papers-previewer stays out.
     "papers-libs",
     "papers-thumbnailer",
     "papers-nautilus",
@@ -878,14 +896,16 @@ packages = [
 # removes the base package in the same step (dnf5 do --action=remove), and
 # whatever requires it stays satisfied by the replacement's Provides.
 #
-# coreutils-single: uutils-coreutils-replace links the GNU coreutils names to
-# uutils and provides coreutils, as Dakota ships uutils (#1229). Its gnu-env
-# requirement keeps /usr/bin/env GNU's, as on Dakota.
-coreutils-single = "uutils-coreutils-replace"
+# Never coreutils-single: bootupd copies GRUB onto the vfat ESP with GNU cp
+# semantics, so bootc install fails without it (#1431, #1433).
 
 [unavailable]
-# Parity gaps none of Utah's enabled repositories provide.  Two kinds of gap
-# land here and both count as parity debt:
+# Parity gaps Utah cannot install from the repositories it enables.  A name
+# lands here when no enabled repository provides it, and also when the
+# factory publishes it but Utah cannot install it: the policy excludes
+# grub2*, and two input-method engines need packages nothing publishes.
+#
+# The gaps come in two kinds, and both count as parity debt:
 #
 #   contract gaps  names in packages/base.toml that neither utah-packages nor
 #                  Hummingbird's repository carries
@@ -907,10 +927,10 @@ coreutils-single = "uutils-coreutils-replace"
 #   Tracked by #35 and utah-packages#112.
 #
 # anaconda-live, slitherer
-#   Utah's ISO uses bootc-installer. Both alternative installer packages need
-#   anaconda-webui, which the factory excludes because Cockpit authentication
-#   needs a working GHmac backend in Hummingbird's GLib. Slitherer also lacks
-#   its Qt WebEngine dependency closure. Match the factory's installer policy
+#   Utah installs with gnome-setup (#1569). Both alternative installer
+#   packages need anaconda-webui, which the factory excludes because Cockpit
+#   authentication needs a working GHmac backend in Hummingbird's GLib.
+#   Slitherer also lacks its Qt WebEngine dependency closure. Match the factory's installer policy
 #   until that path is supported; tracked by #83.
 #
 # grub2-efi-x64-cdboot
@@ -922,12 +942,19 @@ coreutils-single = "uutils-coreutils-replace"
 #   it (it is Bluefin parity). Returns when utah-packages#238 publishes a grub2
 #   built with efi_vendor=fedora. Tracked by #253.
 #
+# ibus-rime
+#   The factory builds Dakota's Rime engine, but it requires brise, which
+#   neither enabled repository provides. Move it into [parity] once the
+#   pinned repositories can resolve it.
+#   Tracked by #1256.
+#
 # pipewire-libs-extra is supplied by the pinned September 10 factory candidate
 # and returns to the install contract (#35).
 packages = [
     "grub2-efi-x64-cdboot",
     "anaconda-live",
     "firefox",
+    "ibus-rime",
     "slitherer",
 ]
 
@@ -1075,6 +1102,9 @@ parity = [
     "libva-intel-media-driver",
     "intel-mediasdk",
     "intel-vpl-gpu-rt",
+    # ostree 2026.7 from the factory, so staged updates survive shutdown (#1853).
+    "ostree",
+    "ostree-libs",
     # The command and all seven FFmpeg libraries must remain factory builds.
     "ffmpeg-free",
     "libavcodec-free",
@@ -1088,6 +1118,8 @@ parity = [
     "totem-pl-parser",
     "gstreamer1-plugin-openh264",
     "openh264",
+    "ibus-typing-booster",
+    "emoji-picker",
     # Bluefin tools consumed from the pinned factory (#263, #388, #392).
     "power-profiles-daemon",
     "thermald",
@@ -1136,9 +1168,6 @@ parity = [
     "kmscon",
     "kmscon-pango",
     "sudo-rs",
-    "uutils-coreutils",
-    "uutils-coreutils-replace",
-    "gnu-env",
     "cifs-utils",
     "rpcbind",
     "autofs",

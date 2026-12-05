@@ -157,27 +157,6 @@ if [ -f "${IMAGE_INFO_SH}" ]; then
         exit 1
     fi
 fi
-# Non-interactive login shells (notably GDM's) source /etc/profile too: keep
-# uwelcome from activating the desktop portal outside interactive shells.
-UWELCOME_SH=/etc/profile.d/uwelcome.sh
-if [ -f "${UWELCOME_SH}" ]; then
-    if grep -qF 'case $- in' "${UWELCOME_SH}"; then
-        : already patched
-    elif grep -qF 'UWELCOME_SHOWN' "${UWELCOME_SH}"; then
-        sed -i '1a\
-\
-# GDM sources /etc/profile before graphical-session.target is active.\
-# Avoid portal activation and exporting UWELCOME_SHOWN into the desktop.\
-# Only interactive shells should run the greeting.\
-case $- in\
-    *i*) ;;\
-    *) return 0 ;;\
-esac' "${UWELCOME_SH}"
-    else
-        echo "ERROR: ${UWELCOME_SH} changed upstream -- re-fit the interactive-shell guard" >&2
-        exit 1
-    fi
-fi
 # Utah's bling.sh, bling.fish and ublue-bling are bluefin-cli shims
 # (projectbluefin/common#1719). Only Common's versions read these helpers;
 # bluefin-cli's init script keeps bash-preexec armed itself.
@@ -207,7 +186,7 @@ rm -f /usr/share/applications/syncthing-start.desktop \
 # new descriptor deserves a look before it ships.
 FLATHUB_REPO_SHA256=3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a
 install -d -m0755 /etc/flatpak/remotes.d
-curl --fail --retry 3 --silent --show-error \
+curl --fail --retry 5 --retry-all-errors --silent --show-error \
     --output /tmp/flathub.flatpakrepo \
     https://dl.flathub.org/repo/flathub.flatpakrepo
 echo "${FLATHUB_REPO_SHA256}  /tmp/flathub.flatpakrepo" | sha256sum --check --strict
@@ -230,6 +209,11 @@ grep -qx 'DeployCollectionID=org.flathub.Stable' /etc/flatpak/remotes.d/flathub.
 # the factory's dakota-config-flatpak-apps). The desktop contract's [flatpak]
 # apps list fails the build if it is missing.
 SYSTEM_FLATPAKS=/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile
+# Match Common's removal of Simple Scan while the pinned Common image still
+# ships the older Brewfile (projectbluefin/common#1797).
+if [ -f "${SYSTEM_FLATPAKS}" ]; then
+    sed -i '/^flatpak "org\.gnome\.SimpleScan"$/d' "${SYSTEM_FLATPAKS}"
+fi
 if [ -f "${SYSTEM_FLATPAKS}" ] && ! grep -qxF 'flatpak "io.github.maniacx.BudsLink"' "${SYSTEM_FLATPAKS}"; then
     echo 'flatpak "io.github.maniacx.BudsLink"' >>"${SYSTEM_FLATPAKS}"
 fi
@@ -360,14 +344,17 @@ if [ -f "${PASSWD_PAM}" ]; then
     fi
 fi
 
-# uutils is coreutils and sudo-rs is sudo, as on Dakota (#1229;
-# docs/skills/desktop-contract/references/sudo-rs-uutils.md).
+# sudo-rs is sudo, as on Dakota (#1229;
+# docs/skills/desktop-contract/references/sudo-rs.md).
 #
-# uutils-coreutils-replace replaced coreutils-single in the package
-# transaction ([swap] in packages/utah.toml): the GNU names link to uutils,
-# except env, which gnu-env keeps GNU's for pkexec (Dakota's reason).
-[ "$(readlink /usr/bin/ls)" = uutils-coreutils ]
-[ "$(rpm -qf --queryformat '%{NAME}' /usr/bin/env)" = gnu-env ]
+# cp stays GNU's and uutils is not in the image (Homebrew ships it, #1433).
+# bootupd installs GRUB with `cp -a` onto the vfat ESP; GNU cp skips the
+# xattrs vfat cannot hold, uutils cp fails with EOPNOTSUPP, and every bootc
+# install of the image then fails (#1431).
+if [ "$(readlink /usr/bin/cp)" = uutils-coreutils ]; then
+    echo "ERROR: /usr/bin/cp is uutils; bootupd cannot copy GRUB to the ESP with it (#1431)" >&2
+    exit 1
+fi
 
 # sudo-rs needs C sudo's /etc/pam.d/sudo and sudo-i, /etc/sudoers and
 # sudoers.d, so C sudo stays installed (sudo-rs Requires it), as Dakota

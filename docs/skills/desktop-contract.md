@@ -1,7 +1,7 @@
 ---
 name: desktop-contract
 version: "1.0"
-last_updated: "2026-11-16"
+last_updated: "2026-11-27"
 id: desktop-contract
 one_line_purpose: Maintain Bluefin Utah identity, Bluefin desktop defaults, and first-boot Flatpak policy.
 entry_point: docs/skills/desktop-contract.md
@@ -82,7 +82,7 @@ The TOML's sections are the contract's table of contents:
   `systemctl preset-all`, and the contract's `enabled`/`disabled` lists assert key units in the image.
   [Dakota service presets](desktop-contract/references/dakota-services.md): the policy, user units, re-measuring.
   The Secret Service is oo7, not gnome-keyring ([oo7](desktop-contract/references/oo7.md), #1227).
-  uutils is coreutils (RPM swap, `env` stays GNU) and sudo-rs is `sudo` over C sudo's PAM and sudoers ([sudo-rs and uutils](desktop-contract/references/sudo-rs-uutils.md), #1229).
+  sudo-rs is `sudo` over C sudo's PAM and sudoers; coreutils stay GNU's (bootupd needs GNU `cp`) and uutils comes from Homebrew, `brew install uutils-coreutils` ([sudo-rs](desktop-contract/references/sudo-rs.md), #1229, #1433).
   Update policy delegates background updates to `uupd.timer`; `bootc-fetch-apply-updates.timer` and
   `bootc-fetch-apply-updates.service` are masked in `/etc` and `/usr/lib` (and disabled in
   `85-utah-desktop.preset`) so cross-vendor `/etc` 3-way merges (e.g. switching from Bluefin) do not
@@ -95,7 +95,7 @@ The TOML's sections are the contract's table of contents:
   `/usr/libexec/ublue-booted-image` falls back to.
   `configure-services.sh` applies [Dakota's edits to Common](desktop-contract/references/dakota-common-edits.md)
   (month units, weekly stats, Ghostty theme, logos; #1266),
-  patches `uwelcome.sh` (non-interactive shells skip the greeting), removes the bling helpers bluefin-cli replaces ([terminal experience](desktop-contract/references/bluefin-cli.md)), checks image-info ([bootc compatibility](desktop-contract/references/image-info.md)), and applies [Dakota's desktop defaults](desktop-contract/references/dakota-desktop-defaults.md).
+  removes the bling helpers bluefin-cli replaces ([terminal experience](desktop-contract/references/bluefin-cli.md)), checks image-info ([bootc compatibility](desktop-contract/references/image-info.md)), and applies [Dakota's desktop defaults](desktop-contract/references/dakota-desktop-defaults.md).
 
   bootc applies presets on first boot, so a unit's state comes from the
   presets, never from a build-time `systemctl enable` (#98: `flatpak-preinstall`
@@ -145,7 +145,7 @@ On a fresh installed VM, check `systemctl --user status brew-preinstall`,
 `brew list --cask chairlift`, and launch Control Center from GNOME. Confirm
 settings persist and authenticated system update staging works; static gates
 prove image wiring, not a completed first-login download or GUI behavior.
-Homebrew native compilation invariants, the `/home` bind mount and the brew prefix, and the polkit update-staging path are in the
+Homebrew native compilation invariants, the `/home` symlink and the brew prefix, and the polkit update-staging path are in the
 [ChairLift reference](desktop-contract/references/chairlift-runtime-invariants.md); `packages/base.toml` `[fedora]` retains `make`, `gcc`, `gcc-c++`.
 
 ## NoNewPrivileges and SELinux domain transitions
@@ -206,6 +206,9 @@ one is pending a composefs boot check (see below):
   contract. Not yet boot-verified: on a composefs VM, confirm
   `systemctl show -p ActiveState,ConditionResult systemd-remount-fs` reports
   `inactive`/`no` and `systemctl is-system-running` reports `running`.
+- `nvidia-cdi-refresh.{service,path}` failed (`start-limit-hit`) on the NVIDIA flavors with no NVIDIA GPU (E2E run 45918946265):
+  `system_files/nvidia/.../nvidia-cdi-refresh.service.d/10-utah-require-gpu.conf` skips, not fails, the unit unless a PCI device
+  `nvidia.ko` binds is present; its header says why (not `/dev/nvidiactl`: the unit creates it). Not yet boot-verified on an image.
 
 When something new appears in `journalctl -b -p err` on a fresh VM, treat it
 the same way rather than filtering it out of the report.
@@ -235,13 +238,12 @@ covers the missing-remote case.
 
 This rule is enforced, not just documented:
 `tests/test_systemd_exit_tolerance.py` scans every unit shipped under
-`system_files/` and `iso/live/` and fails if one carries a
+`system_files/` and `iso/raw/` and fails if one carries a
 `SuccessExitStatus=`, an unprefixed `remote-delete`, or a `--force` on one. It
 runs inside `just test`, which `just check` invokes, so the `--force` variant
 of a `remote-delete` fails the build instead of waiting to be caught in review.
 The scan covers unit files only: a shell script may still use `--force` on a
-throwaway remote it created itself, as `iso/live/src/install-flatpaks.sh` does
-for the live image's own `installer-local` remote.
+throwaway remote it created itself.
 
 ## GNOME extensions are pinned submodules
 
@@ -491,7 +493,7 @@ The daemon (`fwupd.service`) is unaffected: it runs as root with no
 `DynamicUser=` and uses `CacheDirectory=fwupd`, so its cache lives under
 `/var/cache/fwupd` directly with no dynamic-user migration path. Firmware
 flashing still goes through the daemon, which keeps its existing root
-lifecycle. The pairing is asserted by `FwupdRefreshDropInTests` in `tests/test_desktop_contract.py`.
+lifecycle. The pairing is asserted by `FwupdRefreshDropInTests` in `tests/test_desktop_contract_service_edits.py`.
 
 ## Verification
 

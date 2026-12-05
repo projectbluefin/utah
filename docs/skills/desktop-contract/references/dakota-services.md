@@ -105,8 +105,8 @@ they are harmless: `ratbagd.service` (D-Bus alias), `selinux-check-proper-disabl
 `nvmf-autoconnect.service`, `nvmefc-boot-connections.service`,
 `systemd-imdsd.socket`, `speech-dispatcherd.service` (#1271, #1272),
 `bluefin-migrate-var-home-passwd.service`
-(Dakota's legacy `/var/home` passwd migration for the `/home` bind mount,
-#1234), `vmtoolsd.service` and `qemu-guest-agent.service` (#1232),
+(Dakota's legacy `/var/home` passwd migration, #1234; the `/home` bind
+mount itself is not shipped), `vmtoolsd.service` and `qemu-guest-agent.service` (#1232),
 and `nfs-client.target` (#1269).
 `[services].disabled` holds the network servers, sysstat, libvirt's sockets,
 mdadm's timers, `systemd-homed-firstboot.service`, and the units
@@ -231,5 +231,5 @@ Run `systemctl --root=/ preset-all` inside both images and diff
 leaves on needs nothing; a unit that must stay off needs a `disable` line in
 the right file and an entry in `[services].disabled`.
 
-`ServiceMaskParityTests` in `tests/test_desktop_contract.py` resolves every
+`ServiceMaskParityTests` in `tests/test_desktop_contract_services.py` resolves every
 contract unit against the preset files the way systemd does.

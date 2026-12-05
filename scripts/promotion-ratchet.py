@@ -15,16 +15,17 @@ Which commit is behind a published image
 ----------------------------------------
 Every build bakes `org.opencontainers.image.version=testing-<yyyymmdd>-<sha>`
 into the image config (Justfile `build-ghcr`) and publishes the image under the
-same tag. That tag is the commit-addressed name of the image. The image's own
-`org.opencontainers.image.revision` and `vcs-ref` labels are NOT usable: they
-are inherited from the Hummingbird base image and identical across Utah commits.
+same tag. That tag is the commit-addressed name of the image. New images also carry
+the building commit in `org.opencontainers.image.revision`; older images keep a
+revision inherited from the Hummingbird base, identical across Utah commits, and
+`vcs-ref` is still inherited. This script reads only the `version` label.
 The label travels with the digest, so it still resolves after the dated tag has
 been re-pushed by a same-day rebuild; the dated tag is checked as corroboration.
 
 Subcommands (each writes `key=value` lines to $GITHUB_OUTPUT when it is set):
 
     decide        may the tested digests become :testing?   action=promote|noop|refuse
-    record        publish per-digest E2E success (LUKS, production ISO and
+    record        publish per-digest E2E success (gnome-setup install and
                   testsuite) as commit statuses
     release-gate  require that evidence for what :testing points at; emit the
                   `variants` JSON that retags the commit-addressed tags to :stable
@@ -360,7 +361,7 @@ def record(
                 continue
             github.post_status(tested_sha, context, entry["digest"], run_url)
             lines.append(f"{image}: recorded {context} success for {entry['digest']} on {tested_sha[:7]}")
-    aggregate = f"LUKS + production ISO + testsuite passed for {len(entries)} digest(s)"
+    aggregate = f"gnome-setup install + testsuite passed for {len(entries)} digest(s)"
     if not _has_evidence(existing, EVIDENCE_CONTEXT, aggregate):
         github.post_status(tested_sha, EVIDENCE_CONTEXT, aggregate, run_url)
     return lines
@@ -374,6 +375,22 @@ def _has_evidence(statuses: list[dict], context: str, description: str) -> bool:
         and s.get("creator") == ACTIONS_BOT
         for s in statuses
     )
+
+
+def require_status(image: str, digest: str, ref: str, registry: Registry, github: GitHub) -> Commit:
+    """Require the existing trusted, per-digest gates without consulting a tag."""
+    if not DIGEST_RE.fullmatch(digest) or ref != f"{_image_base(ref)}@{digest}":
+        raise PromotionError("evidence requires an exact digest reference")
+    commit = commit_behind(ref, registry, github)
+    statuses = github.statuses(commit.sha)
+    for base_context in (EVIDENCE_CONTEXT, TESTSUITE_CONTEXT):
+        context = f"{base_context}/{image}"
+        if not _has_evidence(statuses, context, digest):
+            raise PromotionError(
+                f"no green E2E evidence for {image}@{digest}: commit {commit.sha[:7]} has no "
+                f"successful {context} status recorded by {ACTIONS_BOT} for that digest"
+            )
+    return commit
 
 
 def release_gate(
@@ -397,15 +414,7 @@ def release_gate(
         digest = registry.digest(f"{base}:{source_tag}")
         if digest is None:
             raise PromotionError(f"{base}:{source_tag} does not exist; nothing to release")
-        commit = commit_behind(f"{base}@{digest}", registry, github)
-        statuses = github.statuses(commit.sha)
-        for base_context in (EVIDENCE_CONTEXT, TESTSUITE_CONTEXT):
-            context = f"{base_context}/{image}"
-            if not _has_evidence(statuses, context, digest):
-                raise PromotionError(
-                    f"no green E2E evidence for {image}@{digest}: commit {commit.sha[:7]} has no "
-                    f"successful {context} status recorded by {ACTIONS_BOT} for that digest"
-                )
+        commit = require_status(image, digest, f"{base}@{digest}", registry, github)
         named = registry.digest(f"{base}:{commit.version}")
         if named != digest:
             raise PromotionError(

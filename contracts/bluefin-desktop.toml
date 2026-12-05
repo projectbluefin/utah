@@ -86,6 +86,8 @@ fedora-version = '^\d+$'
 
 [configuration]
 files = [
+  # Runtime helper for Secure Boot status and TPM unlock recovery.
+  "/usr/libexec/utah-secure-boot",
   # wget2-wget supplies the traditional command as a link to wget2.
   "/usr/bin/wget",
   "/usr/bin/wget2",
@@ -151,11 +153,6 @@ files = [
   # reconfigure", and degrades the boot. The drop-in adds ConditionPathIsReadWrite=/
   # so the unit is skipped, not failed. #585.
   "/usr/lib/systemd/system/systemd-remount-fs.service.d/10-utah-composefs-skip.conf",
-  # projectbluefin-countme.service.d/10-utah-burst-tolerance.conf. The daily
-  # ping exits 0 per start, but harness-driven bursts (test unmask/reload
-  # loops) trip systemd's default start limit and leave a failed unit that
-  # fails the health check. The drop-in widens the burst window; #741.
-  "/usr/lib/systemd/system/projectbluefin-countme.service.d/10-utah-burst-tolerance.conf",
   # Dakota desktop parity (#675): first-boot install-date stamping and the
   # booted-image snapshot for fastfetch, plus the one-shot removal of the live
   # ISO's installer Flatpak, all from dakota-config-firstboot-date (#1265).
@@ -163,6 +160,9 @@ files = [
   # ublue-firstboot-date.path, #1228).
   "/usr/lib/systemd/system/ublue-firstboot-date.path",
   "/usr/lib/systemd/system/ublue-firstboot-date.service",
+  # Utah's descriptions of the two install-date units (file_contains below).
+  "/usr/lib/systemd/system/ublue-firstboot-date.path.d/10-utah-description.conf",
+  "/usr/lib/systemd/system/ublue-firstboot-date.service.d/10-utah-description.conf",
   "/usr/bin/ublue-firstboot-date",
   "/usr/lib/systemd/system/ublue-booted-image.service",
   "/usr/bin/ublue-booted-image-sync",
@@ -181,6 +181,9 @@ files = [
   "/usr/bin/ublue-image-info.sh",
   "/usr/libexec/ublue-booted-image",
   "/etc/profile.d/uwelcome.sh",
+  # Common's countme unit carries the start limits (#741) Utah once added by
+  # drop-in; file_contains below fails the build if Common drops them.
+  "/usr/lib/systemd/system/projectbluefin-countme.service",
   "/etc/skel/.config/ghostty/config.ghostty",
   # Dakota's key remapper and its uinput helper (#1222): kanata's opt-in unit
   # and preset, and ydotool's uinput udev rule and modules-load drop-in.
@@ -198,6 +201,8 @@ files = [
   "/usr/share/xdg-desktop-portal/portals/oo7-portal.portal",
   "/usr/bin/oo7-cli",
   "/etc/pam.d/passwd",
+  # gdm 51's login stack, which unlocks the oo7 keyring (file_contains below).
+  "/usr/lib/pam.d/gdm-password",
   "/usr/share/xdg-desktop-portal/gnome-portals.conf",
   # kmscon on the VTs, as gnome-build-meta gnomeos-deps/kmscon.bst ships it
   # (#1237): Adwaita Mono font config and gdm's hand-over of tty1.
@@ -206,14 +211,10 @@ files = [
   "/usr/lib64/kmscon/mod-pango.so",
   "/etc/kmscon/kmscon.conf",
   "/usr/lib/systemd/system/gdm.service.d/kmscon.conf",
-  # uutils is coreutils and sudo-rs is sudo, as on Dakota (#1229).
-  # uutils-coreutils-replace links the GNU names (and Dakota's uutils-<prog>
-  # names) to uutils; gnu-env keeps /usr/bin/env. sudo-rs is /usr/bin/sudo and
-  # reads C sudo's PAM stacks (sudo, and sudo-i for `sudo -i`) and sudoers.
+  # sudo-rs is sudo, as on Dakota (#1229), and reads C sudo's PAM stacks
+  # (sudo, and sudo-i for `sudo -i`) and sudoers. coreutils stay GNU's, whose
+  # cp bootupd needs on the ESP; uutils comes from Homebrew (#1433).
   # configure-services.sh fails the build if a link or label is wrong.
-  "/usr/bin/uutils-coreutils",
-  "/usr/bin/uutils-ls",
-  "/usr/bin/uu_ls",
   "/usr/bin/env",
   "/usr/bin/sudo-rs",
   "/etc/pam.d/sudo",
@@ -255,11 +256,10 @@ files = [
   "/usr/lib/systemd/system/var-swap-swapfile.swap",
   "/usr/lib/systemd/system/swap.target.wants/var-swap-swapfile.swap",
   "/usr/share/selinux/packages/utah-swapfile.cil",
-  # Dakota's /home bind mount (elements/bluefin/bindmounts.bst) and the
-  # passwd migration for legacy /var/home fields (migrate-var-home-passwd.bst),
-  # #1234. home.mount is wanted statically by local-fs.target.
-  "/usr/lib/systemd/system/home.mount",
-  "/usr/lib/systemd/system/local-fs.target.wants/home.mount",
+  # Dakota's passwd migration for legacy /var/home fields
+  # (migrate-var-home-passwd.bst, #1234). Dakota's /home bind mount is not
+  # shipped: /home stays the var/home symlink, see
+  # tests/test_upgrades_keep_home_paths_working.py.
   "/usr/libexec/bluefin-migrate-var-home-passwd",
   "/usr/lib/systemd/system/bluefin-migrate-var-home-passwd.service",
   "/usr/lib/systemd/system-preset/80-bluefin-migrate-var-home-passwd.preset",
@@ -267,6 +267,8 @@ files = [
   "/usr/libexec/dakota-devmode",
   # GNOME OS firewall zone and fallback DNS (gnome-os-config subpackages).
   "/usr/lib/firewalld/zones/lax.xml",
+  # The lax zone as default; configure-services.sh edits this file.
+  "/etc/firewalld/firewalld.conf",
   "/usr/lib/systemd/resolved.conf.d/50-gnome-os-fallback-dns.conf",
   "/usr/share/polkit-1/rules.d/org.freedesktop.NetworkManager.rules",
   # Dakota's elements/bluefin/uupd.bst: the update units, user-startable
@@ -290,6 +292,8 @@ files = [
   # shipped and enabled by the nerd-fonts-symbols package (#1240).
   "/usr/share/fontconfig/conf.avail/10-nerd-font-symbols.conf",
   "/etc/fonts/conf.d/10-nerd-font-symbols.conf",
+  # authselect's nsswitch.conf, switched to mDNS for .local names (#499).
+  "/etc/nsswitch.conf",
 ]
 
 [configuration.file_contains]
@@ -367,6 +371,12 @@ files = [
 # /etc/profile too, so uwelcome must only greet interactive shells.
 "/etc/profile.d/uwelcome.sh" = [
   "case $- in",
+]
+# Burst tolerance (#741): harness-driven start bursts must not trip systemd's
+# default start limit and leave a failed unit. Common ships the widened window.
+"/usr/lib/systemd/system/projectbluefin-countme.service" = [
+  "StartLimitBurst=20",
+  "StartLimitIntervalSec=120",
 ]
 "/etc/profile.d/bluefin-shell-defaults.sh" = [
   ": \"${BLUEFIN_SHELL_ENABLE_MOTD:=0}\"",
@@ -544,12 +554,10 @@ remote_url = "https://dl.flathub.org/repo/"
 apps = [
   "be.alexandervanhee.gradia",
   "com.github.PintaProject.Pinta",
-  "com.github.tchx84.Flatseal",
   "com.mattjakeman.ExtensionManager",
   "com.ranfdev.DistroShelf",
   "io.github.flattool.Ignition",
   "io.github.kolunmi.Bazaar",
-  "io.gitlab.adhami3310.Impression",
   "io.missioncenter.MissionCenter",
   "org.gnome.Calculator",
   "org.gnome.Calendar",
@@ -565,7 +573,6 @@ apps = [
   "org.gnome.NautilusPreviewer",
   "org.gnome.Papers",
   "org.gnome.Showtime",
-  "org.gnome.SimpleScan",
   "org.gnome.Snapshot",
   "org.gnome.Decibels",
   "org.gnome.TextEditor",
@@ -575,17 +582,7 @@ apps = [
   "org.gnome.font-viewer",
   "org.gtk.Gtk3theme.adw-gtk3",
   "org.gtk.Gtk3theme.adw-gtk3-dark",
-  # Spelled lower-case because Bluefin's Brewfile spells it that way. Flathub's
-  # application id is org.mozilla.Thunderbird, so this looks like a typo
-  # upstream -- but this list is a parity assertion against their Brewfile, not
-  # against Flathub, and correcting it here would report drift that is not
-  # ours. Follow it back if Thunderbird turns out not to install.
-  #
-  # The comparison is order-sensitive, so this list is in Brewfile order, not
-  # sorted: thunderbird precedes firefox there.
-  "org.mozilla.thunderbird",
   "org.mozilla.firefox",
-  "page.tesk.Refine",
   # Not in common's Brewfile: configure-services.sh appends it, as Dakota does
   # (projectbluefin/dakota elements/bluefin/common.bst).
   "io.github.maniacx.BudsLink",
@@ -647,7 +644,7 @@ enabled = [
   "avahi-daemon.service",
   "avahi-daemon.socket",
   "bluetooth.service",
-  # Rewrites legacy /var/home passwd fields before any login (#1234).
+  # Rewrites legacy /var/home passwd fields to /home before any login (#1234).
   "bluefin-migrate-var-home-passwd.service",
   # VM guest agents, enabled as on Dakota (80-open-vm-tools.preset and its
   # qemu-guest-agent unit); each starts only on its hypervisor (#1232).

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JUST_DIR = ROOT / "system_files/shared/usr/share/ublue-os/just"
 RECIPES = JUST_DIR / "60-custom.just"
 # Dakota's recipe files Utah ships in place of Common's (#1231).
-DAKOTA_RECIPES = [JUST_DIR / name for name in ("default.just", "system.just", "flutter.just")]
+DAKOTA_RECIPES = [JUST_DIR / name for name in ("default.just", "system.just")]
 BASELINE = ROOT / "baselines/utah/rpms.tsv"
 
 
@@ -121,8 +121,8 @@ class UjustOverridesTests(unittest.TestCase):
             self.mock(name, f'echo "{name}" >> "$CALLS"; exit 99')
         self.mock("curl", 'echo "curl $*" >> "$CALLS"; echo \'{"body":"# Release notes"}\'')
         # Common's entry imports its recipe files, then 60-custom.just, at the
-        # same depth. Utah ships Dakota's default.just, system.just and
-        # flutter.just over Common's; changelog.just stays Common's, mocked
+        # same depth. Utah ships Dakota's default.just and system.just
+        # over Common's; changelog.just stays Common's, mocked
         # here with the recipe Utah overrides.
         common_recipes = self.root / "changelog.just"
         common_recipes.write_text("changelogs:\n    exit 99\n")
@@ -233,15 +233,48 @@ class UjustOverridesTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
 
-    def test_secure_boot_recipes_point_at_1225_without_privileged_calls(self):
-        for recipe in ("enroll-secure-boot-key", "secure-boot-status",
-                       "check-anticheat", "reseal-tpm-unlock"):
+    def setup_secure_boot_helper(self):
+        # The recipes exec /usr/libexec/utah-secure-boot, which the
+        # image's Containerfile installs from scripts/secure-boot.sh.
+        # UTAH_SECURE_BOOT replaces that path so the wiring -- recipe to
+        # subcommand -- is what these assertions see; the script's own
+        # behaviour is covered by tests/test_secure_boot.py.
+        helper = self.bin / "secure-boot-helper"
+        helper.write_text('#!/usr/bin/bash\necho "secure-boot $*" >> "$CALLS"\n'
+                          'echo "helper $1"\n')
+        helper.chmod(0o755)
+        self.env["UTAH_SECURE_BOOT"] = str(helper)
+
+    def test_secure_boot_reports_run_the_shipped_helper(self):
+        self.setup_secure_boot_helper()
+        for recipe, action in (("secure-boot-status", "status"),
+                               ("check-anticheat", "anticheat")):
             with self.subTest(recipe=recipe):
                 result = self.run_recipe(recipe)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("projectbluefin/utah", result.stderr)
-                self.assertIn("1225", result.stderr)
-                self.assertEqual(self.calls(), "")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, f"helper {action}\n")
+        self.assertEqual(self.calls(), "secure-boot status\nsecure-boot anticheat\n")
+
+    def test_reseal_tpm_unlock_runs_the_shipped_helper(self):
+        self.setup_secure_boot_helper()
+        result = self.run_recipe("reseal-tpm-unlock")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), "secure-boot reseal\n")
+
+    def test_enroll_secure_boot_key_refuses_and_names_the_upstream_route(self):
+        # Utah has no key of its own: enrollment must stay impossible rather
+        # than point at Dakota's key or a MOK Utah does not ship.
+        result = self.run_recipe("enroll-secure-boot-key")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no Utah Secure Boot key to enroll", result.stderr)
+        self.assertIn("#1379", result.stderr)
+        self.assertIn("ujust secure-boot-status", result.stderr)
+        self.assertEqual(self.calls(), "")
+
+    def test_no_shipped_recipe_tells_the_user_to_enroll_a_key(self):
+        text = "".join(path.read_text() for path in DAKOTA_RECIPES + [RECIPES])
+        self.assertNotIn("mokutil --import", text)
+        self.assertNotIn("/etc/pki/akmods/certs", text)
 
     def test_network_monitoring_explains_missing_nethogs_mount(self):
         result = self.run_recipe("toggle-network-monitoring")

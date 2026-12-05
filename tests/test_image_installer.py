@@ -1,21 +1,19 @@
-"""The experimental image-based installer track (docs/adr/0001, iso/raw/).
+"""Image-installer track tests: Non-blocking, publish-track, offline Flatpak and composefs checks.
 
-Covers the medium's boot configuration and shrink plan (iso/raw/medium.py),
-the harness's per-stage results (iso/raw/raw_e2e.py), the size measurement
-(iso/raw/measure_medium.py), the comparison with the ISO/fisherman luks job
-(iso/raw/compare_paths.py), and the promise that the track never gates
-anything: image-installer.yml is not a required check, not in
-promote-to-testing's needs, and publishes nothing.
+Split from the former single tests/test_image_installer.py; see docs/adr/0001 and iso/raw/.
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import re
-import shutil
 import sys
-import tempfile
 import unittest
+from itertools import chain, repeat
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import yaml
 
@@ -34,322 +32,7 @@ def load(name, path):
 
 medium = load("raw_medium", RAW / "medium.py")
 raw_e2e = load("raw_e2e", RAW / "raw_e2e.py")
-measure_medium = load("measure_medium", RAW / "measure_medium.py")
-compare = load("compare_paths", RAW / "compare_paths.py")
-
-ENTRY = """title Fedora Linux 44 (Utah) (ostree:0)
-version 1
-options root=UUID=8f3e rw boot=UUID=1b2c rhgb quiet ostree=/ostree/boot.1/default/abc/0
-linux /ostree/default-abc/vmlinuz-7.0
-initrd /ostree/default-abc/initramfs-7.0.img
-"""
-
-
-class LiveEntryTests(unittest.TestCase):
-    def test_live_entry_boots_read_only_with_the_live_karg_first(self):
-        live = medium.live_entry(ENTRY, ["utah.live.debug"])
-        self.assertIn("title Utah Live (try or install)\n", live)
-        self.assertIn("version 1001\n", live)
-        options = next(line for line in live.splitlines() if line.startswith("options "))
-        words = options.split()[1:]
-        self.assertNotIn("rw", words)
-        self.assertEqual(words[-3:], ["ro", "utah.live", "utah.live.debug"])
-        self.assertIn("rhgb", words)
-        self.assertIn("linux /ostree/default-abc/vmlinuz-7.0\n", live)
-
-    def test_live_entry_never_duplicates_the_karg(self):
-        twice = medium.live_entry(medium.live_entry(ENTRY))
-        self.assertEqual(twice.count("utah.live"), 1)
-
-    def test_an_entry_without_options_is_rejected(self):
-        with self.assertRaises(ValueError):
-            medium.live_entry("title x\nversion 1\n")
-
-
-class GrubenvTests(unittest.TestCase):
-    def test_grubenv_is_one_padded_block_defaulting_to_the_live_entry(self):
-        current = "# GRUB Environment Block\nboot_success=1\nsaved_entry=old\n" + "#" * 900
-        env = medium.grubenv(current, "utah-live")
-        self.assertEqual(len(env), medium.GRUBENV_SIZE)
-        self.assertTrue(env.startswith(medium.GRUBENV_HEADER))
-        body = [line for line in env.split("\n") if line and not line.startswith("#")]
-        self.assertEqual(body, ["boot_success=1", "saved_entry=utah-live"])
-
-
-TABLE = {"partitiontable": {"label": "gpt", "sectorsize": 512, "partitions": [
-    {"node": "/dev/loop0p1", "start": 2048, "size": 2048},
-    {"node": "/dev/loop0p2", "start": 4096, "size": 1048576},
-    {"node": "/dev/loop0p3", "start": 1052672, "size": 2097152},
-    {"node": "/dev/loop0p4", "start": 3149824, "size": 47181790},
-]}}
-
-
-ESP_TYPE = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
-LINUX_FS_TYPE = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
-ROOT_X86_64_TYPE = "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"
-
-
-class MediumContractTests(unittest.TestCase):
-    """The medium layout and kargs an encrypted, graphical install needs."""
-
-    def test_esp_then_a_separate_boot_then_root_last(self):
-        names = [name for name, _, _ in medium.LAYOUT]
-        types = {name: ptype for name, ptype, _ in medium.LAYOUT}
-        sizes = {name: size for name, _, size in medium.LAYOUT}
-        # build-raw-image.sh formats p2, p3 and p4 as vfat, ext4 and btrfs.
-        self.assertEqual(names.index("EFI-SYSTEM"), 1)
-        self.assertEqual(names.index("boot"), 2)
-        self.assertEqual(names[-1], "root")
-        self.assertEqual(types["EFI-SYSTEM"], ESP_TYPE)
-        self.assertEqual(sizes["EFI-SYSTEM"], "512MiB")
-        # GRUB reads /boot unencrypted; install.sh encrypts only the root.
-        self.assertEqual(types["boot"], LINUX_FS_TYPE)
-        self.assertEqual(sizes["boot"], "1GiB")
-        # Root takes the rest, so the installer can grow it and shrinking can cut after it.
-        self.assertEqual(types["root"], ROOT_X86_64_TYPE)
-        self.assertIsNone(sizes["root"])
-
-    def test_the_sfdisk_script_is_the_layout(self):
-        script = medium.sfdisk_script().splitlines()
-        self.assertEqual(script[0], "label: gpt")
-        self.assertEqual(script[2], f'size=512MiB, type={ESP_TYPE}, name="EFI-SYSTEM"')
-        self.assertEqual(script[-1], f'type={ROOT_X86_64_TYPE}, name="root"')
-
-    def test_the_deployment_boots_into_the_graphical_splash(self):
-        self.assertIn("rhgb", medium.INSTALL_KARGS)
-        self.assertIn("quiet", medium.INSTALL_KARGS)
-        self.assertNotIn("utah.live", medium.INSTALL_KARGS)
-
-    def test_the_build_script_takes_both_from_medium_py(self):
-        build = (RAW / "build-raw-image.sh").read_text()
-        self.assertIn('medium.py" layout | sfdisk', build)
-        self.assertIn('medium.py" install-kargs', build)
-        self.assertNotIn("label: gpt", build)
-        self.assertNotIn("--karg rhgb", build)
-        self.assertIn('mkfs.fat -F 32 -n EFI-SYSTEM "${LOOP}p2"', build)
-        self.assertIn('mkfs.ext4 -q -L boot "${LOOP}p3"', build)
-        self.assertIn('mkfs.btrfs -q -L root "${LOOP}p4"', build)
-
-
-class ShrinkPlanTests(unittest.TestCase):
-    def test_root_is_cut_to_the_filesystem_rounded_to_a_mebibyte(self):
-        number, sectors, image = medium.shrink_plan(TABLE, 7 * 2**30 + 1)
-        self.assertEqual(number, 4)
-        self.assertEqual(sectors % 2048, 0)
-        self.assertGreaterEqual(sectors * 512, 7 * 2**30 + 1)
-        self.assertLess(sectors * 512, 7 * 2**30 + 2**20 + 1)
-        self.assertEqual(image, (3149824 + sectors) * 512 + medium.GPT_TAIL_BYTES)
-
-    def test_a_filesystem_larger_than_its_partition_is_an_error(self):
-        with self.assertRaises(ValueError):
-            medium.shrink_plan(TABLE, 47181790 * 512 + 2**20)
-
-    @unittest.skipUnless(shutil.which("sfdisk"), "sfdisk not installed")
-    def test_the_cut_medium_keeps_a_valid_gpt(self):
-        """Run 44874576635: truncating without rewriting the GPT left no partitions."""
-        import subprocess
-        with tempfile.TemporaryDirectory() as tmp:
-            raw = Path(tmp, "m.raw")
-            with open(raw, "wb") as f:
-                f.truncate(24 * 2**30)
-            layout = ('label: gpt\nsize=1MiB, type=21686148-6449-6E6F-744E-656564454649\n'
-                      'size=512MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\n'
-                      'size=1GiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4\n'
-                      'type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709, name="root"\n')
-            run = lambda *a, **k: subprocess.run(["sfdisk", *a], check=True, capture_output=True, text=True, **k).stdout  # noqa: E731
-            run("-q", str(raw), input=layout)
-            number, sectors, size = medium.shrink_plan(json.loads(run("--json", str(raw))), 8 * 2**30)
-            new = medium.shrunk_dump(run("--dump", str(raw)), number, sectors)
-            with open(raw, "r+b") as f:
-                f.truncate(size)
-            run("-q", "--no-reread", "--wipe", "never", "--wipe-partitions", "never", str(raw), input=new)
-            table = json.loads(run("--json", str(raw)))["partitiontable"]
-            self.assertEqual(table["label"], "gpt")
-            self.assertEqual(int(table["partitions"][-1]["size"]), sectors)
-            self.assertLess(int(table["lastlba"]), size // 512)
-
-    def test_shrunk_dump_needs_the_partition(self):
-        with self.assertRaises(ValueError):
-            medium.shrunk_dump("label: gpt\nx1 : start= 1, size= 2, type=a\n", 4, 8)
-
-    def test_the_build_script_and_the_shrink_script_use_these_helpers(self):
-        build = (RAW / "build-raw-image.sh").read_text()
-        self.assertIn('medium.py" live-entry', build)
-        self.assertIn('medium.py" grubenv', build)
-        shrink = (RAW / "shrink-raw-image.sh").read_text()
-        self.assertIn('medium.py" shrink-plan', shrink)
-        self.assertIn('medium.py" shrunk-dump', shrink)
-        self.assertIn("--wipe-partitions never", shrink)
-        self.assertNotIn("--relocate", shrink)
-
-    def test_the_root_is_balanced_into_small_chunks_before_the_resize(self):
-        shrink = (RAW / "shrink-raw-image.sh").read_text()
-        self.assertIn('UTAH_RAW_SHRINK_CHUNK_MIB:-256', shrink)
-        sysfs = shrink.index('allocation/${kind}/chunk_size"')
-        self.assertLess(sysfs, shrink.index("btrfs balance start"))
-        self.assertLess(shrink.index("btrfs balance start"), shrink.rindex("btrfs filesystem resize"))
-
-    def test_compression_rewrites_the_files_after_the_flatpak_bake(self):
-        # ostree and flatpak fallocate their objects, and btrfs does not
-        # compress writes into preallocated extents, so compress-force on the
-        # install mount changed nothing; the shrink step rewrites the files.
-        build = (RAW / "build-raw-image.sh").read_text()
-        self.assertNotIn("compress-force", build)
-        shrink = (RAW / "shrink-raw-image.sh").read_text()
-        defrag = shrink.index('btrfs filesystem defragment -r -c"${COMPRESS%%:*}" /m')
-        self.assertLess(defrag, shrink.index("btrfs balance start"))
-        workflow = (ROOT / ".github/workflows/image-installer.yml").read_text()
-        bake = workflow.index("bash iso/raw/bake-flatpaks.sh")
-        self.assertLess(bake, workflow.rindex('UTAH_RAW_BTRFS_COMPRESS="$BTRFS_COMPRESS"'))
-        self.assertEqual(workflow.count('UTAH_RAW_BTRFS_COMPRESS="$BTRFS_COMPRESS"'), 2)
-
-
-class ResultsTests(unittest.TestCase):
-    def test_stages_pass_fail_and_not_run(self):
-        clock = iter(range(0, 1000, 10))
-        results = raw_e2e.Results("gui", clock=lambda: next(clock))
-        results.begin("live boot")
-        results.begin("install")
-        results.finish(RuntimeError("installer failed"))
-        out = results.as_dict({"x": 1})
-        self.assertEqual(out["result"], "fail")
-        self.assertEqual(out["error"], "installer failed")
-        status = {s["stage"]: s["status"] for s in out["stages"]}
-        self.assertEqual(status["live boot"], "pass")
-        self.assertEqual(status["install"], "fail")
-        self.assertEqual(status["bootc rollback"], "not run")
-        self.assertEqual([s["stage"] for s in out["stages"]], list(raw_e2e.STAGES))
-
-    def test_all_stages_passed_is_a_pass(self):
-        results = raw_e2e.Results("script")
-        for stage in raw_e2e.STAGES:
-            results.begin(stage)
-        results.finish()
-        self.assertEqual(results.as_dict()["result"], "pass")
-
-    def test_unknown_stage_names_are_rejected(self):
-        with self.assertRaises(ValueError):
-            raw_e2e.Results("gui").begin("desktop")
-
-    def test_failed_units_are_read_from_systemctl(self):
-        text = "\u25cf bootc-generic-growpart.service loaded failed failed Grow root\nfoo.mount loaded failed failed x\n"
-        self.assertEqual(raw_e2e.parse_failed_units(text), ["bootc-generic-growpart.service", "foo.mount"])
-        self.assertEqual(raw_e2e.parse_failed_units(""), [])
-
-
-LUKS_LOG = """\ufeff2026-11-20T04:35:36.3414740Z ISO ready: /home/runner/work/utah/utah/output/utah-live.iso (5.3G)
-2026-11-20T04:36:01.6028470Z === Phase 1/7: boot the live ISO ===
-2026-11-20T04:36:34.3891307Z === Phase 2/7: prove the live session reached a desktop ===
-2026-11-20T04:36:48.1857085Z === Phase 3/7: install onto an encrypted disk ===
-2026-11-20T04:44:43.1516846Z === Phase 4/7: boot the installed disk ===
-"""
-FAILED_LOG = """2026-11-21T05:10:00.4042580Z ISO ready: /x/utah-live.iso (5.3G)
-2026-11-21T05:10:27.2196484Z === Phase 1/7: boot the live ISO ===
-2026-11-21T05:10:58.4275890Z === Phase 2/7: prove the live session reached a desktop ===
-2026-11-21T05:11:12.3095662Z === Phase 3/7: install onto an encrypted disk ===
-2026-11-21T05:20:37.0384039Z ##[error]Process completed with exit code 13.
-"""
-
-
-class FishermanSideTests(unittest.TestCase):
-    def test_install_time_is_phase_three_to_phase_four(self):
-        parsed = compare.parse_luks_log(LUKS_LOG)
-        self.assertEqual(parsed["iso_size"], "5.3G")
-        self.assertEqual(compare.luks_install_seconds(parsed), (475, "pass"))
-
-    def test_a_failed_install_reports_where_and_after_how_long(self):
-        parsed = compare.parse_luks_log(FAILED_LOG)
-        self.assertEqual(parsed["error"][1], 13)
-        self.assertEqual(compare.luks_install_seconds(parsed), (565, "fail"))
-        status = [s["status"] for s in compare.luks_stages(parsed, "failure")]
-        self.assertEqual(status, ["pass", "pass", "fail", "not run", "not run", "not run", "not run"])
-
-    def test_the_luks_job_is_matched_by_image_and_digest(self):
-        digest = "sha256:" + "1c7956e2" * 8
-        jobs = [{"name": f"luks (utah-gaming, {digest}, ghcr.io/x...)"},
-                {"name": f"luks (utah, sha256:{'0' * 64}, ghcr.io/x...)"},
-                {"name": f"luks (utah, {digest}, ghcr.io/proj..."}]
-        self.assertIs(compare.match_luks_job(jobs, "utah", digest), jobs[2])
-        self.assertIsNone(compare.match_luks_job(jobs, "utah-nvidia", digest))
-
-    def test_fetch_reads_the_newest_completed_run_with_that_job(self):
-        digest = "sha256:" + "ab" * 32
-        job = {"id": 7, "name": f"luks (utah, {digest}, r)", "conclusion": "success", "html_url": "j",
-               "steps": [{"name": compare.ISO_STEP, "started_at": "2026-11-20T04:26:15Z",
-                          "completed_at": "2026-11-20T04:35:36Z"}]}
-        calls = []
-
-        def api(path, raw=False):
-            calls.append(path)
-            if path.endswith("runs?per_page=60"):
-                return {"workflow_runs": [{"id": 3, "status": "in_progress"},
-                                          {"id": 2, "status": "completed", "html_url": "r2"},
-                                          {"id": 1, "status": "completed", "html_url": "r1"}]}
-            if "/runs/2/jobs" in path:
-                return {"jobs": [{"id": 5, "name": "resolve"}]}
-            if "/runs/1/jobs" in path:
-                return {"jobs": [job]}
-            if path.endswith("/jobs/7/logs"):
-                return LUKS_LOG
-            if "/runs/1/artifacts" in path:
-                return {"artifacts": [{"name": "production-iso-utah", "size_in_bytes": 5556307570}]}
-            raise AssertionError(path)
-
-        got = compare.fetch_fisherman("o/r", "utah", digest, api=api)
-        self.assertEqual(got["run"], 1)
-        self.assertEqual(got["install_seconds"], 475)
-        self.assertEqual(got["iso_build_seconds"], 561)
-        self.assertEqual(got["production_iso_artifact_bytes"], 5556307570)
-        self.assertFalse(any("/runs/3/" in c for c in calls))
-
-
-class ComparisonTests(unittest.TestCase):
-    def test_image_side_and_markdown(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            ev, rev = Path(tmp, "ev"), Path(tmp, "rev")
-            ev.mkdir()
-            rev.mkdir()
-            results = raw_e2e.Results("gui")
-            for stage in raw_e2e.STAGES:
-                results.begin(stage)
-            results.boot("live", "Enforcing", [])
-            results.boot("first boot", "Enforcing", ["x.service"])
-            results.finish()
-            (ev / "results.json").write_text(json.dumps(results.as_dict({"gui-install-seconds-after-confirm": 145})))
-            (ev / "utah-install.log").write_text("Block copy finished in 138s\nUtah installed to /dev/vdb in 144s\n")
-            (rev / "medium.json").write_text('{"raw_apparent_bytes": 1, "raw_allocated_bytes": 1, "bootc_install_seconds": 147}')
-            size = Path(tmp, "size.json")
-            size.write_text(json.dumps({"label": "shrunk", "apparent_bytes": 8 * 2**30, "allocated_bytes": 7 * 2**30,
-                                        "formats": {"zstd-3": {"bytes": 3 * 2**30, "compress_seconds": 60.0,
-                                                               "decompress_seconds": 20.0}}}))
-            img = compare.image_metrics(ev, rev, [size], 300)
-        self.assertEqual(img["install_seconds"], 144)
-        self.assertEqual(img["block_copy_seconds"], 138)
-        self.assertEqual(img["bootc_install_seconds"], 147)
-        md = compare.render({"image": "utah", "digest": "sha256:" + "a" * 64, "image_based": img,
-                             "fisherman": None, "references": {"GNOME OS nightly": 3 * 2**30}})
-        self.assertIn("| Install time | 2 min 24 s install.sh", md)
-        self.assertIn("first boot: x.service", md)
-        self.assertIn("| shrunk | 8.00 GiB | 7.00 GiB | 3.00 GiB", md)
-        self.assertIn("no Post-Testing E2E `luks` job found", md)
-        self.assertIn("GNOME OS nightly ISO 3.00 GiB", md)
-
-
-@unittest.skipUnless(shutil.which("zstd"), "zstd not installed")
-class MeasureTests(unittest.TestCase):
-    def test_sizes_and_pack_unpack_times_are_recorded_and_packs_removed(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            raw = Path(tmp, "medium.raw")
-            with open(raw, "wb") as f:
-                f.write(b"utah" * 4096)
-                f.truncate(64 * 2**20)
-            got = measure_medium.measure(raw, ["zstd-3"], "t")
-            self.assertEqual(got["apparent_bytes"], 64 * 2**20)
-            self.assertLess(got["allocated_bytes"], got["apparent_bytes"])
-            self.assertLess(got["formats"]["zstd-3"]["bytes"], 2**20)
-            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["medium.raw"])
-            with self.assertRaises(ValueError):
-                measure_medium.measure(raw, ["gzip"])
+kernel_verity = load("kernel_verity", ROOT / "scripts/kernel_verity.py")
 
 
 class NonBlockingTrackTests(unittest.TestCase):
@@ -361,6 +44,12 @@ class NonBlockingTrackTests(unittest.TestCase):
         self.assertTrue(on["schedule"])
         self.assertIn("iso/raw/**", on["pull_request"]["paths"])
         self.assertNotIn("push", on)
+        # Called inputs carry the dispatch defaults, so a call runs the same
+        # medium (TPM, Flatpaks, compression) as the nightly run.
+        call, dispatch = on["workflow_call"]["inputs"], on["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(call), set(dispatch))
+        for name in dispatch:
+            self.assertEqual(call[name].get("default"), dispatch[name].get("default"), name)
         self.assertNotIn("merge_group", on)
 
     def test_the_track_has_no_write_permission(self):
@@ -369,28 +58,184 @@ class NonBlockingTrackTests(unittest.TestCase):
             for scope, level in (job.get("permissions") or {}).items():
                 self.assertEqual(level, "read", f"{name}: {scope}")
 
-    def test_nothing_gates_on_the_track(self):
+    def test_post_testing_gates_on_it(self):
+        # #1569: the gnome-setup install of every flavor is the install gate.
         e2e = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
-        needs = e2e["jobs"]["promote-to-testing"]["needs"]
-        self.assertFalse([n for n in needs if "image" in n or "raw" in n])
+        self.assertIn("gnome-setup", e2e["jobs"]["promote-to-testing"]["needs"])
         for other in (ROOT / ".github/workflows").glob("*.yml"):
-            if other != WORKFLOW:
+            if other not in (WORKFLOW, ROOT / ".github/workflows/post-testing-e2e.yml"):
                 self.assertNotIn("image-installer", other.read_text(), other.name)
+        lane = e2e["jobs"]["gnome-setup"]
+        self.assertEqual(lane["uses"], "./.github/workflows/image-installer.yml")
+        self.assertEqual(lane["with"], {"image_ref": "${{ matrix.ref }}"})
+        self.assertEqual(set(lane["needs"]), {"resolve", "verify-provenance"})
+        self.assertNotIn("if", lane)
+        # Every need must be a real job: a dangling one makes GitHub reject the
+        # whole workflow file and no Post-Testing E2E run starts at all.
+        for job_name, job in e2e["jobs"].items():
+            needs = job.get("needs") or []
+            needs = [needs] if isinstance(needs, str) else needs
+            self.assertLessEqual(set(needs), set(e2e["jobs"]), job_name)
+        self.assertEqual(lane["strategy"]["matrix"], "${{ fromJSON(needs.resolve.outputs.matrix) }}")
+        self.assertEqual(set(lane["permissions"].values()), {"read"})
         name = self.workflow["jobs"]["e2e"]["name"]
         self.assertNotIn("Check all testing builds successful", name)
         self.assertNotEqual(name, "contract")
 
-    def test_os_installer_is_pinned_by_commit(self):
+    def test_os_installer_is_gone(self):
+        # ADR-0001 decision 4: the fallback until gnome-setup passed the E2E.
+        for path in [WORKFLOW, *RAW.rglob("*")]:
+            if path.is_file() and "__pycache__" not in path.parts:
+                self.assertNotRegex(path.read_text(), r"(?i)os[-_]installer|OSI_REF", path.name)
+
+    def test_gnome_setup_and_systemd_are_pinned_by_commit(self):
         containerfile = (RAW / "Containerfile").read_text()
-        self.assertRegex(containerfile, r"(?m)^ARG OSI_REF=[0-9a-f]{40}$")
-        self.assertNotRegex(containerfile, r"\bgit\s+clone\b")
-        self.assertIn('test "$(git -C /src rev-parse HEAD)" = "${OSI_REF}"', containerfile)
-        self.assertRegex(containerfile, r"(?m)^ARG BUILDER_IMAGE=\S+@sha256:[0-9a-f]{64}$")
+        for ref in ("GS_REF", "SYSTEMD_REF"):
+            self.assertRegex(containerfile, rf"(?m)^ARG {ref}=[0-9a-f]{{40}}$")
+            self.assertIn(f'test "$(git -C /src rev-parse HEAD)" = "${{{ref}}}"', containerfile)
 
     def test_the_medium_is_never_uploaded(self):
         upload = next(s for s in self.workflow["jobs"]["e2e"]["steps"] if "upload-artifact" in s.get("uses", ""))
         paths = upload["with"]["path"]
-        self.assertNotRegex(paths, r"medium\.raw|\.qcow2|id_ed25519")
+        self.assertNotRegex(paths, r"medium\.(raw|iso)|\.qcow2|id_ed25519")
+
+
+class PublishTrackTests(unittest.TestCase):
+    """publish-installer.yml: ship the clean medium to ghcr, never gate on it."""
+
+    WORKFLOW = ROOT / ".github/workflows/publish-installer.yml"
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+
+    def test_it_runs_on_dispatch_and_weekly_but_not_on_push(self):
+        on = self.workflow[True]
+        self.assertIn("workflow_dispatch", on)
+        self.assertTrue(on["schedule"])
+        self.assertEqual(on["schedule"][0]["cron"], "41 9 * * 1")
+        self.assertNotIn("push", on)
+        self.assertNotIn("pull_request", on)
+        self.assertNotIn("merge_group", on)
+
+    def test_permissions_are_empty_except_the_publish_job(self):
+        self.assertEqual(self.workflow["permissions"], {})
+        for name, job in self.workflow["jobs"].items():
+            scope = job.get("permissions") or {}
+            if name == "publish":
+                self.assertEqual(scope, {"contents": "read", "packages": "write"})
+            else:
+                self.assertEqual(scope, {"contents": "read"})
+
+    def test_nothing_gates_on_the_publish_track(self):
+        e2e = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
+        needs = e2e["jobs"]["promote-to-testing"]["needs"]
+        self.assertFalse([n for n in needs if "publish" in n])
+
+    def test_the_medium_is_published_not_uploaded(self):
+        text = self.WORKFLOW.read_text()
+        self.assertIn("oras push --artifact-type application/vnd.projectbluefin.installer.medium", text)
+        self.assertNotIn("oras push --publish", text)
+        self.assertIn("ghcr.io/projectbluefin/${IMAGE}-installer", text)
+
+    def test_oras_is_pinned_to_v1_4_0(self):
+        self.assertIn("oras_1.4.0_linux_amd64.tar.gz", self.WORKFLOW.read_text())
+
+    def test_the_published_medium_is_clean_no_debug(self):
+        text = self.WORKFLOW.read_text()
+        # The E2E track bakes in a root key, sshd and debug kargs; the published
+        # medium must not.
+        self.assertNotIn("UTAH_RAW_DEBUG_SSHD", text)
+        self.assertNotIn("UTAH_RAW_SSH_PUBKEY", text)
+        self.assertNotIn("utah.live.debug", text)
+        for step in self.workflow["jobs"]["publish"]["steps"]:
+            if "build-raw-image.sh" in step.get("run", ""):
+                self.assertNotIn("UTAH_RAW_DEBUG_SSHD", step["run"])
+                self.assertNotIn("UTAH_RAW_SSH_PUBKEY", step["run"])
+
+    def test_no_other_workflow_mentions_it(self):
+        for other in (ROOT / ".github/workflows").glob("*.yml"):
+            if other.name == "publish-installer.yml":
+                continue
+            self.assertNotIn("publish-installer", other.read_text(), other.name)
+
+
+class StartupOverviewTests(unittest.TestCase):
+    def run_check(self, replies, patched=True):
+        harness = raw_e2e.Harness.__new__(raw_e2e.Harness)
+        harness.results = raw_e2e.Results("gui")
+        saved = {}
+        harness.save = saved.__setitem__
+        harness.debug_shot = lambda label: saved.__setitem__(f"{label}.png", "debug")
+        clock = [0]
+        queries = []
+        output = io.StringIO()
+
+        def run(command):
+            if command.startswith("grep -o "):
+                return raw_e2e.DOCK_PATCH_MARKER if patched else ""
+            if command.startswith("gdbus call "):
+                queries.append(command)
+                reply = next(replies)
+                if isinstance(reply, Exception):
+                    clock[0] += 5
+                    raise reply
+                return reply
+            if command.startswith("journalctl "):
+                return "shell journal tail"
+            if command == raw_e2e.SHELL_STATE:
+                return "shell state"
+            if command == raw_e2e.OVERVIEW_DIAG:
+                return "overview evidence"
+            self.fail(f"unexpected command: {command}")
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        fake_time = SimpleNamespace(time=lambda: clock[0], sleep=sleep, strftime=lambda _: "00:00:00")
+        with patch.object(raw_e2e, "time", fake_time), contextlib.redirect_stdout(output):
+            try:
+                harness.check_no_startup_overview("live", run)
+                error = None
+            except raw_e2e.Fail as exc:
+                error = str(exc)
+        return harness.results.checks["live"]["startup overview"], queries, saved, output.getvalue(), error
+
+    def test_unanswered_query_is_retried_and_closed_overview_passes(self):
+        replies = iter([raw_e2e.Fail("timeout"), "(<false>,)"])
+        problems, queries, saved, _, error = self.run_check(replies)
+        self.assertIsNone(error)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(queries), 2)
+        self.assertTrue(all("--timeout 5" in query for query in queries))
+        self.assertEqual(saved, {})
+
+    def test_open_overview_gets_twenty_seconds_after_late_first_answer(self):
+        # Five timeouts, then an answer every two seconds from the first through the deadline.
+        answered_queries = 1 + 20 // 2
+        replies = chain(repeat(raw_e2e.Fail("timeout"), 5), repeat("(<true>,)", answered_queries))
+        problems, queries, _, _, error = self.run_check(replies)
+        self.assertIn("session started in the Activities overview", error)
+        self.assertEqual(problems, ["the session started in the Activities overview"])
+        self.assertEqual(len(queries), 5 + answered_queries)
+
+    def test_unanswered_queries_fail_with_session_journal(self):
+        problems, queries, saved, output, error = self.run_check(repeat(raw_e2e.Fail("timeout")))
+        self.assertGreater(len(queries), 1)
+        self.assertIn("GNOME Shell unresponsive", error)
+        self.assertGreaterEqual(len(queries), 60 // 7)
+        self.assertEqual(saved["shell-state-live.txt"], "shell state")
+        self.assertEqual(saved["overview-timeout-live.png"], "debug")
+        self.assertEqual(problems, [error.removeprefix("live: ").removesuffix(
+            " although the image carries patches/dash-to-dock")])
+        self.assertIn("shell journal tail", output)
+        self.assertEqual(saved["overview-live.txt"], "overview evidence")
+
+    def test_open_overview_has_distinct_failure_and_unpatched_image_is_not_enforced(self):
+        problems, _, _, _, error = self.run_check(repeat("(<true>,)"))
+        self.assertIn("session started in the Activities overview", error)
+        self.assertEqual(problems, ["the session started in the Activities overview"])
+        problems, _, saved, _, error = self.run_check(repeat("(<true>,)"), patched=False)
+        self.assertIsNone(error)
+        self.assertEqual(problems, [])
+        self.assertEqual(saved["overview-live.txt"], "overview evidence")
 
 
 class OfflineFlatpakTests(unittest.TestCase):
@@ -423,11 +268,9 @@ class OfflineFlatpakTests(unittest.TestCase):
         self.assertIn("setfiles -F -r /stateroot", bake)
         self.assertNotRegex(bake, r"podman (build|commit|push)")
 
-    def test_the_medium_bakes_the_set_the_iso_bakes(self):
+    def test_the_medium_bakes_the_brewfile_set(self):
         bake = (RAW / "bake-flatpaks.sh").read_text()
-        iso = (ROOT / "iso/live/Containerfile").read_text()
         brewfile = "/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile"
-        self.assertIn(f"--flatpaks {brewfile}", iso)
         self.assertIn("/scripts/verify-desktop-contract.py", bake)
         self.assertIn(brewfile, bake)
         self.assertIn("--no-related --or-update flathub", bake)
@@ -453,15 +296,161 @@ class OfflineFlatpakTests(unittest.TestCase):
         self.assertEqual(workflow["jobs"]["e2e"]["env"]["FLATPAKS"],
                          "${{ github.event_name != 'workflow_dispatch' || inputs.flatpaks }}")
 
-    def test_comparison_reports_baked_flatpaks_and_removal(self):
-        cell = compare.flatpak_cell({"baked": {"apps": 20, "bytes": 3 * 2**30, "seconds": 400},
-                                     "checks": {"first boot": {"problems": []},
-                                                "after bootc switch": {"problems": []},
-                                                "after bootc rollback": {"problems": []}}})
-        self.assertIn("20 apps, 3.00 GiB", cell)
-        self.assertIn("stayed removed through switch and rollback", cell)
-        self.assertEqual(compare.flatpak_cell({}), "none baked")
+DIGEST = "ab" * 64
+COMPOSEFS_ENTRY = f"""title Utah 44.20261120
+version 44.20261120
+sort-key bootc-utah-0
+options root=UUID=8f3e rw rhgb quiet composefs={DIGEST} systemd.mount-extra=UUID=1b2c:/boot:ext4:defaults
+linux /bootc_composefs-{DIGEST}/vmlinuz
+initrd /bootc_composefs-{DIGEST}/initrd
+"""
 
 
-if __name__ == "__main__":
-    unittest.main()
+class ComposefsTests(unittest.TestCase):
+    """The composefs backend: the medium's default on a kernel with the btrfs fs-verity fix, ostree otherwise."""
+
+    def test_the_live_entry_keeps_fs_verity_strict(self):
+        live = medium.live_entry(COMPOSEFS_ENTRY)
+        words = next(line for line in live.splitlines() if line.startswith("options ")).split()[1:]
+        self.assertIn(f"composefs={DIGEST}", words)
+        self.assertFalse(any(w.startswith("composefs=?") for w in words))
+        self.assertEqual(words[-2:], ["ro", "utah.live"])
+        self.assertIn(f"linux /bootc_composefs-{DIGEST}/vmlinuz\n", live)
+        self.assertEqual(medium.live_entry(live), live)
+
+    def test_an_installed_boot_must_enforce_verity_on_every_object(self):
+        good = {"cmdline": f"root=UUID=1 rw composefs={DIGEST}", "root_source": f"composefs:{DIGEST}",
+                "objects": 10, "verity_objects": 10, "read_errors": 0, "corrupted_reports": 0}
+        self.assertEqual(raw_e2e.composefs_problems(good), [])
+        v1 = {**good, "cmdline": f"rw composefs.digest=v1-sha512-12:{DIGEST}"}
+        self.assertEqual(raw_e2e.composefs_problems(v1), [])
+        self.assertEqual(raw_e2e.composefs_problems({**good, "cmdline": "rw ostree=/x"}),
+                         ["no composefs karg on the kernel command line"])
+        bad = {**good, "cmdline": f"composefs=?{DIGEST}", "root_source": "/dev/vda4", "verity_objects": 7,
+               "read_errors": 1, "corrupted_reports": 2}
+        problems = raw_e2e.composefs_problems(bad)
+        self.assertEqual(len(problems), 5)
+        self.assertIn("3 of 10 composefs objects have no fs-verity", problems)
+        results = raw_e2e.Results("gui")
+        results.composefs_boot("first boot", good, [])
+        self.assertNotIn("cmdline", results.as_dict()["composefs"]["first boot"])
+
+    def test_the_medium_is_built_with_the_selected_backend(self):
+        build = (RAW / "build-raw-image.sh").read_text()
+        self.assertIn('REQUESTED_BACKEND="${UTAH_RAW_BACKEND:-auto}"', build)
+        self.assertIn('- select --backend "${REQUESTED_BACKEND}"', build)
+        self.assertIn('"${EVIDENCE}/backend.json"', build)
+        self.assertIn("install_args+=(--composefs-backend)", build)
+        self.assertIn('"${mnt}"/root/state/deploy/*', build)
+        self.assertIn("composefs-verity.json", build)
+        bake = (RAW / "bake-flatpaks.sh").read_text()
+        self.assertIn('"${mnt}/state/os/default"', bake)
+        workflow = yaml.safe_load(WORKFLOW.read_text())
+        backend = workflow[True]["workflow_dispatch"]["inputs"]["backend"]
+        self.assertEqual((backend["options"], backend["default"]), (["auto", "composefs", "ostree"], "auto"))
+        self.assertIn("scripts/kernel_verity.py", workflow[True]["pull_request"]["paths"])
+        env = workflow["jobs"]["e2e"]["env"]
+        self.assertEqual(env["BACKEND"], "${{ inputs.backend || 'auto' }}")
+        steps = {s.get("name", ""): s.get("run", "") for s in workflow["jobs"]["e2e"]["steps"]}
+        built = steps["Build the raw medium (bootc install to-filesystem, once)"]
+        self.assertIn('UTAH_RAW_BACKEND="$BACKEND"', built)
+        self.assertIn('MEDIUM_BACKEND=$(jq -r .backend "$WORK/raw-evidence/backend.json")', built)
+        e2e = steps["End-to-end with screenshots"]
+        self.assertIn('--backend "$MEDIUM_BACKEND"', e2e)
+        self.assertIn('--backend-decision "$WORK/raw-evidence/backend.json"', e2e)
+
+    def test_the_backend_decision_reaches_results(self):
+        decision = {"requested": "auto", "backend": "ostree", "kernel": "7.3.5-200.fc44.x86_64", "fixed": False,
+                    "reason": "7.3.5-200.fc44.x86_64 is 7.2 or 7.3 without 254e15591ee4 in its changelog"}
+        results = raw_e2e.Results("gui")
+        results.backend = {"backend": "ostree", **decision}
+        self.assertEqual(results.as_dict()["backend"]["kernel"], "7.3.5-200.fc44.x86_64")
+
+    def test_the_live_initramfs_is_the_booted_kernels(self):
+        # Gaming images carry a second module tree that sorts above the OGC
+        # kernel's; rebuilding that one left the booted initrd without the
+        # live overlay (run 45729186820: "serial never showed UTAH_LIVE_READY").
+        containerfile = (RAW / "Containerfile").read_text()
+        self.assertNotIn("ls /usr/lib/modules | sort -V | tail -1", containerfile)
+        self.assertIn("-name vmlinuz", containerfile)
+        self.assertIn('kver="${kernel_dirs##*/}"', containerfile)
+
+    def test_the_live_overlay_sits_under_both_root_setups(self):
+        units = RAW / "src/usr/lib/systemd/system"
+        live_root = (units / "utah-live-root.service").read_text()
+        self.assertIn("Before=ostree-prepare-root.service bootc-root-setup.service initrd-root-fs.target", live_root)
+        # The composefs repository is bound from the medium over the overlay:
+        # erofs cannot mount its image from an overlayfs file.
+        self.assertIn("mount --bind /sysroot/composefs /run/utah-live/composefs", live_root)
+        self.assertIn("mount --bind /run/utah-live/composefs /sysroot/composefs", live_root)
+        for dropin in ("ostree-prepare-root.service.d", "bootc-root-setup.service.d"):
+            text = (units / dropin / "10-utah-live.conf").read_text()
+            self.assertIn("Wants=utah-live-root.service", text)
+            self.assertIn("After=utah-live-root.service", text)
+        dracut = (RAW / "src/usr/lib/dracut/dracut.conf.d/60-utah-live.conf").read_text()
+        containerfile = (RAW / "Containerfile").read_text()
+        for path in ("/usr/lib/systemd/system/bootc-root-setup.service.d/10-utah-live.conf",
+                     "/usr/lib/systemd/system/ostree-prepare-root.service.d/10-utah-live.conf"):
+            self.assertIn(path, dracut)
+            self.assertIn(path.lstrip("/"), containerfile)
+
+    def test_the_checker_reads_every_object_only_on_request(self):
+        checker = (RAW / "composefs_check.py").read_text()
+        self.assertIn('OBJECTS = "/sysroot/composefs/objects"', checker)
+        self.assertIn('read = "--read" in argv[1:]', checker)
+        self.assertIn("FILE CORRUPTED", checker)
+        harness = (RAW / "raw_e2e.py").read_text()
+        self.assertIn('self.check_composefs(phase, read=phase == "first boot")', harness)
+
+    def test_the_live_session_leaves_the_medium_boot_unmounted(self):
+        # boot.mount is skipped live; on composefs the gpt-auto automount
+        # would then fail every mount namespace with ENODEV (dbus-broker).
+        units = RAW / "src/usr/lib/systemd/system"
+        for unit in ("boot.mount.d", "boot.automount.d"):
+            self.assertIn("ConditionKernelCommandLine=!utah.live", (units / unit / "50-utah-live.conf").read_text())
+
+    def test_the_live_session_does_not_download_flatpaks(self):
+        # The live session writes to RAM; the installed system preinstalls.
+        units = RAW / "src/usr/lib/systemd/system"
+        self.assertIn("ConditionKernelCommandLine=!utah.live",
+                      (units / "flatpak-preinstall.service.d/50-utah-live.conf").read_text())
+
+    def test_the_live_session_skips_the_booted_image_snapshot(self):
+        # Its bootc status remounts /sysroot read-write, which the live RAM
+        # overlay refuses, so the unit failed every live boot (run 45918946265).
+        units = RAW / "src/usr/lib/systemd/system"
+        self.assertIn("ConditionKernelCommandLine=!utah.live",
+                      (units / "ublue-booted-image.service.d/50-utah-live.conf").read_text())
+
+    def test_build_injected_etc_placeholders_are_removed(self):
+        # podman RUN leaves empty 0700 resolv.conf/hostname; ostree-ext drops
+        # them, bootc's composefs backend does not.
+        build = (RAW / "build-raw-image.sh").read_text()
+        self.assertIn('"${deployments[0]}/etc/resolv.conf" "${deployments[0]}/etc/hostname"', build)
+        self.assertIn('! -s "$f"', build)
+        harness = (RAW / "raw_e2e.py").read_text()
+        self.assertIn("resolv.conf: Permission denied", harness)
+
+    def test_boot_is_labeled_and_its_denials_fail_the_e2e(self):
+        # bootc labels the /boot root only on ostree; the medium labels all of
+        # /boot after its last write there, and the E2E fails on any denial (#1368).
+        build = (RAW / "build-raw-image.sh").read_text()
+        label = build.index("setfiles -F -r /target")
+        self.assertGreater(label, build.index('medium.py" grubenv'))
+        self.assertGreater(label, build.index('medium.py" live-entry'))
+        self.assertIn('-v "${bootdir}:/target/boot"', build)
+        self.assertIn("^/boot: .*:boot_t:", build)
+        harness = (RAW / "raw_e2e.py").read_text()
+        self.assertIn('path=\\"/boot[/\\"]', harness)
+
+
+class BuilderImageTests(unittest.TestCase):
+    def test_builder_fedora_major_matches_the_renovate_cap(self):
+        text = (RAW / "Containerfile").read_text()
+        major = int(re.search(r"^ARG BUILDER_IMAGE=registry\.fedoraproject\.org/fedora:(\d+)@sha256:", text, re.M)[1])
+        rules = json.loads((ROOT / "renovate.json").read_text())["packageRules"]
+        rule = next(r for r in rules if r.get("matchFileNames") == ["iso/raw/Containerfile"]
+                    and "registry.fedoraproject.org/fedora" in r.get("matchPackageNames", []))
+        self.assertEqual(rule["allowedVersions"], f"<={major}")
+        # Fedora 43 reached end of life on 2026-12-02.
+        self.assertGreaterEqual(major, 44)

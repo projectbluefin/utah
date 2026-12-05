@@ -185,7 +185,7 @@ class PackageResolutionTests(unittest.TestCase):
         self.assertTrue(url.group(1).endswith(".noarch.rpm"), url.group(1))
         sha = re.search(r"^ARG GENERIC_LOGOS_SHA256=([0-9a-f]{64})$", text, re.M)
         self.assertIsNotNone(sha)
-        self.assertIn("curl -fsSL \"${GENERIC_LOGOS_URL}\" -o /tmp/generic-logos.rpm", text)
+        self.assertIn('curl -fsSL --retry 5 --retry-all-errors "${GENERIC_LOGOS_URL}" -o /tmp/generic-logos.rpm', text)
         self.assertIn('echo "${GENERIC_LOGOS_SHA256}  /tmp/generic-logos.rpm" | sha256sum --check --strict', text)
 
     def test_swap_distro_logos_runs_erase_install_erase(self):
@@ -332,6 +332,19 @@ class PackageResolutionTests(unittest.TestCase):
             with patch("sys.argv", argv), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(installer.main(), 0)
 
+    def test_manifest_keeps_gnu_cp_for_bootupd(self):
+        # #1431: bootupd copies GRUB onto the vfat ESP with `cp -a`. uutils cp
+        # fails there with EOPNOTSUPP, so swapping coreutils-single for the
+        # uutils links broke every bootc install of the image. uutils comes
+        # from Homebrew, never the image (#1433).
+        overlay = ROOT / "packages/utah.toml"
+        self.assertNotIn("coreutils-single", installer.swaps(overlay))
+        manifest = tomllib.loads(overlay.read_text())
+        for table in manifest.values():
+            if isinstance(table, dict):
+                for name in ("uutils-coreutils", "uutils-coreutils-replace", "gnu-env"):
+                    self.assertNotIn(name, table.get("packages", []))
+
 
 class ResolveOneTests(unittest.TestCase):
     """--resolve-one is the single-name probe the unavailable-entry gate loops over."""
@@ -473,9 +486,11 @@ class ParityContractTests(unittest.TestCase):
 
     def test_input_methods_remain_in_the_install_contract(self):
         contract = set(installer.contract(self.MANIFEST, self.OVERLAY, "44"))
+        # Dakota parity must not replace the existing Mozc and Unikey engines.
         expected = {
             "anthy-unicode", "fcitx5-gtk",
-            "ibus-hangul", "ibus-libpinyin",
+            "ibus-anthy", "ibus-hangul", "ibus-libpinyin",
+            "ibus-typing-booster",
             "libhangul", "libpinyin", "m17n-db", "m17n-lib",
             "ibus-mozc", "ibus-unikey",
         }
@@ -608,8 +623,9 @@ class ImageSizeTests(unittest.TestCase):
             self.assertIn("COPY packages/RPM-GPG-KEY-redhat-release-2 /etc/pki/rpm-gpg/",
                           (ROOT / containerfile).read_text(), containerfile)
 
+class LiveInitramfsTests(unittest.TestCase):
     def test_live_initramfs_build_fails_on_a_dracut_error(self):
-        source = (ROOT / "iso/live/Containerfile").read_text()
+        source = (ROOT / "iso/raw/Containerfile").read_text()
         self.assertIn("mkdir -p /var/roothome", source)
         self.assertIn("set -euxo pipefail", source)
         self.assertIn("dracut\\[E\\]: FAILED", source)
@@ -622,7 +638,7 @@ class DesktopUnitEnablementTests(unittest.TestCase):
     Utah enables every unit no preset disables (98-utah-enable-default.preset,
     #1233), but Hummingbird's 90-default.preset sorts earlier and disables a
     few units Utah runs. Only 85-utah-desktop.preset can turn those back on.
-    ServiceMaskParityTests in test_desktop_contract.py covers the rest.
+    ServiceMaskParityTests in test_desktop_contract_services.py covers the rest.
     """
 
     PRESET = ROOT / (

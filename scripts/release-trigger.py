@@ -24,8 +24,9 @@ not a promotion says so out loud instead of leaving a bare skipped job.
 The daily schedule follows the owner's policy instead: "if the :stable tag is
 over a week old and :testing passes, we promote it". A scheduled run releases
 only when :stable is more than STALE_AFTER old (or missing) and :testing points
-at a digest :stable does not. Whether :testing passes is not decided here: the
-e2e-evidence gate and the release gate that follow judge every release alike.
+at a digest :stable does not. It skips any candidate rolled back since the
+last execute-release retag. The e2e-evidence gate and the release gate that
+follow judge every release alike.
 """
 
 from __future__ import annotations
@@ -69,8 +70,8 @@ def registry_digest(ref: str, *, runner=subprocess.run) -> str | None:
     raise ReleaseCheckError(f"{ref}: cannot read manifest: {(result.stderr or '').strip()}")
 
 
-# "Over a week old" is measured from the last time :stable actually moved: the
-# completion of the reusable release's retag step in an execute-release.yml run.
+# "Over a week old" is measured from the completion of the reusable release's
+# retag step in an execute-release.yml run. Rollbacks do not reset this clock.
 #
 # Not the image config `created`: that is SOURCE_DATE_EPOCH, the date of the
 # last build-input commit (scripts/podman-epoch-args.sh), and the retag is a
@@ -84,8 +85,7 @@ def registry_digest(ref: str, *, runner=subprocess.run) -> str | None:
 # is also per-flavor and day-granular: the four flavors of one commit carried
 # 20261106 and 20261107 because their builds straddled midnight.
 #
-# The run is the release itself. execute-release.yml is the only writer of
-# :stable, and the retag step copies every flavor and fails if any one fails,
+# The retag step copies every flavor and fails if any one fails,
 # so a successful step means all flavors moved by its completion; a partial
 # failure does not count, which keeps the oldest flavor's age in force. The
 # run's conclusion is not used: a release can retag and then fail a later step.
@@ -93,9 +93,7 @@ STALE_AFTER = dt.timedelta(days=7)
 RELEASE_WORKFLOW = "execute-release.yml"
 # The caller job id ("execute") and the job and step names of
 # projectbluefin/actions reusable-execute-release.yml at the pinned commit.
-# tests/test_release_trigger.py fails when execute-release.yml moves off this
-# pin: re-check both names against the new commit, then update it here.
-RETAG_NAMES_VERIFIED_AT = "3ab43283cb0ec8bc62aa18208ccc4978a0fd4c44"
+# scripts/check-retag-names.py checks both names against that pin on every PR.
 RETAG_JOB = "execute / Promote release"
 RETAG_STEP = "Promote digests to target tags"
 # Runs are scanned back to (STALE_AFTER + RUN_SLACK): a release created before
@@ -121,6 +119,11 @@ query($ids: [ID!]!, $job: String!) {
 }
 """
 GRAPHQL_BATCH = 100
+ROLLBACK_TAG = re.compile(r"rollback-[0-9]+-[0-9]+")
+ROLLBACK_TABLE = "| Image | From | To | Build commit |"
+ROLLBACK_ROW = re.compile(
+    r"\| ([^| ]+) \| `(sha256:[0-9a-f]{64})` \| `sha256:[0-9a-f]{64}` \| `[0-9a-f]{40}` \|"
+)
 
 
 def _parse_time(value: str) -> dt.datetime:
@@ -165,6 +168,7 @@ def last_stable_release(
         runs = [json.loads(line) for line in out.splitlines() if line.strip()]
     except ValueError as exc:
         raise ReleaseCheckError(f"execute-release runs are not JSON lines: {exc}") from exc
+    search_capped = len(runs) >= 1000  # GitHub caps workflow searches with a created filter.
     runs = [run for run in runs if str(run["id"]) != exclude]
 
     latest: tuple[dt.datetime | None, dict | None] = (None, None)
@@ -184,6 +188,45 @@ def last_stable_release(
             when = retagged_at(((node.get("checkSuite") or {}).get("checkRuns") or {}).get("nodes") or [])
             if when and (latest[0] is None or when > latest[0]):
                 latest = (when, batch[run_id])
+    if latest[0] is None and search_capped:
+        raise ReleaseCheckError("execute-release search reached the GitHub limit without finding a retag")
+    return latest
+
+
+def latest_matching_rollback(
+    repository: str, candidates: dict[str, str | None], after: dt.datetime | None,
+    *, runner=subprocess.run,
+) -> tuple[dt.datetime, str, str] | None:
+    """Find the newest published audit that removed a candidate for its flavor."""
+    latest = None
+    try:
+        out = _gh(["--paginate", f"repos/{repository}/releases?per_page=100",
+                   "--jq", ".[] | {tag_name, draft, prerelease, published_at, html_url, body}"],
+                  runner)
+        for line in out.splitlines():
+            release = json.loads(line)
+            if (not ROLLBACK_TAG.fullmatch(release["tag_name"])
+                    or release["draft"] or not release["prerelease"]):
+                continue
+            published = _parse_time(release["published_at"])
+            if (after is not None and published <= after) or (latest and published <= latest[0]):
+                continue
+
+            # The operator's free-form reason precedes the workflow-generated table.
+            notes = release["body"].replace("\r\n", "\n")
+            _, _, section = notes.rpartition("\n## Verified digest changes\n\n")
+            table = section.partition("\n\n")[0].splitlines()
+            if table[:2] != [ROLLBACK_TABLE, "| --- | --- | --- | --- |"] or len(table) < 3:
+                raise ValueError(f"{release['tag_name']}: missing rollback digest table")
+            for row in table[2:]:
+                match = ROLLBACK_ROW.fullmatch(row)
+                if match is None:
+                    raise ValueError(f"{release['tag_name']}: invalid rollback digest row")
+                image, previous = match.groups()
+                if candidates.get(image) == previous:
+                    latest = (published, release["html_url"], image)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ReleaseCheckError(f"cannot read rollback audits: {exc}") from exc
     return latest
 
 
@@ -197,33 +240,33 @@ def scheduled_release(
     digest,
     last_release,
     now: dt.datetime,
+    *,
+    find_rollback,
 ) -> tuple[bool, list[str]]:
     """Whether the daily schedule releases: :stable over a week old, :testing new.
 
     Every flavor is checked. A flavor without :stable (a first release, or a
     flavor added since the last one) makes :stable stale. `digest` reads a tag
     (see registry_digest). `last_release` is called only when the registry alone
-    cannot decide, and returns (when, run) for the last retag (see
-    last_stable_release); one retag moves every flavor, so it dates them all.
+    cannot decide, and returns (when, run) for the last retag in the given
+    window (see last_stable_release). Before releasing, find_rollback checks
+    all changed candidates against newer rollback audits.
     """
     if not variants:
         raise ReleaseCheckError("no release variants")
-    missing, changed = [], []
+    missing, changed = [], {}
     for variant in variants:
-        base = f"{registry_prefix}/{variant['image']}"
+        image = variant["image"]
+        base = f"{registry_prefix}/{image}"
         stable = digest(f"{base}:{variant['target_tag']}")
+        candidate = digest(f"{base}:{variant['source_tag']}")
         if stable is None:
-            missing.append(variant["image"])
-        elif digest(f"{base}:{variant['source_tag']}") != stable:
-            changed.append(variant["image"])
+            missing.append(image)
+        if candidate != stable:
+            changed[image] = candidate
 
     gates = "Releasing, subject to the E2E evidence and release gates."
-    if missing:
-        return True, [
-            "::notice title=stable release::Scheduled release: "
-            f"{', '.join(missing)} has no :stable tag yet, so :stable counts as stale. {gates}"
-        ]
-    if not changed:
+    if not missing and not changed:
         return False, [
             "::notice title=no stable release::Nothing new: :testing and :stable point at "
             f"the same digest for every flavor ({', '.join(v['image'] for v in variants)}). "
@@ -232,25 +275,46 @@ def scheduled_release(
 
     week = f"{STALE_AFTER.days} days"
     new = f":testing has new digests for {', '.join(changed)}"
-    when, run = last_release()
+    since = now - STALE_AFTER - RUN_SLACK
+    when, run = last_release(since)
+    if not missing and when is not None and now - when <= STALE_AFTER:
+        return False, [
+            f"::notice title=no stable release:::stable is {_days(now - when)} old, not over {week}: it last "
+            f"moved {when:%Y-%m-%d %H:%M} UTC in {run['html_url']}. {new}. The daily schedule can release "
+            f"them once :stable is over {week} old ({when + STALE_AFTER:%Y-%m-%d %H:%M} UTC). "
+            "No :stable tag was moved. To release sooner, run this workflow manually."
+        ]
+
+    rollback = find_rollback(changed, when)
+    if rollback:
+        published, url, image = rollback
+        # A matching audit can outlive the age scan. Check for an intervening
+        # retag before applying an old rollback to today's candidate.
+        latest_retag = when
+        if when is None and published - RUN_SLACK < since:
+            latest_retag, _ = last_release(published - RUN_SLACK)
+        if latest_retag is None or published > latest_retag:
+            return False, [
+                "::notice title=no stable release::Scheduled release skipped: "
+                f"{image}:testing still points at the digest removed by rollback {url}. "
+                "A manual dispatch overrides this rollback check."
+            ]
+
+    if missing:
+        return True, [
+            "::notice title=stable release::Scheduled release: "
+            f"{', '.join(missing)} has no :stable tag yet, so :stable counts as stale. {gates}"
+        ]
     if when is None:
         return True, [
             "::notice title=stable release::Scheduled release: no execute-release run retagged "
             f":stable in the last {_days(STALE_AFTER + RUN_SLACK)}, so it is over {week} old, "
             f"and {new}. {gates}"
         ]
-    age = now - when
-    if age > STALE_AFTER:
-        return True, [
-            "::notice title=stable release::Scheduled release: :stable last moved "
-            f"{when:%Y-%m-%d %H:%M} UTC ({_days(age)} ago, in {run['html_url']}), over {week}, "
-            f"and {new}. {gates}"
-        ]
-    return False, [
-        f"::notice title=no stable release:::stable is {_days(age)} old, not over {week}: it last "
-        f"moved {when:%Y-%m-%d %H:%M} UTC in {run['html_url']}. {new}; the daily schedule releases "
-        f"them once :stable is over {week} old ({when + STALE_AFTER:%Y-%m-%d %H:%M} UTC). "
-        "No :stable tag was moved. To release sooner, run this workflow manually."
+    return True, [
+        "::notice title=stable release::Scheduled release: :stable last moved "
+        f"{when:%Y-%m-%d %H:%M} UTC ({_days(now - when)} ago, in {run['html_url']}), over {week}, "
+        f"and {new}. {gates}"
     ]
 
 
@@ -365,11 +429,13 @@ def main(
                 json.loads(args.variants),
                 args.registry,
                 lambda ref: registry_digest(ref, runner=runner),
-                lambda: last_stable_release(
-                    args.repository, now - STALE_AFTER - RUN_SLACK,
-                    runner=runner, exclude=args.run_id,
+                lambda since: last_stable_release(
+                    args.repository, since, runner=runner, exclude=args.run_id,
                 ),
                 now,
+                find_rollback=lambda candidates, after: latest_matching_rollback(
+                    args.repository, candidates, after, runner=runner,
+                ),
             )
         except (ReleaseCheckError, ValueError, KeyError, TypeError) as exc:
             detail = str(exc) if isinstance(exc, ReleaseCheckError) else f"malformed input: {exc!r}"

@@ -35,14 +35,22 @@ therefore skip the kernel cache and reusable image publishers. A same-repo
 pull request may still publish a kernel-cache image under its `pull/N/merge`
 identity (#316).
 
-The consumer (`build-ghcr`) also fails closed: CI downloads cosign v2.6.1
-with the platform SHA-256 pinned by `sigstore/cosign-installer@7e8b541e…`,
+The consumer (`build-ghcr`) also fails closed: CI downloads cosign v3.1.4
+with its platform SHA-256 pinned (the release's `cosign_checksums.txt`),
 outside the context under `${RUNNER_TEMP}/utah-tools`, and invokes its absolute
 path because the reusable builder uses `sudo` with `secure_path`. Local kernel
 builds require cosign on PATH. The tag is resolved once through `skopeo`, the
 same issuer/ref regexp verifies the resulting immutable digest, and only that
 digest reaches `BASE_IMAGE`. Registry credentials use a private temporary
 Docker keychain outside the checkout and are removed at recipe exit.
+
+The verifier's cosign major version must match the signer's. Since #1540,
+`sigstore/cosign-installer` v4 gives `kernel_cache` cosign 3, which stores
+the signature as a bundle in an OCI referrer, with no `sha256-<digest>.sig`
+tag. cosign 2 cannot see it and fails with `no signatures found`. cosign 3
+still verifies the older `.sig` signatures, so the bump is safe for caches
+signed before #1540 (checked 2026-11-26 on both generations). Every
+kernel-cache rebuild after #1540 failed this way until the pin moved (#1574).
 
 ## The build matrix calls reusable-build.yml twice
 
@@ -68,6 +76,21 @@ other. Utah's Justfile ignores `base_name` when naming images -- image names
 come from the flavor alone -- so the only visible effect is the name of the
 digest artifact, which post-testing-e2e matches by glob (comment,
 `.github/workflows/build.yml`).
+
+## The pushed image's revision label is read back from the registry
+
+`just build-ghcr` fails when the local image's
+`org.opencontainers.image.revision` differs from `HEAD` (#1400), but the
+reusable build rechunks the image after that check and pushes the result.
+`verify_revision` (`.github/workflows/build.yml`) therefore reads the label
+back from ghcr.io by the exact digests both calls report in their `digests`
+output, and fails the run if any pushed image names a commit other than
+`inputs.sha || github.sha` (#1468). `scripts/verify-pushed-revision.py` does
+the comparison (`tests/test_pushed_revision.py`); a skipped call reports an
+empty string and is ignored, but a run that reports no pushed image at all
+fails. `dispatch-iso` needs `verify_revision` to succeed, so a mislabeled
+image never reaches E2E or promotion. Pull requests push nothing, so the job
+is skipped there.
 
 ## Registry caches are read-only on pull requests
 
@@ -102,8 +125,23 @@ The E2E requirement is enforced against the promoted digests in
 
 Source pushes to `main` and the nightly schedule call
 `reusable-sync-branches.yml@v1`, then explicitly dispatch `build.yml` on
-`testing` with `actions: write`. README/verification-only pushes are excluded
-to avoid evidence-update build loops. Nightly runs still sync those changes.
+`testing` with `actions: write`. Every push to `main` syncs `testing`; the
+`build` job dispatches `build.yml` only when the commits the sync brought in
+touch something that can change the image (`scripts/sync_needs_build.py`).
+Nightly and manual runs always build. The image paths are everything except
+`README.md`, `docs/` (except `docs/agent/`, which ships in the image), `site/`,
+`baselines/`, `tests/` and the image-installer track (`iso/raw/`,
+`image-installer.yml`, `publish-installer.yml`). Without the gate the pipeline
+fed itself: a build promotes `:testing`, Renovate repins that digest in
+`iso/raw/Containerfile` and the E2E refreshes the README link, each push
+rebuilt the image, and Post-Testing E2E (one concurrency group, one pending
+run) replaced its queued run until `:testing` stopped moving (2026-11-25).
+A path that feeds the image (`Containerfile`, `packages/`, `system_files/`,
+`scripts/`, `config/`, `contracts/`, `.gitmodules`, `docs/agent/`, the
+`source_date_epoch` list in the Justfile) must never be excluded;
+`tests/test_sync_trigger.py` holds this. A `concurrency` group keeps one run's
+build dispatch ahead of the next run's sync, and the `before` job records where
+`testing` pointed so the compare covers a run GitHub may have dropped.
 
 The sync workflow passes the current full `testing` SHA. Before checkout, the
 contract job rejects any non-empty `sha` input that differs from the run's
@@ -111,3 +149,18 @@ immutable `github.sha`, and rejects publisher dispatches from refs other than
 `testing`. Therefore the `inputs.sha` preflight/cache tree and the reusable
 build's `github.sha` tree cannot diverge; if the branch moves during dispatch,
 the contract fails before either image publisher can run.
+
+## Build- and publish-time download retries
+
+Every `curl` download in Utah's build and publish recipes (`Containerfile*`,
+`Justfile`, `scripts/*.sh`, `iso/raw/*`, and `.github/workflows/*.yml`) must
+pass both `--retry` and `--retry-all-errors`. GitHub release downloads from
+hosted runners intermittently return non-standard HTTP status codes such as
+`618` across minutes (for example testing build run 46552345608 hit `618` on
+`uupd` across two whole-build attempts over six minutes apart), which plain
+`curl --retry` treats as permanent without `--retry-all-errors`. Avoid
+`--retry-delay` on GitHub release downloads (`uupd`, `cosign`, `oras`,
+`tilingshell`) because it disables curl's exponential backoff; use
+`--retry 8 --retry-all-errors --retry-max-time 600` (~255 s backoff) instead.
+`tests/test_check_download_integrity.py` dynamically scans those recipe and
+workflow globs for both flag-first and URL-first `curl` invocations.

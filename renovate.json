@@ -21,11 +21,13 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "/^config/tacklebox-image$/"
+        "/^Containerfile$/"
       ],
       "matchStrings": [
-        "(?<depName>ghcr\\.io/tuna-os/tacklebox):(?<currentValue>latest)@(?<currentDigest>sha256:[a-f0-9]{64})"
+        "(?:^|\\r?\\n)ARG COMMON_IMAGE_SHA=(?<currentDigest>sha256:[a-f0-9]{64})(?:\\r?\\n|$)"
       ],
+      "depNameTemplate": "ghcr.io/projectbluefin/common",
+      "currentValueTemplate": "latest",
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
     },
@@ -44,6 +46,19 @@
   ],
   "packageRules": [
     {
+      "description": "iso/raw's BUILDER_IMAGE compiles gnome-setup and systemd-sysinstall that then run on the Hummingbird image, so its glibc must not be newer than Hummingbird's. Fedora 46 linked GLIBC_2.45 and the medium failed (#1499: /usr/bin/gnome-setup: version 'GLIBC_2.45' not found). Stay on the Fedora 44 major; its digest updates still flow. Raise this only with an E2E pass on the new major.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "registry.fedoraproject.org/fedora"
+      ],
+      "matchFileNames": [
+        "iso/raw/Containerfile"
+      ],
+      "allowedVersions": "<=44"
+    },
+    {
       "matchManagers": [
         "custom.regex"
       ],
@@ -61,6 +76,37 @@
         "projectbluefin/testsuite"
       ],
       "groupName": "projectbluefin/testsuite"
+    },
+    {
+      "description": "Red Hat Hardened Images pins (registry.access.redhat.com/hi), extracted from Containerfile ARGs by the built-in Dockerfile manager. They rebuild daily; take the digest weekly.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "registry.access.redhat.com/hi/**"
+      ],
+      "groupName": "Red Hat Hardened Images",
+      "schedule": [
+        "before 6am on monday"
+      ]
+    },
+    {
+      "description": "These 11 workflows are human-merge paths in the hive (they build, test, release or publish, or hold the App key). Give their updates their own branches, so a pin-only update to them is a PR of its own that the hive's pin-only exception can merge, instead of being held with other workflows. Renovate doesn't merge these updates itself, because its own merge would skip the hive's hold on these files. The hive merges a pin-only update (including the projectbluefin/testsuite test_ref lines that move with their uses: pin), and anything else, a major included, waits for a person. Keep this list equal to the hive's human_merge_paths for utah.",
+      "matchFileNames": [
+        ".github/workflows/build.yml",
+        ".github/workflows/execute-release.yml",
+        ".github/workflows/promote-testing-to-main.yml",
+        ".github/workflows/post-testing-e2e.yml",
+        ".github/workflows/sync-main-to-testing.yml",
+        ".github/workflows/image-baselines.yml",
+        ".github/workflows/update-armed-prs.yml",
+        ".github/workflows/update-gnome-extensions.yml",
+        ".github/workflows/prow.yml",
+        ".github/workflows/candidate-common.yml",
+        ".github/workflows/pages.yml"
+      ],
+      "additionalBranchPrefix": "human-merge-paths-",
+      "automerge": false
     }
   ]
 }

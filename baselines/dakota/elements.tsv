@@ -844,7 +844,6 @@ gnome-build-meta.bst-buildsystems-jobserver-pool.bst	jobserver-pool
 gnome-build-meta.bst-buildsystems-make.bst	make
 gnome-build-meta.bst-buildsystems-meson.bst	meson
 gnome-build-meta.bst-buildsystems-recc-wrapper.bst	recc-wrapper
-gnome-build-meta.bst-core-baobab.bst	baobab
 gnome-build-meta.bst-core-calls.bst	calls
 gnome-build-meta.bst-core-d-spy.bst	d-spy
 gnome-build-meta.bst-core-dconf-editor.bst	dconf-editor
@@ -1002,9 +1001,7 @@ gnome-build-meta.bst-core-meta-gnome-core-shell.bst	meta-gnome-core-shell
 gnome-build-meta.bst-core-mutter.bst	mutter
 gnome-build-meta.bst-core-nautilus.bst	nautilus
 gnome-build-meta.bst-core-orca.bst	orca
-gnome-build-meta.bst-core-papers.bst	papers
 gnome-build-meta.bst-core-rygel.bst	rygel
-gnome-build-meta.bst-core-sushi.bst	sushi
 gnome-build-meta.bst-core-sysprof-app.bst	sysprof-app
 gnome-build-meta.bst-core-systemd-presets.bst	systemd-presets
 gnome-build-meta.bst-core-tecla.bst	tecla

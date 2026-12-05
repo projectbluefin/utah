@@ -30,20 +30,19 @@ the build closure must therefore hold:
   failure gate so an unexpected regression in the closure fails the
   build rather than the boot.
 
-## /home bind mount and the brew prefix
+## /home symlink and the brew prefix
 
-`home.mount` binds `/var/home` over `/home` (Dakota's layout, #1234), so
-both `/home/linuxbrew/.linuxbrew` and `/var/home/linuxbrew/.linuxbrew`
-reach the same inode, and `/home/...` is the real path (no symlink to
-resolve). The contract and the system_files hooks must agree on the
-spelling:
+`/home` is the `var/home` symlink (Dakota's bind mount, #1234, was reverted;
+see `docs/skills/containerfile.md`), so both `/home/linuxbrew/.linuxbrew`
+and `/var/home/linuxbrew/.linuxbrew` reach the same inode. The contract and
+the system_files hooks must agree on the spelling:
 
 - `contracts/bluefin-desktop.toml` pins the `chairlift.desktop` `Exec=`
   as `/home/linuxbrew/.linuxbrew/bin/chairlift-wrapper` -- the brewed
   binary path Common's release ships.
 - `system_files/shared/etc/profile.d/90-bluefin-starship.sh` checks
-  `/var/home/linuxbrew/.linuxbrew/bin/starship` first (so a first login
-  that runs before the bind mount still finds the brewed binary)
+  `/var/home/linuxbrew/.linuxbrew/bin/starship` first (the real path, so
+  it resolves without the symlink)
   and falls back to the system PATH.
 - `system_files/shared/usr/share/ublue-os/user-setup.hooks.d/20-framework.sh`
   uses `BREW_PREFIX="/home/linuxbrew/.linuxbrew"`, the canonical

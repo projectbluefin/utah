@@ -46,6 +46,11 @@ check:
     # the E2E matrix, and iso/scripts/live-kernel.py, which runs mid-ISO-build
     # -- so a parse error in them surfaced minutes into a build instead of here.
     python3 scripts/check-script-syntax.py
+    # The "definition of green" contract: every declared blocking gate must
+    # really block (see .github/green-criteria.yml). Fails before a build if a
+    # gate is missing, skippable, or stale.
+    python3 scripts/green_contract.py --repo .
+    test -f .github/green-criteria.yml
     test -f Containerfile
     test -f packages/base.toml
     test -f packages/utah.toml
@@ -81,13 +86,16 @@ check:
     test -f scripts/podman-epoch-args.sh
     test -f scripts/check-reproducible-build.sh
     test -f packages/RPM-GPG-KEY-fedora-44-primary
-    test -f scripts/bootc_lifecycle.py
     test -f contracts/bluefin-desktop.toml
     # The reusable image workflow checks out this repository without
     # submodules. Populate them here before validating the source contract;
     # otherwise CI reports every extension as missing while a developer clone
     # (or the contract workflow's recursive checkout) passes.
-    git submodule update --init --recursive
+    if [ "${CI:-}" = "true" ]; then
+        bash .github/scripts/update-submodules-with-retry.sh --force
+    else
+        bash .github/scripts/update-submodules-with-retry.sh
+    fi
     python3 scripts/verify-desktop-contract.py --check contracts/bluefin-desktop.toml
     python3 scripts/verify-gnome-extensions.py --source
     # Every Dakota item Utah lacks must be triaged (baselines/triage.toml).
@@ -95,31 +103,10 @@ check:
     grep -q '/system_files/bluefin' Containerfile
     grep -q '"flatpak-preinstall.service"' contracts/bluefin-desktop.toml
     grep -q 'flathub.flatpakrepo' scripts/configure-services.sh
-    test -f iso/live/Containerfile
-    test -f iso/live/src/configure-live.sh
-    test -f iso/live/src/install-flatpaks.sh
-    test -f iso/live/src/etc/bootc-installer/images.json
-    test -f iso/live/src/etc/bootc-installer/recipe.json
-    test -f iso/scripts/build-iso.sh
-    test -f iso/scripts/measure-iso-store.sh
-    bash -n iso/scripts/measure-iso-store.sh
-    python3 -m json.tool evidence/iso-size.json >/dev/null
-    test -f iso/scripts/build-iso-tacklebox.sh
-    test -f iso/scripts/tacklebox-boot-gate.sh
-    test -f iso/live/Containerfile.tacklebox
-    grep -q 'live_customize' iso/scripts/build-iso-tacklebox.sh
-    grep -q 'offline_payloads' iso/scripts/build-iso-tacklebox.sh
-    grep -q 'Secure Boot DISABLED' iso/scripts/build-iso-tacklebox.sh
-    test -f iso/scripts/lifecycle-e2e.sh
-    python3 -m json.tool iso/live/src/etc/bootc-installer/images.json >/dev/null
-    python3 -m json.tool iso/live/src/etc/bootc-installer/recipe.json >/dev/null
-    grep -q 'org.bootcinstaller.Installer' iso/live/src/install-flatpaks.sh
-    grep -q 'iso/scripts/embed-store-payload.sh' iso/scripts/build-iso.sh
-    bash -n iso/scripts/embed-store-payload.sh
-    grep -q 'UTAH_LIVE' iso/scripts/build-iso.sh
-    grep -q 'Documented exception (Issue #22)' iso/scripts/build-iso.sh
-    if grep -q 'rd.utah.isofile' iso/scripts/build-iso.sh; then echo "rd.utah.isofile found in build-iso.sh" >&2; exit 1; fi
-    if grep -q 'loopback.cfg' iso/scripts/build-iso.sh; then echo "loopback.cfg found in build-iso.sh" >&2; exit 1; fi
+    # The install path is the gnome-setup medium (iso/raw, #1569).
+    test -f iso/raw/Containerfile
+    test -f iso/raw/build-raw-image.sh
+    test -f iso/raw/raw_e2e.py
     grep -q 'ENABLE_SSHD' Containerfile
     grep -q 'ENABLE_SSHD="${ENABLE_SSHD:-0}"' Justfile
     grep -q 'ARG PACKAGE_IMAGE_SHA=' Containerfile
@@ -212,6 +199,7 @@ check-desktop-contract image_ref="localhost/utah:testing":
 check-repos:
     #!/usr/bin/env bash
     set -uo pipefail
+    python3 scripts/check-retag-names.py || exit "$?"
     gate() {
       for attempt in 1 2 3; do
         python3 scripts/check-repo-availability.py "$@"
@@ -229,6 +217,27 @@ check-repos:
     }
     gate packages/base.toml packages/utah.toml || exit "$?"
     gate --check-unavailable packages/base.toml packages/utah.toml
+
+# Verify Red Hat's signature on every Red Hat Hardened Images pin
+# (registry.access.redhat.com/hi/<name>:<tag>@sha256:<digest>) in the
+# Containerfiles. config/redhat-hi-cosign.pub is the public key block of Red
+# Hat's release key 3 (https://security.access.redhat.com/data/63405576.txt).
+# Red Hat signs with that key and does not use the transparency log, hence
+# --insecure-ignore-tlog. Fails when no pin is left, so the CI step goes with
+# the last one. Needs cosign and network.
+verify-rhhi-signatures:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mapfile -t refs < <(grep -rhoE 'registry\.access\.redhat\.com/hi/[a-z0-9._-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}' \
+      Containerfile Containerfile.kernel iso | sort -u)
+    if [ "${#refs[@]}" -eq 0 ]; then
+      echo "verify-rhhi-signatures: no Red Hat Hardened Images pin found" >&2
+      exit 1
+    fi
+    for ref in "${refs[@]}"; do
+      cosign verify --key config/redhat-hi-cosign.pub --insecure-ignore-tlog "$ref" >/dev/null
+      echo "verified: $ref"
+    done
 
 # Re-measure Utah against Dakota, its parity target: Dakota's element list from
 # its SBOM, then the user-visible files inside both images. Needs podman and
@@ -317,16 +326,19 @@ build-ghcr base_name stream flavor kernel_pin="":
       # The reusable builder runs this via sudo, whose secure_path drops tools
       # installed through GITHUB_PATH. Bootstrap a checksummed binary outside
       # the context in CI and invoke it by absolute path; local builds require it.
+      # Keep this the version sigstore/cosign-installer gives kernel_cache:
+      # cosign 3 signs in the bundle format stored as an OCI referrer, which
+      # cosign 2 cannot see ("no signatures found").
       cosign_bin="$(command -v cosign || true)"
       if [ "${GITHUB_ACTIONS:-false}" = true ]; then
         case "$(uname -m)" in
-          x86_64) cosign_arch=amd64; cosign_sha=064954c5d8c7e3b28188eee5b1727b31c411550bc5fefd41aa672d3c761d103a ;;
-          aarch64) cosign_arch=arm64; cosign_sha=56a16480bdd56ec789abaa65924402f6b92c0041f06885995853c05567b76f34 ;;
+          x86_64) cosign_arch=amd64; cosign_sha=424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa ;;
+          aarch64) cosign_arch=arm64; cosign_sha=ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2 ;;
           *) echo "Unsupported cosign architecture" >&2; exit 1 ;;
         esac
         cosign_bin="${RUNNER_TEMP:?}/utah-tools/cosign"
         mkdir -p "${cosign_bin%/*}"
-        curl -fsSL "https://github.com/sigstore/cosign/releases/download/v2.6.1/cosign-linux-${cosign_arch}" -o "$cosign_bin"
+        curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-${cosign_arch}" -o "$cosign_bin"
         echo "${cosign_sha}  ${cosign_bin}" | sha256sum --check --strict
         chmod 0755 "$cosign_bin"
       fi
@@ -382,7 +394,7 @@ build-ghcr base_name stream flavor kernel_pin="":
     done < packages/hummingbird.repo
     hb_revision=""
     if command -v curl >/dev/null 2>&1 \
-        && repomd="$(curl -fsSL --retry 3 --connect-timeout 10 --max-time 60 "${hb_baseurl%/}/repodata/repomd.xml")" \
+        && repomd="$(curl -fsSL --retry 5 --retry-all-errors --connect-timeout 10 --max-time 60 "${hb_baseurl%/}/repodata/repomd.xml")" \
         && [[ "$repomd" =~ \<revision\>([^<]+)\</revision\> ]]; then
       hb_revision="${BASH_REMATCH[1]}"
     fi
@@ -400,6 +412,7 @@ build-ghcr base_name stream flavor kernel_pin="":
     # other documentation-only commits retain the cache key. The layer helper rejects any newer RPM payload
     # before timestamp rewriting could invalidate its Python caches.
     source_date_epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct -- Containerfile packages system_files scripts config .gitmodules docs/agent)}"
+    # The created label reuses this epoch: the last build-input commit time, not wall-clock build time.
     mapfile -t epoch_args < <(scripts/podman-epoch-args.sh "${source_date_epoch}" rewrite)
     gnome_extension_provenance="$(python3 scripts/verify-gnome-extensions.py --print-provenance)"
     common_args=()
@@ -430,11 +443,18 @@ build-ghcr base_name stream flavor kernel_pin="":
       --build-arg IMAGE_VENDOR={{ repo_organization }} \
       --build-arg VERSION="$version" \
       --build-arg SHA_HEAD="$(git rev-parse HEAD)" \
+      --build-arg IMAGE_CREATED="$(date -u -d "@${source_date_epoch}" +%Y-%m-%dT%H:%M:%SZ)" \
       --build-arg GNOME_EXTENSION_PROVENANCE="${gnome_extension_provenance}" \
       --build-arg SHA_HEAD_SHORT="$(git rev-parse --short HEAD)" \
       --build-arg ENABLE_SSHD="${ENABLE_SSHD:-0}" \
       --tag "localhost/$image_name:{{ stream }}" \
       --file Containerfile .
+    # The revision label must name the commit that built the image (#1400).
+    built_revision="$(podman inspect "localhost/$image_name:{{ stream }}" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["Config"]["Labels"].get("org.opencontainers.image.revision",""))')"
+    if [ "$built_revision" != "$(git rev-parse HEAD)" ]; then
+      echo "error: image revision label '${built_revision}' != HEAD $(git rev-parse HEAD)" >&2
+      exit 1
+    fi
 
 # Prove a rebuild that changes nothing produces the same image (utah#313).
 # Builds the flavor twice, uncached, with the wall-clock build args held
@@ -483,35 +503,12 @@ build-local stream="testing" package_image="localhost/utah-packages:local-merged
       --build-arg IMAGE_VENDOR="{{ repo_organization }}" \
       --build-arg VERSION="$version" \
       --build-arg SHA_HEAD="$(git rev-parse HEAD)" \
+      --build-arg IMAGE_CREATED="$(date -u -d "@${source_date_epoch}" +%Y-%m-%dT%H:%M:%SZ)" \
       --build-arg GNOME_EXTENSION_PROVENANCE="${gnome_extension_provenance}" \
       --build-arg SHA_HEAD_SHORT="$(git rev-parse --short HEAD)" \
       --build-arg ENABLE_SSHD="${ENABLE_SSHD:-1}" \
       --tag "localhost/{{ image }}:{{ stream }}" \
       --file Containerfile .
-
-# Install Utah from its live ISO onto an encrypted disk in QEMU, boot the
-# result, answer Plymouth's passphrase prompt, and confirm it comes up. Needs a
-# debug ISO -- `just iso testing 1` -- because the install phase drives the
-# installer over SSH.
-luks-test iso_path="output/utah-live.iso" image="ghcr.io/projectbluefin/utah:testing":
-    bash iso/scripts/luks-e2e.sh "{{ iso_path }}" "{{ image }}"
-
-# Boot the disk luks-test installed, with VNC and a browser console, so the
-# verified result can be driven by hand instead of only asserted about.
-try-installed:
-    bash iso/scripts/boot-installed.sh
-
-# Validate bootc upgrade and rollback lifecycle between two immutable digests in QEMU.
-# Boots a known Utah deployment, stages/upgrades to candidate digest via bootc/uupd,
-# verifies graphical desktop, rolls back, and verifies the previous deployment.
-# Defaults to the debug live ISO -- `just iso testing 1` -- because the harness
-# logs in over SSH as the `utahtest` account the installer provisions. The disk
-# from `just generate-bootable-image` has no such account and cannot be used.
-# The ISO installs its payload as baseline_image, then the harness stages
-# candidate_image; the candidate has no default because staging the baseline
-# ref again is a no-op and would never exercise an upgrade.
-lifecycle-test candidate_image disk_or_iso="output/utah-live.iso" baseline_image="ghcr.io/projectbluefin/utah:testing":
-    bash iso/scripts/lifecycle-e2e.sh "{{ disk_or_iso }}" "{{ baseline_image }}" "{{ candidate_image }}"
 
 generate-build-tags base_name stream flavor kernel_pin build_number version event_name event_number:
     @echo "{{ stream }} {{ version }}"
@@ -617,67 +614,33 @@ generate-bootable-image stream="testing":
     sync
     echo "Bootable disk ready: $disk"
 
-# Build a single-architecture UEFI live ISO. `just luks-test` drives the
-# bootc-installer payload this produces through an offline, LUKS2-encrypted
-# install (see docs/verification); this recipe only builds the media.
-iso stream="testing" debug="0":
+# Install image A to a disposable disk, give it a lived-in home, update to B,
+# reboot, roll back, and check every seeded path after each boot
+# (scripts/upgrade-lifecycle.py; docs/skills/local-testing.md). B may be
+# oci-archive:PATH for a local build.
+upgrade-lifecycle image_a image_b layout="anaconda":
+    sudo python3 scripts/upgrade-lifecycle.py --image-a '{{ image_a }}' --image-b '{{ image_b }}' \
+      --layout '{{ layout }}' --workdir "{{ base_dir }}/upgrade-lifecycle" \
+      --evidence "{{ base_dir }}/upgrade-lifecycle/evidence.json"
+
+# Build the gnome-setup install medium (iso/raw, docs/adr/0001) from a local
+# image: a raw disk that boots live (utah.live) and installs by block copy.
+# Needs root (bootc install, loop devices). Write it to a USB stick with dd, or
+# boot it in a VM next to a blank target disk (docs/skills/local-testing/
+# references/image-installer.md).
+medium stream="testing":
     #!/usr/bin/env bash
     set -euo pipefail
     ref="localhost/{{ image }}:{{ stream }}"
-    podman image exists "$ref" || { echo "Image $ref not found; run just build-ghcr {{ image }} {{ stream }} main" >&2; exit 1; }
+    sudo podman image exists "$ref" || { echo "Image $ref not found in root's storage; build it with sudo just build-ghcr {{ image }} {{ stream }} main" >&2; exit 1; }
     mkdir -p "{{ base_dir }}"
-    bash iso/scripts/build-iso.sh "$ref" "$(realpath "{{ base_dir }}")/utah-live.iso" "Utah Live" "{{ debug }}" "ghcr.io/{{ repo_organization }}/{{ image }}:{{ stream }}"
-
-# #875 ISO size experiments: measure the live-rootfs squashfs under each
-# embedded-store / compression strategy for one or more flavors, and write the
-# table to evidence/iso-size.json. It mirrors build-iso.sh's assembly but does
-# NOT assemble the ISO or boot it. Pass NAME=IMAGE pairs; defaults to the two
-# largest flavors:
-#   just measure-iso main=ghcr.io/projectbluefin/utah:testing
-measure-iso *flavors:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    flavors=({{ flavors }})
-    if [[ ${#flavors[@]} -eq 0 ]]; then
-      for f in main nvidia-gaming; do
-        flavors+=("$f=ghcr.io/{{ repo_organization }}/$(python3 scripts/flavors.py image "$f"):testing")
-      done
-    fi
-    bash iso/scripts/measure-iso-store.sh "${flavors[@]}"
-
-# Fast live ISO via tacklebox for any flavors.json flavor, including variants
-# this project publishes no ISO for. Two stages: a rootless Flatpak bake
-# (bwrap needs the userns tacklebox's rootful customize containers lack),
-# then root assembly. Unsigned systemd-boot chain: boots with Secure Boot
-# DISABLED only. For the Secure Boot ISO use `just iso`.
-#   just iso-tacklebox main              # from localhost/utah:testing
-#   just iso-tacklebox main testing ghcr testing-20260922-256d837
-iso-tacklebox flavor="main" stream="testing" repo="local" tag="" debug="0":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    tag="{{ tag }}"
-    if [[ -z "$tag" ]]; then tag="{{ stream }}"; fi
-    sudo bash iso/scripts/build-iso-tacklebox.sh "{{ flavor }}" "{{ stream }}" "{{ repo }}" "$tag" "{{ debug }}"
-
-# Boot the live ISO with QEMU-for-Docker and expose its noVNC console.
-boot-iso:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    iso="$(realpath "{{ base_dir }}/utah-live.iso")"
-    test -f "$iso" || { echo "Missing $iso; run just iso" >&2; exit 1; }
-    port=8006
-    while ss -H -tln "sport = :$port" 2>/dev/null | grep -q .; do port=$((port + 1)); done
-    echo "Utah live ISO console: http://127.0.0.1:$port"
-    podman run --rm --privileged --device /dev/kvm --pull=always \
-      --publish "127.0.0.1:${port}:8006" \
-      --env NETWORK=user \
-      --env CPU_CORES="{{ vm_cpus }}" \
-      --env RAM_SIZE="{{ vm_ram }}" \
-      --env TPM=y \
-      --env BOOT_MODE=uefi \
-      --env ARGUMENTS=-snapshot \
-      --volume "$iso:/boot.iso:ro" \
-      ghcr.io/qemus/qemu:latest
+    sudo podman build --layers=false -t localhost/utah-raw:local \
+      --build-arg SOURCE_IMAGE="$ref" -f iso/raw/Containerfile iso/raw
+    sudo bash iso/raw/build-raw-image.sh localhost/utah-raw:local "$(realpath "{{ base_dir }}")/medium.raw" \
+      "ghcr.io/{{ repo_organization }}/{{ image }}:{{ stream }}"
+    sudo bash iso/raw/bake-flatpaks.sh localhost/utah-raw:local "$(realpath "{{ base_dir }}")/medium.raw"
+    sudo bash iso/raw/shrink-raw-image.sh localhost/utah-raw:local "$(realpath "{{ base_dir }}")/medium.raw"
+    echo "Medium ready: {{ base_dir }}/medium.raw"
 
 # Boot the installed Utah disk through QEMU-for-Docker. Open the printed URL
 # and confirm GDM appears and the GNOME Shell desktop renders. The disk is

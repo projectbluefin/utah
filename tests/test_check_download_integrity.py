@@ -27,8 +27,8 @@ INSPECTED_FILES = [
     "scripts/install-ogc-kernel.sh",
     "scripts/install-v4l2loopback.sh",
     "scripts/configure-services.sh",
-    "iso/live/src/install-flatpaks.sh",
-    "iso/scripts/build-iso.sh",
+    "iso/raw/Containerfile",
+    "iso/raw/bake-flatpaks.sh",
 ]
 
 GUARDED_EXTENSIONS = [
@@ -77,6 +77,19 @@ class DownloadIntegrityTests(unittest.TestCase):
         result = self.run_check(cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("checked 8 build recipes: downloads are pinned and verified", result.stdout)
+
+    def test_every_inspected_recipe_exists_in_the_tree(self):
+        # check() skips a listed file that is missing, so that the tests
+        # below can run it in a directory holding one file. In the real tree
+        # that skip would let a renamed recipe go unchecked while the summary
+        # still says "checked 8", so every listed file must exist.
+        spec = importlib.util.spec_from_file_location("check_download_integrity", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual([str(path) for path in module.FILES], INSPECTED_FILES)
+        for path_str in INSPECTED_FILES:
+            with self.subTest(path=path_str):
+                self.assertTrue((ROOT / path_str).is_file(), f"{path_str} is listed but missing")
 
     def test_all_eight_inspected_paths_reject_mutable_latest_release(self):
         for path_str in INSPECTED_FILES:
@@ -183,7 +196,7 @@ class DownloadIntegrityTests(unittest.TestCase):
 
     def test_flathub_allowlist_is_exempt(self):
         self.write_file(
-            "iso/live/src/install-flatpaks.sh",
+            "iso/raw/Containerfile",
             "curl -LO https://dl.flathub.org/repo/flathub.flatpakrepo\n"
             "wget https://dl.flathub.org/repo/appstream\n",
         )
@@ -445,6 +458,92 @@ class LogicalLineTests(unittest.TestCase):
     def test_trailing_continuation_without_a_successor_is_still_emitted(self):
         logical_lines = self.load_logical_lines()
         self.assertEqual(logical_lines("dangling \\\n"), [(1, "dangling")])
+
+
+class BuildDownloadRetryContractTests(unittest.TestCase):
+    """Every build- and publish-time curl download must retry all HTTP errors.
+
+    GitHub release downloads intermittently return non-standard status codes
+    such as HTTP 618 (for example testing build run 46552345608 fetching uupd),
+    which plain `curl --retry` does not retry without `--retry-all-errors`.
+    """
+
+    RECIPE_GLOBS = (
+        "Containerfile",
+        "Containerfile.*",
+        "Justfile",
+        "scripts/*.sh",
+        "iso/raw/*",
+        ".github/workflows/*.yml",
+    )
+
+    CURL_INVOCATION_PATTERN = r"(?:^|[\s(`\"])curl\s+[-\"'$h]"
+
+    def load_logical_lines(self):
+        spec = importlib.util.spec_from_file_location("check_download_integrity", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.logical_lines
+
+    def iter_recipe_paths(self):
+        seen = set()
+        for pattern in self.RECIPE_GLOBS:
+            for path in sorted(ROOT.glob(pattern)):
+                if path.is_file() and path not in seen:
+                    seen.add(path)
+                    yield path
+
+    def iter_curl_segments(self, text, logical_lines):
+        import re
+
+        for number, line in logical_lines(text):
+            if line.startswith("#"):
+                continue
+            for segment in re.split(r"&&|\|\||;", line):
+                if re.search(self.CURL_INVOCATION_PATTERN, segment):
+                    yield number, segment
+
+    def test_every_build_and_publish_curl_retries_all_errors(self):
+        import re
+
+        logical_lines = self.load_logical_lines()
+        checked = 0
+        github_release_checked = 0
+        for path in self.iter_recipe_paths():
+            rel_path = path.relative_to(ROOT)
+            for number, segment in self.iter_curl_segments(
+                path.read_text(encoding="utf-8"), logical_lines
+            ):
+                checked += 1
+                with self.subTest(location=f"{rel_path}:{number}"):
+                    retry_match = re.search(r"--retry\s+([1-9]\d*)", segment)
+                    self.assertIsNotNone(retry_match, segment)
+                    self.assertIn("--retry-all-errors", segment)
+                    if "github.com/" in segment and "/releases/download/" in segment:
+                        github_release_checked += 1
+                        self.assertGreaterEqual(int(retry_match.group(1)), 8, segment)
+                        self.assertRegex(segment, r"--retry-max-time\s+[1-9]\d*", segment)
+                        self.assertNotIn("--retry-delay", segment)
+        self.assertGreaterEqual(checked, 13)
+        self.assertGreaterEqual(github_release_checked, 4)
+
+    def test_url_first_curl_invocation_is_detected(self):
+        logical_lines = self.load_logical_lines()
+        sample = (
+            '# curl "https://example.invalid/comment.zip"\n'
+            'if command -v curl >/dev/null 2>&1; then\n'
+            '  curl "https://x/y.zip" -fsSLo /tmp/y\n'
+            '  curl https://x/z.zip -fsSLo /tmp/z\n'
+            'fi\n'
+        )
+        segments = list(self.iter_curl_segments(sample, logical_lines))
+        self.assertEqual(
+            segments,
+            [
+                (3, 'curl "https://x/y.zip" -fsSLo /tmp/y'),
+                (4, "curl https://x/z.zip -fsSLo /tmp/z"),
+            ],
+        )
 
 
 if __name__ == "__main__":

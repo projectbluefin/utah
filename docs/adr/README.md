@@ -21,4 +21,4 @@ change.
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-image-based-installer.md) | Image-based installer (GNOME OS-style), in parallel with fisherman | Proposed |
+| [0001](0001-image-based-installer.md) | Image-based installer (GNOME OS-style), in parallel with fisherman | Accepted (replaced fisherman, #1569) |

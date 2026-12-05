@@ -1,0 +1,64 @@
+"""An ostree install must keep every update it stages.
+
+Since #1129 the image's /boot is empty, as bootc lint requires. On the ostree
+backend, ostree-system-generator bind-mounts /sysroot/boot on /boot; when
+GRUB reports LoaderDevicePartUUID, systemd-gpt-auto-generator sees an empty
+/boot and stacks the ESP automount (TimeoutIdleSec=120) over that bind.
+Before ostree 2026.7, once it idled out, ostree-finalize-staged failed at
+shutdown and the staged deployment was silently dropped. Measured on
+Karnataka on 2026-12-02 with scripts/upgrade-lifecycle.py,
+testing-20261202-70c671d -> candidate, after 150 s idle:
+
+    boot_b failed [staged-deployment-lost]
+    ostree[3362]: error: Remounting /boot read-write: Invalid argument
+    systemd[1]: ostree-finalize-staged.service: Failed with result 'exit-code'.
+
+ostreedev/ostree#3690 (ostree 2026.7) finalizes through the boot fd instead.
+Utah takes it from the factory until Hummingbird ships it. With it, the same
+150 s-idle lifecycle passed on an image with no boot.automount drop-in
+(#1853), so the #1823 stopgap was removed. Composefs boots mount the ESP
+through gpt-auto's /boot, so nothing may mask or condition boot.automount.
+"""
+
+from __future__ import annotations
+
+import tomllib
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+UNIT_DIRS = [
+    ROOT / "system_files/shared/usr/lib/systemd/system",
+    ROOT / "system_files/shared/etc/systemd/system",
+]
+
+
+class UpdatesAreNotDroppedAtShutdown(unittest.TestCase):
+    def test_ostree_comes_from_the_factory(self):
+        # Hummingbird's 2026.4 drops staged updates; the factory's 2026.7 does
+        # not. [factory].parity fails the build if Hummingbird's copy wins.
+        manifest = tomllib.loads((ROOT / "packages/utah.toml").read_text(encoding="utf-8"))
+        for name in ("ostree", "ostree-libs"):
+            self.assertIn(name, manifest["parity"]["packages"])
+            self.assertIn(name, manifest["factory"]["parity"])
+
+    def test_nothing_masks_or_conditions_boot_automount(self):
+        # Composefs boots mount the ESP on /boot through gpt-auto. A mask or
+        # drop-in here would take it away from them.
+        for unit_dir in UNIT_DIRS:
+            self.assertFalse((unit_dir / "boot.automount").exists(), f"{unit_dir}/boot.automount")
+            self.assertFalse((unit_dir / "boot.automount.d").exists(), f"{unit_dir}/boot.automount.d")
+
+    def test_the_readme_workaround_is_for_ostree_installs_only(self):
+        # Users still on testing-20261202 need the one-time mask to update
+        # off it. A mask in /etc outlives every later image, so it must stay
+        # scoped to ostree installs and say how to undo it.
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        line = next(l for l in readme.splitlines() if "systemctl mask boot.automount" in l)
+        self.assertIn("`ostree=`", line)
+        self.assertIn("do not mask there", line)
+        self.assertIn("systemctl unmask boot.automount", line)
+
+
+if __name__ == "__main__":
+    unittest.main()

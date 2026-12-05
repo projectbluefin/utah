@@ -201,7 +201,7 @@ def stamp(when: dt.datetime) -> str:
 
 
 class FakeWorld:
-    """GHCR tags plus execute-release runs, behind subprocess-shaped calls.
+    """GHCR tags, execute-release runs and rollback audits behind subprocess calls.
 
     Answers the real command lines the script issues (`skopeo inspect
     --no-tags --format {{.Digest}}`, `gh api --paginate .../runs`, `gh api
@@ -213,6 +213,8 @@ class FakeWorld:
         self.tags: dict[str, str] = {}
         self.runs: list[dict] = []  # newest first, as the API lists them
         self.check_runs: dict[str, list[dict]] = {}  # node id -> every check run
+        self.audits: list[dict] = []
+        self.audit_error: str | None = None
         self.calls: list[list[str]] = []
         self.queries: list[dict] = []
         self.skopeo_error: str | None = None
@@ -247,6 +249,23 @@ class FakeWorld:
                           "html_url": f"https://github.com/{REPO}/actions/runs/{run_id}"})
         self.check_runs[node] = checks
 
+    def rollback(self, published: dt.datetime, image: str, previous: str,
+                 target: str = "a") -> str:
+        tag = f"rollback-{200 + len(self.audits)}-1"
+        url = f"https://github.com/{REPO}/releases/tag/{tag}"
+        self.audits.append({
+            "tag_name": tag, "html_url": url, "published_at": stamp(published),
+            "draft": False, "prerelease": True,
+            "body": (
+                "# Stable rollback\n\n## Reason\n\nFaulty update\n\n"
+                "## Verified digest changes\n\n| Image | From | To | Build commit |\n"
+                f"| --- | --- | --- | --- |\n"
+                f"| {image} | `sha256:{previous * 64}` | `sha256:{target * 64}` | "
+                f"`{'1' * 40}` |\n\nSignatures verified.\n"
+            ),
+        })
+        return url
+
     def gh_calls(self) -> list[list[str]]:
         return [c for c in self.calls if c[:2] == ["gh", "api"]]
 
@@ -274,9 +293,16 @@ class FakeWorld:
             return subprocess.CompletedProcess(argv, 1, "", "manifest unknown")
         if argv == ["gh", "api", "graphql", "--input", "-"]:
             return subprocess.CompletedProcess(argv, 0, json.dumps(self._graphql(json.loads(input))), "")
+        if argv[:4] == ["gh", "api", "--paginate", f"repos/{REPO}/releases?per_page=100"]:
+            if self.audit_error:
+                return subprocess.CompletedProcess(argv, 1, "", self.audit_error)
+            out = "".join(json.dumps(audit) + "\n" for audit in self.audits)
+            return subprocess.CompletedProcess(argv, 0, out, "")
         if argv[:3] == ["gh", "api", "--paginate"] and argv[3].startswith(
                 f"repos/{REPO}/actions/workflows/execute-release.yml/runs?"):
-            out = "".join(json.dumps(run) + "\n" for run in self.runs)
+            since = argv[3].split("created=%3E%3D")[1]
+            out = "".join(json.dumps(run) + "\n" for run in self.runs
+                          if run.get("created_at", stamp(NOW)) >= since)
             return subprocess.CompletedProcess(argv, 0, out, "")
         raise AssertionError(f"unexpected command {argv}")
 
@@ -358,7 +384,8 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("is-promotion=true", written)
         self.assertIn("has no :stable tag yet", stdout)
-        self.assertEqual(world.gh_calls(), [])
+        self.assertTrue(any(f"repos/{REPO}/releases?per_page=100" in call
+                            for call in world.gh_calls()))
 
     def test_a_flavor_without_stable_makes_the_set_stale_even_after_a_fresh_release(self):
         world = FakeWorld()
@@ -378,6 +405,91 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("is-promotion=true", written)
         self.assertIn("no execute-release run retagged :stable in the last 8.0 days", stdout)
+
+    def test_schedule_skips_the_faulty_digest_after_the_weekly_wait(self):
+        world = FakeWorld()
+        world.all_flavors(testing="b", stable="a")
+        world.release(101, NOW - dt.timedelta(days=7, hours=2, minutes=24))
+        url = world.rollback(NOW - dt.timedelta(days=6), FLAVORS[0], "b")
+        rc, stdout, written = run_main(world)
+        self.assertEqual(rc, 0)
+        self.assertIn("is-promotion=false", written)
+        self.assertIn("::notice title=no stable release::", stdout)
+        self.assertIn(url, stdout)
+        self.assertIn("manual dispatch", stdout)
+
+    def test_new_testing_digest_releases_on_the_normal_schedule(self):
+        world = FakeWorld()
+        world.all_flavors(testing="c", stable="a")
+        world.release(101, NOW - dt.timedelta(days=7, hours=2))
+        world.rollback(NOW - dt.timedelta(days=6), FLAVORS[0], "b", target="c")
+        rc, _, written = run_main(world)
+        self.assertEqual(rc, 0)
+        self.assertIn("is-promotion=true", written)
+
+    def test_rollback_older_than_the_last_retag_is_ignored(self):
+        world = FakeWorld()
+        world.all_flavors(testing="b", stable="a")
+        world.release(101, NOW - dt.timedelta(days=7, hours=2))
+        url = world.rollback(NOW - dt.timedelta(days=7, hours=3), FLAVORS[0], "b")
+        rc, stdout, written = run_main(world)
+        self.assertEqual(rc, 0)
+        self.assertIn("is-promotion=true", written)
+        self.assertNotIn(url, stdout)
+
+    def test_rollback_still_blocks_without_a_recent_retag_or_with_a_missing_flavor(self):
+        world = FakeWorld()
+        world.all_flavors(testing="b", stable="a")
+        world.rollback(NOW - dt.timedelta(days=9), FLAVORS[0], "b")
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                if missing:
+                    del world.tags[f"{REGISTRY}/{FLAVORS[1]}:stable"]
+                rc, _, written = run_main(world)
+                self.assertEqual(rc, 0)
+                self.assertIn("is-promotion=false", written)
+
+    def test_an_old_rollback_is_ignored_when_a_retag_outside_the_age_scan_supersedes_it(self):
+        world = FakeWorld()
+        world.all_flavors(testing="b", stable="a")
+        world.release(101, NOW - dt.timedelta(days=9))
+        world.runs[0]["created_at"] = stamp(NOW - dt.timedelta(days=9))
+        world.rollback(NOW - dt.timedelta(days=10), FLAVORS[0], "b")
+        rc, stdout, written = run_main(world)
+        self.assertEqual(rc, 0)
+        self.assertIn("is-promotion=true", written)
+        self.assertIn("no execute-release run retagged :stable in the last 8.0 days", stdout)
+
+    def test_only_a_published_rollback_audit_for_the_same_flavor_blocks(self):
+        world = FakeWorld()
+        world.all_flavors(testing="a", stable="a")
+        world.tag(FLAVORS[0], "testing", "b")
+        recent = NOW - dt.timedelta(days=1)
+        world.rollback(recent, FLAVORS[1], "b")
+        world.rollback(recent, FLAVORS[0], "b")
+        world.audits[-1]["draft"] = True
+        world.rollback(recent, FLAVORS[0], "b")
+        world.audits[-1]["tag_name"] = "regular-release"
+        rc, _, written = run_main(world)
+        self.assertEqual(rc, 0)
+        self.assertIn("is-promotion=true", written)
+
+    def test_an_unreadable_audit_history_fails_the_run_and_releases_nothing(self):
+        world = FakeWorld()
+        world.all_flavors(testing="b", stable="a")
+        world.audit_error = "HTTP 503"
+        rc, stdout, written = run_main(world)
+        self.assertEqual(rc, 1)
+        self.assertIn("::error title=scheduled release check failed::", stdout)
+        self.assertIn("HTTP 503", stdout)
+        self.assertNotIn("is-promotion", written)
+
+    def test_a_truncated_rollback_table_fails_closed(self):
+        world = FakeWorld()
+        world.rollback(NOW - dt.timedelta(days=1), FLAVORS[0], "b")
+        world.audits[0]["body"] = "No digest table"
+        with self.assertRaises(release_trigger.ReleaseCheckError):
+            release_trigger.latest_matching_rollback(REPO, {}, None, runner=world)
 
     def test_the_scan_covers_a_week_plus_slack_and_reads_every_attempt(self):
         world = FakeWorld()
@@ -464,8 +576,9 @@ class ScheduledReleaseTests(unittest.TestCase):
     def test_manual_dispatch_and_promotion_merge_are_unchanged(self):
         """Neither reads the registry or the release history: they always decide as before."""
         world = FakeWorld()
-        world.all_flavors(testing="a", stable="a")  # nothing new, and :stable fresh
+        world.all_flavors(testing="b", stable="a")
         world.release(101, NOW - dt.timedelta(hours=1))
+        world.rollback(NOW - dt.timedelta(minutes=30), FLAVORS[0], "b")
         for event, message in (("workflow_dispatch", ""), ("push", f"{PREFIX} (#200)")):
             with self.subTest(event=event):
                 world.calls.clear()
@@ -519,11 +632,6 @@ class WorkflowWiringTests(unittest.TestCase):
         triggers = self.doc.get("on", self.doc.get(True))
         self.assertEqual([e["cron"] for e in triggers["schedule"]], ["0 6 * * *"])
 
-    def test_the_retag_names_were_verified_against_the_pinned_reusable_release(self):
-        # A rename in projectbluefin/actions would make every run read as
-        # "no retag", which releases daily instead of weekly.
-        uses = self.doc["jobs"]["execute"]["uses"]
-        self.assertEqual(uses.rsplit("@", 1)[1], release_trigger.RETAG_NAMES_VERIFIED_AT)
 
 
 if __name__ == "__main__":
