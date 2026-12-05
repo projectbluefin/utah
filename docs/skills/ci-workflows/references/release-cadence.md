@@ -83,7 +83,12 @@ The cadence is RFC'd in #336. What runs today:
   `e2e.yml` workflow (#946). Renovate tracks both the `uses:` digest and the
   `(gate_)?test_ref` lines under one `custom.regex` (`git-refs`) manager and
   disables `github-actions` for `projectbluefin/testsuite` so every pin comes
-  from a single `v1` lookup instead of two managers that can drift (#1738);
+  from a single `v1` lookup instead of two managers that can drift (#1738).
+  Both match strings capture a literal `v1`, so Renovate never proposes a
+  testsuite major: bump majors by hand on every `uses:` and `(gate_)test_ref`
+  pin together, then update that capture, the `# v1$` sed patterns that
+  read `testsuite_sha` in `candidate-common.yml`, and the `currentValue`
+  assertion in `tests/test_iso_ci.py` (#1740);
   `tests/test_iso_ci.py` enforces both the matching pins and the single-manager
   config. If a scenario group goes red
   for a reason outside this repo, scope it with `gate_extra_tags`
