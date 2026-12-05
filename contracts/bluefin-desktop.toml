@@ -184,6 +184,9 @@ files = [
   # Common's countme unit carries the start limits (#741) Utah once added by
   # drop-in; file_contains below fails the build if Common drops them.
   "/usr/lib/systemd/system/projectbluefin-countme.service",
+  # Common's first-boot Flatpak unit must keep its background ordering until
+  # the local override can be removed after common#1812 is pinned.
+  "/usr/lib/systemd/system/flatpak-preinstall.service",
   "/etc/skel/.config/ghostty/config.ghostty",
   # Dakota's key remapper and its uinput helper (#1222): kanata's opt-in unit
   # and preset, and ydotool's uinput udev rule and modules-load drop-in.
@@ -332,6 +335,9 @@ files = [
 ]
 "/usr/lib/systemd/system/ublue-firstboot-date.path.d/10-utah-description.conf" = [
   "Description=Record Utah installation date once the clock is synchronized",
+]
+"/usr/lib/systemd/system/flatpak-preinstall.service" = [
+  "DefaultDependencies=no",
 ]
 "/usr/lib/systemd/system/ublue-firstboot-date.service.d/10-utah-description.conf" = [
   "Description=Record Utah first-boot installation date",

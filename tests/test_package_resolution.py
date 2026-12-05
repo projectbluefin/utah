@@ -756,6 +756,12 @@ class FlathubCollectionIdTests(unittest.TestCase):
         self.assertIn("basic.target", parser["Unit"]["After"].split())
         self.assertIn("shutdown.target", parser["Unit"]["Conflicts"].split())
 
+    def test_composed_preinstall_unit_keeps_background_dependencies_disabled(self):
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
+        unit = "/usr/lib/systemd/system/flatpak-preinstall.service"
+        self.assertIn(unit, contract["configuration"]["files"])
+        self.assertIn("DefaultDependencies=no", contract["configuration"]["file_contains"][unit])
+
     def test_preinstall_service_is_not_disabled_by_a_preset(self):
         # Enable-by-default (#1233) turns it on unless a preset disables it;
         # the desktop contract asserts the result in the image.
