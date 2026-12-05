@@ -44,7 +44,9 @@ OCR_TEXT="${1:?path to the tesseract transcript is required}"
 KERNEL='kernel|Linux[[:space:]]+[0-9]+\.[0-9]+'
 BODY='Mutter|Wayland|GNOME [0-9]+|ghostty|\(flatpak\)|bash [0-9]+\.[0-9]+|Forged on|KVM/QEMU'
 
-if grep -qiE 'E2E[^A-Za-z0-9]?FASTFETCH' "${OCR_TEXT}" \
+# The terminal helper (vte_term.py) prints UTAH-E2E-TERMINAL-DONE after the
+# command finishes; OCR sometimes loses the FASTFETCH line but reads this one.
+if grep -qiE 'E2E[^A-Za-z0-9]?(FASTFETCH|TERMINAL)' "${OCR_TEXT}" \
     && grep -qiE "${KERNEL}|${BODY}" "${OCR_TEXT}"; then
     exit 0
 fi
