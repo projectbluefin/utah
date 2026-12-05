@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run as root in a booted Utah guest by iso/scripts/lifecycle-e2e.sh: prove
+# Run as root in a booted Utah guest by scripts/upgrade-lifecycle.py: prove
 # that persistent SELinux changes work and survive an update (#551).
 #
 # Four kinds of local change stand in for everything the standard tools can

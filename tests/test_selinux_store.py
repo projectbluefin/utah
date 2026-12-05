@@ -22,7 +22,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RELOCATE = ROOT / "scripts/relocate-selinux-store.sh"
 CHECKER = ROOT / "iso/scripts/verify-selinux-store.sh"
-LIFECYCLE = ROOT / "iso/scripts/lifecycle-e2e.sh"
 CONTAINERFILE = ROOT / "Containerfile"
 JUSTFILE = ROOT / "Justfile"
 
@@ -389,50 +388,9 @@ exec cat "{self.dir}/{tool}-running"
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
-class LifecycleHarnessTests(unittest.TestCase):
-    def test_harness_applies_before_and_verifies_after_the_upgrade(self):
-        text = LIFECYCLE.read_text()
-        self.assertIn("iso/scripts/verify-selinux-store.sh", text)
-        baseline_apply = text.index("selinux_check baseline apply")
-        stage = text.index('ACTIVE_PHASE="staged"')
-        upgraded_verify = text.index("selinux_check upgraded verify")
-        upgraded_apply = text.index("selinux_check upgraded apply")
-        upgraded_reject = text.index("selinux_check upgraded reject")
-        upgraded_remove = text.index("selinux_check upgraded remove")
-        rollback = text.index('ACTIVE_PHASE="rollback"')
-        self.assertLess(baseline_apply, stage)
-        self.assertLess(stage, upgraded_verify)
-        self.assertLess(upgraded_verify, upgraded_apply)
-        self.assertLess(upgraded_apply, upgraded_reject)
-        self.assertLess(upgraded_reject, upgraded_remove)
-        self.assertLess(upgraded_remove, rollback)
-
-    def test_candidate_policy_is_checked_before_anything_rebuilds_it(self):
-        text = LIFECYCLE.read_text()
-        image_policy = text.index("selinux_check upgraded image-policy")
-        self.assertLess(text.index('ACTIVE_PHASE="upgraded"'), image_policy)
-        for rebuild in ("verify", "apply", "reject", "remove"):
-            self.assertLess(image_policy, text.index(f"selinux_check upgraded {rebuild}"), rebuild)
-
-    def test_rollback_checks_the_restored_selinux_state(self):
-        text = LIFECYCLE.read_text()
-        rollback = text.index('ACTIVE_PHASE="rollback"')
-        complete = text.index('ACTIVE_PHASE="complete"')
-        section = text[rollback:complete]
-        self.assertIn('[[ "${ROLLBACK_SELINUX}" == "${BASELINE_SELINUX}" ]]', section)
-        self.assertIn("selinux_check rollback image-policy", section)
-
-    def test_upgraded_deployment_must_have_a_writable_store(self):
-        text = LIFECYCLE.read_text()
-        self.assertIn('[[ "${UPGRADED_SELINUX}" == "persistent" ]]', text)
-        self.assertIn("diagnose_failure \"Upgraded deployment keeps its SELinux policy store", text)
-
-    def test_probe_never_reports_from_a_subshell(self):
-        """diagnose_failure's report would vanish inside `$(selinux_probe)`."""
-        text = LIFECYCLE.read_text()
-        start = text.index("selinux_probe() {")
-        end = text.index("\n}\n", start)
-        self.assertNotIn("diagnose_failure", text[start:end])
+# How the update test runs the checker (before the update, on B, after the
+# rollback) is tested against scripts/upgrade-lifecycle.py in
+# tests/test_an_update_keeps_a_lived_in_machine_working.py.
 
 
 if __name__ == "__main__":

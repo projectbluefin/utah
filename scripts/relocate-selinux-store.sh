@@ -18,7 +18,8 @@
 # deployment after the merge (`semodule -N --refresh`, ostree >= 2022.3),
 # combining the new image's modules with the machine's local ones. A local
 # module the new policy cannot satisfy fails that rebuild and ostree then
-# does not apply the update; see docs/skills/containerfile.md.
+# does not apply the update; see
+# docs/skills/desktop-contract/references/selinux-modules.md.
 #
 # This runs during the image build, where /usr is writable, before any step
 # that rebuilds the policy (scripts/fix-home-labels.sh), so the rebuild
