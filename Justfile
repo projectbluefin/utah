@@ -120,6 +120,9 @@ check:
     # Every executable release asset fetched during composition must be pinned
     # and verified; no build may resolve a mutable latest release.
     python3 scripts/check-download-integrity.py
+    # Every published artifact must carry a signature made by the job that
+    # published it; a checksum pushed beside it authenticates nothing (#1726).
+    python3 scripts/check-signed-publish.py
     # Reject unpinned Python installs before running the rest of the suite.
     python3 tests/test_python_install_pins.py
     # The status page's package grid is generated from the manifests; a stale
