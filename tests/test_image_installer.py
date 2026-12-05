@@ -169,7 +169,7 @@ class StartupOverviewTests(unittest.TestCase):
 
         def run(command):
             if command.startswith("grep -o "):
-                return raw_e2e.DOCK_PATCH_MARKER if patched else ""
+                return raw_e2e.SHELL_FIX_MARKER if patched else ""
             if command.startswith("gdbus call "):
                 queries.append(command)
                 reply = next(replies)
@@ -209,7 +209,7 @@ class StartupOverviewTests(unittest.TestCase):
         self.assertGreater(len(queries), 1)
         self.assertIn("GNOME Shell did not answer", error)
         self.assertEqual(problems, [error.removeprefix("live: ").removesuffix(
-            " although the image carries patches/dash-to-dock")])
+            " although the image carries the GNOME Shell startup fix")])
         self.assertIn("shell journal tail", output)
         self.assertEqual(saved["overview-live.txt"], "overview evidence")
 

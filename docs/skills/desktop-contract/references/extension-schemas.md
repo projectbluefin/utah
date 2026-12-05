@@ -55,35 +55,33 @@ Tests: `GSettingsTests` in `tests/test_desktop_contract_verify.py` (fixtures in
 ## The key alone does not keep the overview closed
 
 With the key `true`, the live session and installed logins still opened in the
-overview. GNOME Shell (`extensionSystem.js` `_enableAllExtensions`) imports
-every enabled extension before it enables any, while `layoutManager` runs the
-startup animation and checks `Main.sessionMode.hasOverview`. dash-to-dock blocks
-that only when it is enabled while `Main.layoutManager._startingUp`; enabled
-after `startup-complete` (more extensions, a slower machine or VM), it never
-closed the overview (micheleg/dash-to-dock#2582). Utah and Dakota load the
-same eleven default extensions, so both hit it.
+overview. Since GNOME 50 (upstream 6103618b6, GNOME issue 8917),
+`LayoutManager._doStartupAnimation()` reveals the session as soon as the
+background loads. That is before `extensionSystem.js` has enabled any
+extension, so dash-to-dock's `Main.sessionMode.hasOverview` override comes too
+late. Before, a `PRIORITY_LOW` idle let extensions enable first.
 
-`patches/dash-to-dock/0001-close-startup-overview-when-enabled-late.patch`
-closes the overview the first time the dock is enabled in a Shell process when
-that happens after startup; a module-scope flag keeps a later enable (lock
-screen, Extensions app) from closing an overview the user opened. The same
-file is in projectbluefin/dakota `patches/dash-to-dock/`. The build applies it
-with `git apply` before `make`, so a submodule bump it no longer fits fails the
-build; `test_dash_to_dock_patches_apply_to_the_pinned_submodule` catches that
-first. The image-installer E2E reads `OverviewActive` at the live login and at
-each installed login (`check_no_startup_overview`, 20 s, with a 5 s D-Bus
-timeout per query). It fails only on an image whose `docking.js` carries the
-patch (`startupOverviewHandled`) and otherwise records the result. An open
-overview or unreadable state saves `evidence/overview-<phase>.txt` (the key,
-`gnome-extensions info`, the patch count, the session journal); an unreadable
-state also prints the session journal tail to the job log.
+Do not fix it in the dock. Utah briefly carried a dash-to-dock patch (#1654)
+that closed the overview once the dock was enabled. That made every login flash
+the overview open and shut for about a second (3 of 3 VM logins). The fix is in
+GNOME Shell: projectbluefin/utah-packages carries
+`gnome-shell-startup-wait-for-extensions.patch` (utah-packages#1414). It waits
+up to 3 s for the startup extensions before showing the stage, and dash-to-dock
+then applies the key on the normal `_startingUp` path. With the patched files
+overlaid on a `:testing` VM, 0 of 4 logins opened the overview, and all 11
+default extensions were active. Dakota carries the same dock patch and has the
+same problem.
 
-Evidence: on the patched candidate `4e9f57eb` (Post-Testing run 46065121091)
-every live and first-boot login started on the desktop. A pull request builds
-its medium from the `:testing` digest pinned in `iso/raw/Containerfile`, which
-can predate the patch: run 46071542116's `overview-live.txt` shows the key
-`true`, dash-to-dock `ACTIVE`, patch count `0`, and the overview up. (Run
-46064303673 was read as "the patch does not work" for the same reason.)
+The image-installer E2E reads `OverviewActive` at the live login and at each
+installed login (`check_no_startup_overview`: 20 s, with a 5 s D-Bus timeout
+per query). It fails only on an image whose `libshell-*.so` contains the
+patch's `_waitForExtensions`. The Shell's JavaScript is stored uncompressed, so
+`grep` finds it. On other images it only records the result. An open overview
+or an unreadable state saves `evidence/overview-<phase>.txt`: the key,
+`gnome-extensions info`, the marker count, and the session journal. An
+unreadable state also prints the session journal tail to the job log. A pull
+request builds its medium from the `:testing` digest pinned in
+`iso/raw/Containerfile`, which can predate the fix.
 
 With the overview closed, Shell's first-login welcome dialog ("Take Tour") is
 no longer dismissed by the Escape meant for the overview, and it covered the

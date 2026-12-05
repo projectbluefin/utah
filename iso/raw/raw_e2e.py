@@ -145,14 +145,16 @@ OVERVIEW_DIAG = (
     "gsettings get org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup 2>&1; "
     "echo '== enabled-extensions'; gsettings get org.gnome.shell enabled-extensions 2>&1; "
     "echo '== dash-to-dock'; timeout 5s gnome-extensions info dash-to-dock@micxgx.gmail.com 2>&1; "
-    "echo '== patch in docking.js'; grep -c startupOverviewHandled "
-    "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js 2>&1; "
+    "echo '== startup fix in libshell'; grep -c _waitForExtensions "
+    "/usr/lib64/gnome-shell/libshell-*.so 2>&1; "
     "echo '== session journal'; journalctl --user -b --no-pager -o short-monotonic 2>&1 "
     "| grep -iE 'gnome-shell|extension|dock|overview' | head -300; true")
-# patches/dash-to-dock's module flag: an image without it predates the
-# startup-overview fix, so check_no_startup_overview records but does not enforce.
-DOCK_JS = "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js"
-DOCK_PATCH_MARKER = "startupOverviewHandled"
+# utah-packages' gnome-shell-startup-wait-for-extensions.patch adds this method
+# to layout.js, which libshell stores uncompressed. An image without it predates
+# the startup-overview fix, so check_no_startup_overview records but does not
+# enforce.
+SHELL_LIB = "/usr/lib64/gnome-shell/libshell-*.so"
+SHELL_FIX_MARKER = "_waitForExtensions"
 # GNOME Shell's overview state on the session bus; format with ("Get", "") or
 # ("Set", " '<false>'").
 OVERVIEW_ACTIVE = ("gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell "
@@ -2191,15 +2193,13 @@ class Harness:
 
     def check_no_startup_overview(self, phase, runner):
         """GNOME starts on the desktop, not in the Activities overview (common's
-        disable-overview-on-startup plus patches/dash-to-dock). The dock may close the
-        overview a few seconds in, so poll for 20 s.
+        disable-overview-on-startup, applied by dash-to-dock once GNOME Shell waits for
+        startup extensions). Poll for 20 s in case the state is not readable at once.
 
-        Enforced only on an image that carries the patch: a pull request builds its medium
-        from the :testing digest pinned in iso/raw/Containerfile, which can predate it
-        (overview-live.txt in run 46071542116: patch 0, overview up). On the patched
-        candidate (4e9f57eb, Post-Testing run 46065121091) every live and first-boot
-        login started on the desktop."""
-        patched = DOCK_PATCH_MARKER in runner(f"grep -o {DOCK_PATCH_MARKER} {DOCK_JS} || true")
+        Enforced only on an image whose GNOME Shell carries the fix: a pull request builds
+        its medium from the :testing digest pinned in iso/raw/Containerfile, which can
+        predate it."""
+        patched = SHELL_FIX_MARKER in runner(f"grep -o -m1 {SHELL_FIX_MARKER} {SHELL_LIB} || true")
         end = time.time() + 20
         while True:
             try:
@@ -2214,7 +2214,7 @@ class Harness:
             "the session started in the Activities overview" if active is True else active]
         self.results.check(phase, "startup overview", problems if patched else [])
         log(f"  {phase}: startup overview: {'; '.join(problems) or 'ok'}"
-            + ("" if patched or not problems else " (image predates patches/dash-to-dock; not enforced)"))
+            + ("" if patched or not problems else " (image predates the GNOME Shell startup fix; not enforced)"))
         if problems:
             if active is not True:
                 # Collect this first: a Shell-dependent diagnostic may also hang.
@@ -2222,11 +2222,11 @@ class Harness:
                     log("  session journal tail:\n" + runner("journalctl --user -b --no-pager -o short-monotonic -n 100 2>&1"))
                 except Fail as e:
                     log(f"  session journal unavailable: {e}")
-            # Why the dock did not keep it closed: the key, the extension's state, the
-            # patch in the image, and the session's journal (extension enable order).
+            # Why the overview opened: the key, the dock's state, the Shell fix in the
+            # image, and the session's journal (extension enable order).
             self.save(f"overview-{slug(phase)}.txt", runner(OVERVIEW_DIAG))
             if patched:
-                raise Fail(f"{phase}: {problems[0]} although the image carries patches/dash-to-dock")
+                raise Fail(f"{phase}: {problems[0]} although the image carries the GNOME Shell startup fix")
 
     def close_overview(self):
         """Leave the overview GNOME Shell opens at login, checked through its D-Bus property.
