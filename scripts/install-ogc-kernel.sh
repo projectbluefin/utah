@@ -57,10 +57,14 @@ DNF="$(command -v dnf5 || command -v dnf)"
 # with "crun: bpf create ``: Invalid argument". That broke the composefs
 # installer on the gaming flavors, which runs bootc install in a container
 # (#1129).
+# CRYPTO_ECDH provides crypto_ecdh_{key_len,encode_key} and the
+# ecdh-nist-p256 KPP algorithm used by xone_gip for Xbox controller GIP
+# authentication. x86_64_defconfig leaves CRYPTO_ECDH unset, which breaks
+# xone_gip.ko at modpost with undefined symbols.
 required_config=(SCHED_CLASS_EXT NTSYNC ANDROID_BINDERFS
                  OVERLAY_FS SQUASHFS SQUASHFS_ZSTD EROFS_FS BTRFS_FS
                  BLK_DEV_LOOP ISO9660_FS BLK_DEV_DM DM_SNAPSHOT DM_CRYPT
-                 CRYPTO_XTS FUSE_FS FS_VERITY
+                 CRYPTO_XTS CRYPTO_ECDH FUSE_FS FS_VERITY
                  SYSFB_SIMPLEFB DRM_SIMPLEDRM VIDEO_DEV USER_NS TUN
                  INPUT_UINPUT ZSWAP CRYPTO_ZSTD CGROUP_BPF
                  DRM_AMDGPU DRM_XE TCG_TPM TCG_TIS TCG_CRB
@@ -216,6 +220,10 @@ scripts/config --enable ZSMALLOC --enable ZSWAP --enable CRYPTO_ZSTD
 # outcome before anything is compiled.
 scripts/config --module MEDIA_SUPPORT --enable MEDIA_CAMERA_SUPPORT \
                --module VIDEO_DEV
+# Built-in ECDH (which selects CRYPTO_ECC and CRYPTO_KPP) so out-of-tree xone
+# links crypto_ecdh_key_len / crypto_ecdh_encode_key and allocates
+# ecdh-nist-p256 without loading an extra module.
+scripts/config --enable CRYPTO_ECDH
 scripts/config --set-str LOCALVERSION "-ogc1" --disable LOCALVERSION_AUTO
 make olddefconfig
 
@@ -243,6 +251,7 @@ require_config '^CONFIG_DRM_FBDEV_EMULATION=y$' CONFIG_DRM_FBDEV_EMULATION
 require_config '^CONFIG_INPUT_UINPUT=(y|m)$' CONFIG_INPUT_UINPUT
 require_config '^CONFIG_ZSWAP=y$' CONFIG_ZSWAP
 require_config '^CONFIG_CRYPTO_ZSTD=y$' CONFIG_CRYPTO_ZSTD
+require_config '^CONFIG_CRYPTO_ECDH=y$' CONFIG_CRYPTO_ECDH
 verify_config .config
 
 make modules_prepare

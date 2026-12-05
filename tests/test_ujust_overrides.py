@@ -398,6 +398,37 @@ class UjustOverridesTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.calls(), f"devmode {action}\n")
 
+    def test_gaming_recipes_optional_import_and_status_helpers(self):
+        gaming_just = ROOT / "system_files/gaming/usr/share/ublue-os/just/65-gaming.just"
+        self.assertTrue(gaming_just.is_file())
+        gaming_entry = self.root / "gaming-entry.just"
+        gaming_entry.write_text(
+            self.entry.read_text().replace("/usr/share/ublue-os/just/65-gaming.just", str(gaming_just))
+        )
+        listed = subprocess.run([self.just, "--justfile", str(gaming_entry), "--list"],
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn("install-xone-firmware", listed.stdout)
+        self.assertIn("install-openrazer", listed.stdout)
+
+        fw_dir = self.root / "fw"
+        fw_dir.mkdir()
+        env = dict(self.env, UTAH_XONE_FW_DIR=str(fw_dir), HOME=str(self.root / "home"))
+        (self.root / "home").mkdir()
+        xone_status = subprocess.run(
+            [self.just, "--justfile", str(gaming_entry), "install-xone-firmware", "status"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(xone_status.returncode, 0, xone_status.stderr)
+        self.assertIn("0/4 xone dongle firmware files installed", xone_status.stdout)
+
+        razer_status = subprocess.run(
+            [self.just, "--justfile", str(gaming_entry), "install-openrazer", "status"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(razer_status.returncode, 0, razer_status.stderr)
+        self.assertEqual(razer_status.stdout.strip(), "Not Installed")
+
 
 if __name__ == "__main__":
     unittest.main()

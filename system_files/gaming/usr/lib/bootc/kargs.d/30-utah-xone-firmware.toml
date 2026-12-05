@@ -1,0 +1,4 @@
+# Allow user-installed firmware (such as Microsoft's Xbox Wireless Adapter
+# firmware installed via `ujust install-xone-firmware`) to be loaded by the
+# kernel from persistent /var/lib/firmware on an immutable bootc root.
+kargs = ["firmware_class.path=/var/lib/firmware"]

@@ -19,6 +19,8 @@ FILES = [
     Path("scripts/install-nvidia.sh"),
     Path("scripts/install-ogc-kernel.sh"),
     Path("scripts/install-v4l2loopback.sh"),
+    Path("scripts/install-xone.sh"),
+    Path("scripts/install-openrazer.sh"),
     Path("scripts/configure-services.sh"),
     Path("iso/raw/Containerfile"),
     Path("iso/raw/bake-flatpaks.sh"),

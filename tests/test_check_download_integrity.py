@@ -26,6 +26,8 @@ INSPECTED_FILES = [
     "scripts/install-nvidia.sh",
     "scripts/install-ogc-kernel.sh",
     "scripts/install-v4l2loopback.sh",
+    "scripts/install-xone.sh",
+    "scripts/install-openrazer.sh",
     "scripts/configure-services.sh",
     "iso/raw/Containerfile",
     "iso/raw/bake-flatpaks.sh",
@@ -76,13 +78,13 @@ class DownloadIntegrityTests(unittest.TestCase):
     def test_shipped_tree_passes(self):
         result = self.run_check(cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("checked 8 build recipes: downloads are pinned and verified", result.stdout)
+        self.assertIn("checked 10 build recipes: downloads are pinned and verified", result.stdout)
 
     def test_every_inspected_recipe_exists_in_the_tree(self):
         # check() skips a listed file that is missing, so that the tests
         # below can run it in a directory holding one file. In the real tree
         # that skip would let a renamed recipe go unchecked while the summary
-        # still says "checked 8", so every listed file must exist.
+        # still says "checked 10", so every listed file must exist.
         spec = importlib.util.spec_from_file_location("check_download_integrity", SCRIPT)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -91,7 +93,7 @@ class DownloadIntegrityTests(unittest.TestCase):
             with self.subTest(path=path_str):
                 self.assertTrue((ROOT / path_str).is_file(), f"{path_str} is listed but missing")
 
-    def test_all_eight_inspected_paths_reject_mutable_latest_release(self):
+    def test_all_inspected_paths_reject_mutable_latest_release(self):
         for path_str in INSPECTED_FILES:
             with self.subTest(path=path_str):
                 with tempfile.TemporaryDirectory() as sub_tmp:
