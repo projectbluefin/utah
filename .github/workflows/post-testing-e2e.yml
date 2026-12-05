@@ -121,15 +121,14 @@ jobs:
   # digest, then roll back (scripts/upgrade-lifecycle.py). Every other job
   # installs the new image fresh, so update-only regressions (the /home bind
   # mount stranding /var/home paths, updates dropped at shutdown by the ESP
-  # automount over /boot) pass them all. Evidence only for now: :testing
-  # itself drops staged updates until it carries the /boot fix, so A -> B
-  # cannot pass yet. Add it to promote-to-testing's needs once it is green.
+  # automount over /boot) pass them all. It gates promotion: promote-to-testing
+  # needs it. It became a gate once :testing carried the /boot fix (ostree
+  # 2026.7, #1877) and passed six runs in a row on 2026-12-04.
   upgrade-lifecycle:
     needs: [resolve, verify-provenance]
     runs-on: ubuntu-26.04
     # Above the step budgets (checkout 10 + host 40 + resolve 10 + lifecycle
-    # 75 + upload): a job timeout would be the unexplained failure that
-    # continue-on-error keeps away from scripts/e2e-infra-rerun.py.
+    # 75 + upload), so a slow step fails as that step, with its own log.
     timeout-minutes: 150
     permissions:
       contents: read
@@ -164,10 +163,6 @@ jobs:
           echo "A=$repo@$digest  B=$IMAGE_B"
       - name: Install A, live on it, update to B, roll back
         id: lifecycle
-        # Evidence only: a red step must not fail the job, or
-        # scripts/e2e-infra-rerun.py sees an unexplained failure and stops
-        # retrying the real gates. Drop this in the change that makes it a gate.
-        continue-on-error: true
         timeout-minutes: 75
         run: |
           set -euo pipefail
@@ -178,9 +173,6 @@ jobs:
           fi
           sudo python3 scripts/upgrade-lifecycle.py --image-a "$IMAGE_A" --image-b "$IMAGE_B" \
             --workdir "$WORK" --evidence "$WORK/evidence.json"
-      - name: Report a failed lifecycle
-        if: steps.lifecycle.outcome == 'failure'
-        run: echo "::warning::upgrade-lifecycle failed A -> B; see the upgrade-lifecycle artifact."
       - name: Upload the lifecycle evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -234,14 +226,15 @@ jobs:
   # or skipped leg skips this job, so no evidence is recorded and no tag moves.
   # There is no override; fix or scope the failing scenario upstream instead.
   promote-to-testing:
-    needs: [resolve, gnome-setup, testsuite]
-    # Every flavor's gnome-setup install and the whole testsuite matrix must
-    # pass (#1329, #1569).
+    needs: [resolve, gnome-setup, testsuite, upgrade-lifecycle]
+    # Every flavor's gnome-setup install, the whole testsuite matrix, and the
+    # update from the current :testing must pass (#1329, #1569, #1821).
     if: >-
       ${{ !cancelled()
       && needs.resolve.result == 'success'
       && needs.gnome-setup.result == 'success'
-      && needs.testsuite.result == 'success' }}
+      && needs.testsuite.result == 'success'
+      && needs.upgrade-lifecycle.result == 'success' }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
