@@ -33,6 +33,7 @@
     },
     {
       "customType": "regex",
+      "description": "Tracks only the floating v1 ref of projectbluefin/testsuite (git-refs follows one named ref, not newer tags), so a testsuite v2 is never proposed. Majors are bumped by hand: change the v1 comment and the pinned SHA in the workflows together, then widen these matchStrings.",
       "managerFilePatterns": [
         "/^\\.github/workflows/(post-testing-e2e|execute-release|candidate-common)\\.yml$/"
       ],
