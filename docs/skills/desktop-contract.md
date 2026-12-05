@@ -116,9 +116,8 @@ The TOML's sections are the contract's table of contents:
   60 s on first boot: common's unit is a oneshot wanted by `multi-user.target`.
   `flatpak-preinstall.service.d/10-utah-background.conf` sets
   `DefaultDependencies=no` with the equivalent explicit ordering, so it runs
-  in the background (the unit keeps its own `network-online.target` ordering).
-  The desktop contract also asserts `DefaultDependencies=no` on the composed
-  Common unit, so a Common update cannot silently restore the boot delay.
+  in the background (the unit keeps its own `network-online.target` ordering);
+  the desktop contract asserts it on the composed unit.
 
 The common image pinned in `Containerfile` (`COMMON_IMAGE_SHA`) includes
 `projectbluefin/common#1284`, which removed Warehouse and smile from Bluefin's
