@@ -33,7 +33,7 @@
     },
     {
       "customType": "regex",
-      "description": "Tracks only the floating v1 ref of projectbluefin/testsuite: both matchStrings capture a literal (?<currentValue>v1), so Renovate only refreshes the v1 digest and never proposes a testsuite v2. Majors are bumped by hand: change the v1 comment and the pinned SHA on every uses: and (gate_)test_ref pin together, then update the v1 capture in these matchStrings.",
+      "description": "Tracks only the floating v1 ref of projectbluefin/testsuite: both matchStrings capture a literal (?<currentValue>v1), so Renovate only refreshes the v1 digest and never proposes a testsuite v2. Majors are bumped by hand: change the v1 comment and the pinned SHA on every uses: and (gate_)test_ref pin together, then update the v1 capture in these matchStrings, the '# v1$' sed patterns that read testsuite_sha in .github/workflows/candidate-common.yml, and the currentValue == 'v1' assertion in tests/test_iso_ci.py.",
       "managerFilePatterns": [
         "/^\\.github/workflows/(post-testing-e2e|execute-release|candidate-common)\\.yml$/"
       ],
