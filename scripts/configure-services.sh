@@ -209,6 +209,11 @@ grep -qx 'DeployCollectionID=org.flathub.Stable' /etc/flatpak/remotes.d/flathub.
 # the factory's dakota-config-flatpak-apps). The desktop contract's [flatpak]
 # apps list fails the build if it is missing.
 SYSTEM_FLATPAKS=/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile
+# Match Common's removal of Simple Scan while the pinned Common image still
+# ships the older Brewfile (projectbluefin/common#1797).
+if [ -f "${SYSTEM_FLATPAKS}" ]; then
+    sed -i '/^flatpak "org\.gnome\.SimpleScan"$/d' "${SYSTEM_FLATPAKS}"
+fi
 if [ -f "${SYSTEM_FLATPAKS}" ] && ! grep -qxF 'flatpak "io.github.maniacx.BudsLink"' "${SYSTEM_FLATPAKS}"; then
     echo 'flatpak "io.github.maniacx.BudsLink"' >>"${SYSTEM_FLATPAKS}"
 fi
