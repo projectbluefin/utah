@@ -7,6 +7,8 @@ install-xone-firmware ACTION="":
     set -euo pipefail
 
     FW_DIR="${UTAH_XONE_FW_DIR:-/var/lib/firmware}"
+    MODPROBE_DIR="${UTAH_XONE_MODPROBE_DIR:-/etc/modprobe.d}"
+    BLACKLIST_CONF="${MODPROBE_DIR}/xone-blacklist.conf"
     OPTION="{{ ACTION }}"
 
     urls=(
@@ -45,6 +47,11 @@ install-xone-firmware ACTION="":
         else
             echo "Status: ${present}/${#pids[@]} xone dongle firmware files installed."
         fi
+        if [ -f "$BLACKLIST_CONF" ]; then
+            echo "Modprobe blacklist: present (${BLACKLIST_CONF})"
+        else
+            echo "Modprobe blacklist: absent (${BLACKLIST_CONF})"
+        fi
     }
 
     if [ "$OPTION" = "help" ]; then
@@ -57,7 +64,8 @@ install-xone-firmware ACTION="":
         for pid in "${pids[@]}"; do
             sudo rm -f "${FW_DIR}/xone_dongle_${pid}.bin"
         done
-        echo "Removed xone dongle firmware files from ${FW_DIR}."
+        sudo rm -f "$BLACKLIST_CONF"
+        echo "Removed xone dongle firmware files from ${FW_DIR} and modprobe blacklist ${BLACKLIST_CONF}."
         exit 0
     elif [ "$OPTION" != "" ] && [ "$OPTION" != "install" ] && [ "$OPTION" != "--yes" ]; then
         echo "Unknown option: $OPTION" >&2
@@ -95,12 +103,28 @@ install-xone-firmware ACTION="":
         rm -f "$cab" "$bin"
     done
 
+    printf '%s\n' \
+        '# Opt-in modprobe blacklist installed by `ujust install-xone-firmware`.' \
+        '# Prevents in-tree `xpad` and `mt76x2u` from claiming Xbox One/Series' \
+        '# peripherals or the Microsoft Xbox Wireless Adapter ahead of `xone`.' \
+        '# Remove with `ujust install-xone-firmware uninstall`.' \
+        'blacklist xpad' \
+        'blacklist mt76x2u' \
+        >"${tmpdir}/xone-blacklist.conf"
+    sudo install -d -m 0755 "$MODPROBE_DIR"
+    sudo install -m 0644 "${tmpdir}/xone-blacklist.conf" "$BLACKLIST_CONF"
+
+    if [ -d /sys/module/mt76x2u ]; then
+        echo "Unloading mt76x2u kernel module..."
+        sudo modprobe -r mt76x2u || true
+    fi
     if [ -d /sys/module/xone_dongle ]; then
         echo "Reloading xone_dongle kernel module..."
         sudo modprobe -r xone_dongle || true
         sudo modprobe xone_dongle || true
     fi
     echo "Xbox Wireless Adapter firmware installed to ${FW_DIR}."
+    echo "Installed opt-in modprobe blacklist at ${BLACKLIST_CONF} (remove with: ujust install-xone-firmware uninstall)."
 
 # Install OpenRazer daemon and optional GUI frontend in user space
 [group('Hardware')]
@@ -183,12 +207,43 @@ install-openrazer ACTION="":
         if [ ! -d "$VENV_DIR" ]; then
             python3 -m venv --system-site-packages "$VENV_DIR"
         fi
-        "${VENV_DIR}/bin/python3" -m pip install -q --upgrade \
-            'setuptools>=75,<81' \
-            'daemonize>=2.4.7' \
-            'pyudev>=0.16.1' \
-            'setproctitle>=1.1.8' \
-            'numpy>=1.11.0'
+        cat >"${VENV_DIR}/requirements.txt" <<'EOF'
+    setuptools==80.10.2 \
+        --hash=sha256:95b30ddfb717250edb492926c92b5221f7ef3fbcc2b07579bcd4a27da21d0173 \
+        --hash=sha256:8b0e9d10c784bf7d262c4e5ec5d4ec94127ce206e8738f29a437945fbc219b70
+    daemonize==2.5.0 \
+        --hash=sha256:9b6b91311a9d934ff3f5f766666635ca280d3de8e7137e4cd7d3f052543b989f \
+        --hash=sha256:dd026e4ff8d22cb016ed2130bc738b7d4b1da597ef93c074d2adb9e4dea08bc3
+    pyudev==0.24.5 \
+        --hash=sha256:a9c62d04a83472fb05ad5e014ef85933e5cf2fef193caf8b77bb7a9e8ded4812 \
+        --hash=sha256:4e7faaec419b81a902d057568101819f448972c0cf448bb9c22203e4fc6a8eb9
+    setproctitle==1.3.8 \
+        --hash=sha256:d4289e209e805d7d276a534f062092974fbe6814889d4c132c247205ebb49a65 \
+        --hash=sha256:8bb543b4b58ad839f7f0d335a7f4b40cef6989952e7239de3532de0b7771607e \
+        --hash=sha256:4d6a0245679b74e0fda974edb672cd1f2351b0d762279b6776ca3a065c9322a4 \
+        --hash=sha256:394aca04e9f11c469f4f29d25a40a79eb4b8c9a72f438ba6390b776590f89757 \
+        --hash=sha256:8879d303d4e3559efdba033ff198c6869010f7958412ec2047674881859fdd7f \
+        --hash=sha256:f7de4da27fa4481e8a7a4ef58c908ffd2b996847c3d7fbf27b5c53ce0984c408 \
+        --hash=sha256:38310d9cf94959e39d22fdc0154c66c8bdbadfa790c524b04cb36da6333c7507 \
+        --hash=sha256:a279b136ed97407209d2dc9c30d1e65405d1a4a06ab162cedd9c4159b51f8f20 \
+        --hash=sha256:322b4643f98c824b17dbf2ddb07ea7a37def8cc9e18adee320befce4bdffa271 \
+        --hash=sha256:9e36ee7300584a53fd7ac5f3853323411bde1cf6c081921bd3754a73b4071245 \
+        --hash=sha256:cafe209d064a6efb88cb45a03e97981ff8832802b2b5d009dde0197a3b7b41c8
+    numpy==2.5.5 \
+        --hash=sha256:ae2b8285d0b4eed24739c3ca9ec0fa424a0247489c01e1d5fe2815a599e11d33 \
+        --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4 \
+        --hash=sha256:cc6eb7502facce90349b4097a26821af224aaa0ab36e78304711cdb544352882 \
+        --hash=sha256:c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe \
+        --hash=sha256:e99bf8a3d54693f2063fa6c7d13955d460a9f543d9dbc80e69a92da288259b28 \
+        --hash=sha256:479e43c183049ec1a820eeb36549e493924f56b3e893a1d5865d0fff12abad47 \
+        --hash=sha256:a207eb88a18e30add597c366c1db7e79f48fc94084b8e7dbd0eefb95a645db12 \
+        --hash=sha256:9c3e1ac3cd5d3329f4d38709ff4c21f0621bbe8779c094d6de8ec8347246fcdc \
+        --hash=sha256:178cb1eaed819b2cb4e398c554b0776d1499f307e30cb58b9bae1921de35dae6 \
+        --hash=sha256:b6e30929e3443f46aa7be2749fb003fefbbad6b6a1e2168bf8850a55b657914a \
+        --hash=sha256:5cddc243c75114ba845f01b1f87aca1572dbf7b6c2d88636ed3e1d2bccd7f1bf
+    EOF
+        "${VENV_DIR}/bin/python3" -m pip install -q --upgrade --require-hashes --no-deps \
+            -r "${VENV_DIR}/requirements.txt"
         "${VENV_DIR}/bin/python3" -m pip install -q --no-deps --no-build-isolation \
             "${src}/daemon" "${src}/pylib"
 

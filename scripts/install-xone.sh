@@ -19,8 +19,14 @@
 # `ujust install-xone-firmware`, which installs into /var/lib/firmware
 # (configured via firmware_class.path=/var/lib/firmware).
 #
+# Upstream's `install/modprobe.conf` (`blacklist xpad`, `blacklist mt76x2u`) is
+# intentionally NOT installed image-wide: it would disable Xbox 360 / third-party
+# xpad controllers and MediaTek MT7612U USB Wi-Fi for every gaming-image user
+# (including on the Fedora fallback kernel where `xone` is not built). Modprobe
+# blacklisting is opt-in via `ujust install-xone-firmware`.
+#
 # The modules are unsigned, like the OGC kernel itself; see
-# docs/skills/local-testing.md regarding Secure Boot.
+# docs/skills/kernel-cache/references/secure-boot.md regarding Secure Boot.
 set -euo pipefail
 
 usage() {
@@ -54,7 +60,6 @@ fi
 
 tree="${root}/usr/lib/modules/${release}/build"
 moddir="usr/lib/modules/${release}/extra/xone"
-modconf="usr/lib/modprobe.d/xone.conf"
 modules=(
   xone_gip
   xone_wired
@@ -69,15 +74,20 @@ modules=(
 
 all_staged() {
   local mod
-  [ -f "${root}/${modconf}" ] || return 1
   for mod in "${modules[@]}"; do
     [ -f "${root}/${moddir}/${mod}.ko" ] || return 1
   done
 }
 
 added_toolchain=()
+xone_tmpdir=""
+cleanup_tmpdir() {
+  [ -z "${xone_tmpdir:-}" ] || rm -rf "$xone_tmpdir"
+}
+trap cleanup_tmpdir EXIT
+
 build() {
-  local pkg src="/tmp/xone-${XONE_COMMIT}" mod
+  local pkg src mod
   if [ ! -d "$tree" ]; then
     echo "No OGC kernel build tree at $tree" >&2
     exit 1
@@ -89,18 +99,26 @@ build() {
     "$DNF" -y install "${added_toolchain[@]}"
   fi
 
-  curl --retry 3 --retry-all-errors -fsSLo /tmp/xone.tar.gz \
+  xone_tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/xone-build.XXXXXX")"
+  src="${xone_tmpdir}/xone-${XONE_COMMIT}"
+  curl --retry 3 --retry-all-errors -fsSLo "${xone_tmpdir}/xone.tar.gz" \
     "https://github.com/dlundqvist/xone/archive/${XONE_COMMIT}.tar.gz"
-  echo "${XONE_SHA256}  /tmp/xone.tar.gz" | sha256sum --check --strict
-  tar -C /tmp -xzf /tmp/xone.tar.gz
+  echo "${XONE_SHA256}  ${xone_tmpdir}/xone.tar.gz" | sha256sum --check --strict
+  tar -C "$xone_tmpdir" -xzf "${xone_tmpdir}/xone.tar.gz"
 
   find "$src" -type f -name '*.c' -exec sed -i "s/#VERSION#/${XONE_COMMIT:0:8}/g" {} +
   make -j"$(nproc)" -C "$tree" M="$src" modules
   for mod in "${modules[@]}"; do
     install -Dm0644 "${src}/${mod}.ko" "${root}/${moddir}/${mod}.ko"
   done
-  install -Dm0644 "${src}/install/modprobe.conf" "${root}/${modconf}"
-  rm -rf "$src" /tmp/xone.tar.gz
+  # Do NOT install upstream's install/modprobe.conf (`blacklist xpad` /
+  # `blacklist mt76x2u`) into /usr/lib/modprobe.d/xone.conf: it disables
+  # Xbox 360 / third-party XInput controllers and MediaTek MT7612U USB Wi-Fi
+  # across every kernel in the image (including the Fedora fallback kernel
+  # where xone is not built). The OGC kernel already leaves both in-tree
+  # drivers disabled, and opt-in blacklisting lives in `ujust install-xone-firmware`.
+  rm -rf "$xone_tmpdir"
+  xone_tmpdir=""
 }
 
 if all_staged; then
@@ -115,8 +133,8 @@ fi
 
 depmod ${root:+-b "$root"} -a "$release"
 
-if [ ! -f "${root}/${modconf}" ]; then
-  echo "xone is incomplete for ${release}: ${root}/${modconf} is missing" >&2
+if [ -e "${root}/usr/lib/modprobe.d/xone.conf" ]; then
+  echo "xone must not ship an image-wide modprobe blacklist at ${root}/usr/lib/modprobe.d/xone.conf" >&2
   exit 1
 fi
 for mod in "${modules[@]}"; do

@@ -1,6 +1,9 @@
 """install-xone.sh must build and verify xone modules strictly for the OGC kernel."""
+import hashlib
+import io
 import os
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,8 +54,6 @@ class InstallXoneTests(unittest.TestCase):
         path.write_bytes(content)
 
     def stage_all(self, *, omit: str | None = None) -> None:
-        if omit != "modprobe":
-            self.put("usr/lib/modprobe.d/xone.conf", b"blacklist xpad\nblacklist mt76x2u\n")
         for mod in MODULES:
             if mod != omit:
                 self.put(f"usr/lib/modules/{OGC}/extra/xone/{mod}.ko")
@@ -104,6 +105,86 @@ class InstallXoneTests(unittest.TestCase):
             self.assertIn(f"modinfo -b {self.root} -k {OGC} {mod}", calls)
         self.assertTrue(src.is_dir(), "install-xone must leave the OGC tree for v4l2loopback")
         self.assertTrue(link.is_symlink())
+
+    def test_rejects_image_wide_xone_modprobe_blacklist(self):
+        src = self.root / f"usr/src/linux-{OGC}"
+        src.mkdir(parents=True)
+        link = self.root / "usr/lib/modules" / OGC / "build"
+        link.symlink_to(f"/usr/src/linux-{OGC}")
+        self.stage_all()
+        self.put("usr/lib/modprobe.d/xone.conf", b"blacklist xpad\nblacklist mt76x2u\n")
+
+        result = self.run_script("ogc")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("must not ship an image-wide modprobe blacklist", result.stderr)
+
+    def test_build_does_not_install_upstream_modprobe_blacklist(self):
+        src = self.root / f"usr/src/linux-{OGC}"
+        src.mkdir(parents=True)
+        link = self.root / "usr/lib/modules" / OGC / "build"
+        link.symlink_to(src)
+
+        commit = "62b42ed95944578c5c52912436259eec57b490e7"
+        tarball = self.tmp / "xone-fixture.tar.gz"
+        with tarfile.open(tarball, "w:gz") as tf:
+            for rel, data in (
+                (f"xone-{commit}/driver.c", b'const char *v = "#VERSION#";\n'),
+                (f"xone-{commit}/install/modprobe.conf", b"blacklist xpad\nblacklist mt76x2u\n"),
+            ):
+                info = tarfile.TarInfo(rel)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+        tar_sha = hashlib.sha256(tarball.read_bytes()).hexdigest()
+
+        bin_dir = self.tmp / "bin"
+        (bin_dir / "rpm").write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / "rpm").chmod(0o755)
+        (bin_dir / "curl").write_text(
+            "#!/bin/sh\n"
+            'out=""\n'
+            'while [ "$#" -gt 0 ]; do\n'
+            '  case "$1" in\n'
+            '    -o|-fsSLo) out="$2"; shift 2 ;;\n'
+            "    *) shift ;;\n"
+            "  esac\n"
+            "done\n"
+            'cp "$TEST_XONE_TARBALL" "$out"\n'
+        )
+        (bin_dir / "curl").chmod(0o755)
+        (bin_dir / "make").write_text(
+            "#!/bin/sh\n"
+            'mdir=""\n'
+            'for arg in "$@"; do\n'
+            '  case "$arg" in M=*) mdir="${arg#M=}" ;; esac\n'
+            "done\n"
+            f'for mod in {" ".join(MODULES)}; do\n'
+            '  printf "ko\\n" > "${mdir}/${mod}.ko"\n'
+            "done\n"
+        )
+        (bin_dir / "make").chmod(0o755)
+
+        env = dict(
+            self.env,
+            TMPDIR=str(self.tmp),
+            TEST_XONE_TARBALL=str(tarball),
+            UTAH_XONE_SHA256=tar_sha,
+        )
+        result = subprocess.run(
+            ["bash", str(SCRIPT), "ogc"],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for mod in MODULES:
+            self.assertTrue((self.root / f"usr/lib/modules/{OGC}/extra/xone/{mod}.ko").is_file())
+        self.assertFalse((self.root / "usr/lib/modprobe.d/xone.conf").exists())
+        modprobe_dir = self.root / "usr/lib/modprobe.d"
+        if modprobe_dir.exists():
+            for conf in modprobe_dir.iterdir():
+                text = conf.read_text()
+                self.assertNotIn("blacklist xpad", text)
+                self.assertNotIn("blacklist mt76x2u", text)
 
 
 if __name__ == "__main__":

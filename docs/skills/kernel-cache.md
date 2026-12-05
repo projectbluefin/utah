@@ -305,19 +305,27 @@ driver sets against the OGC kernel's `/usr/src/linux-<release>` tree before
 `install-v4l2loopback.sh ogc` retires that tree:
 
 - **`xone` (`scripts/install-xone.sh`):** Builds all nine `dlundqvist/xone`
-  kernel modules from a commit-pinned, SHA-256-verified archive and installs
-  `modprobe.d/xone.conf`. Because `xone_gip` calls `crypto_ecdh_key_len()`,
+  kernel modules from a commit-pinned, SHA-256-verified archive and deliberately
+  omits upstream's `modprobe.conf` (`blacklist xpad` / `blacklist mt76x2u`) so
+  Xbox 360 / third-party XInput controllers and `mt76x2u` USB Wi-Fi are not
+  disabled image-wide (the OGC kernel already leaves both in-tree drivers
+  unset). Because `xone_gip` calls `crypto_ecdh_key_len()`,
   `crypto_ecdh_encode_key()`, and `crypto_alloc_kpp("ecdh-nist-p256")`,
   `install-ogc-kernel.sh` enables and gates `CONFIG_CRYPTO_ECDH=y`. Proprietary
   Microsoft wireless dongle firmware is kept out of the image; `system_files/gaming/`
   sets `firmware_class.path=/var/lib/firmware` (`kargs.d/30-utah-xone-firmware.toml`)
-  and ships `ujust install-xone-firmware` so users opt in to Microsoft's Terms
-  of Use at runtime.
+  and ships `ujust install-xone-firmware`, which installs both the verified
+  runtime blobs into root-only `/var/lib/firmware` (`0755 root root` via
+  `tmpfiles.d`) and the opt-in `/etc/modprobe.d/xone-blacklist.conf`. Because
+  `firmware_class.path` is searched before `/usr/lib/firmware` for all devices,
+  the trade-off is recorded in `kargs.d/30-utah-xone-firmware.toml` and scoped
+  strictly to the gaming flavors (already outside Secure Boot lockdown).
 - **`openrazer` (`scripts/install-openrazer.sh`):** Builds `razerkbd`,
   `razermouse`, `razerkraken`, and `razeraccessory` from a release-pinned,
   SHA-256-verified `openrazer/openrazer` archive and installs `99-razer.rules`,
   `razer_mount`, and `sysusers.d/openrazer.conf` (`g plugdev -`). Userspace
-  daemon setup is provided per-user via `ujust install-openrazer`.
+  daemon setup with hash-verified PyPI dependencies (`--require-hashes`) is
+  provided per-user via `ujust install-openrazer`.
 
 Like `v4l2loopback` and the OGC kernel itself, these out-of-tree modules are
 unsigned and stay scoped to the gaming flavors (out of `lockdown=integrity`

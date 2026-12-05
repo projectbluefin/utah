@@ -27,6 +27,8 @@ re-check.
 | OGC kernel `7.1.8-ogc1` (`scripts/install-ogc-kernel.sh`) | gaming, nvidia-gaming | none; `CONFIG_MODULE_SIG` unset | **refused by shim** |
 | NVIDIA open `nvidia*.ko` 595.99.02 (`scripts/install-nvidia.sh`) | nvidia, nvidia-gaming | none | **refused by lockdown** |
 | `v4l2loopback.ko` 0.15.4 (`scripts/install-v4l2loopback.sh`) | all (loaded on demand) | none | **refused by lockdown** (OBS virtual camera only; boot unaffected) |
+| `xone_*.ko` (9 modules) @ `62b42ed9` (`scripts/install-xone.sh`) | gaming, nvidia-gaming | none | moot: OGC kernel already refused by shim |
+| `razer*.ko` (4 modules) 3.12.5 (`scripts/install-openrazer.sh`) | gaming, nvidia-gaming | none | moot: OGC kernel already refused by shim |
 | `systemd-bootx64.efi` (`systemd-boot-unsigned` 261.2-1.1.hum1, Hummingbird) | all (bootctl updates); live ISO `EFI/BOOT/BOOTX64.EFI` | none | **refused by firmware** |
 | UKIs | none shipped | n/a | n/a |
 
@@ -59,7 +61,7 @@ stub that told users to enroll a key Utah does not have:
 | Boot loader | `bootctl status` (`Product:`), else `LoaderInfo` | The loader that handed over: `GRUB 2.12` on an installed Utah system. |
 | Kernel | `sbverify --list` when installed, else the PE certificate table of `/usr/lib/modules/$(uname -r)/vmlinuz`, falling back to `/boot/vmlinuz-$(uname -r)` | Whether the booted kernel carries a signature. bootc deploys the kernel from the first path; an installed system's `/boot` holds the deployment (`/bootc_composefs-<digest>/vmlinuz` on the composefs backend) and the image ships it otherwise empty. Today's rebuild is unsigned; Fedora's signed kernel is the fix (#1379). |
 | Lockdown | `/sys/kernel/security/lockdown`, `lockdown=` in `/proc/cmdline` | The active lockdown level, and whether a karg asked for it. |
-| Modules | `lsmod`, `modinfo -n`, `modinfo -F signer` | Every loaded module outside `.../kernel/` and its signer; the in-tree ones are signed with the kernel image. `nvidia` and `v4l2loopback` are unsigned today. |
+| Modules | `lsmod`, `modinfo -n`, `modinfo -F signer` | Every loaded module outside `.../kernel/` and its signer; the in-tree ones are signed with the kernel image. `nvidia`, `v4l2loopback`, and (on gaming flavors) `xone`/`openrazer` are unsigned today. |
 
 `ujust check-anticheat` reads the first and fourth of those and names whichever
 of Easy Anti-Cheat for Linux v2's two requirements -- Secure Boot on, kernel
