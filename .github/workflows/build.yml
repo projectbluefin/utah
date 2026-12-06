@@ -68,7 +68,7 @@ jobs:
   pinned_fetches:
     permissions:
       contents: read
-    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@26c719597431f9ae1bc54037c95fc7151f69c24c # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@26c719597431f9ae1bc54037c95fc7151f69c24c # actions#731 head — consumer evidence only, do not merge; not a v1 pin
     with:
       mode: fail
 
