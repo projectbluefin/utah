@@ -167,6 +167,10 @@ DOCK_PATCH_MARKER = "startupOverviewHandled"
 # ("Set", " '<false>'").
 OVERVIEW_ACTIVE = ("gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell "
                    "--method org.freedesktop.DBus.Properties.{} org.gnome.Shell OverviewActive{}")
+# GNOME Shell can remain busy while enabling the image's extensions after the
+# desktop is visible. Give its session bus time to become responsive.
+STARTUP_OVERVIEW_QUERY_TIMEOUT = 10
+STARTUP_OVERVIEW_WAIT = 60
 # GRUB's menu on the medium: its help text and the live entry
 # (medium.LIVE_TITLE), as tesseract reads them, so a kernel console line
 # naming a "Utah live" unit is no menu. shim's fallback (fbx64.efi) screen
@@ -182,8 +186,9 @@ GRUB_WAIT = 180
 # GRUB's menu is two colours (grey text on black, run 45935827310's
 # debug/grub-probe.png): any frame that is not flat is read back.
 GRUB_MIN_COLORS = 2
-# fastfetch-ocr-match.sh needs fastfetch's body and this sentinel.
-FASTFETCH_CMD = "fastfetch && echo UTAH-E2E-FASTFETCH"
+# fastfetch-ocr-match.sh needs fastfetch's body and this sentinel. The sentinel is
+# printed even if fastfetch exits non-zero (a module error), since the body is checked too.
+FASTFETCH_CMD = "fastfetch; echo UTAH-E2E-FASTFETCH"
 # /efi exists and neither EFI mount unit failed (#1330).
 EFI_CHECK = ('test -d /efi && for unit in efi.automount efi.mount; do '
              'load=$(systemctl show "$unit" -p LoadState --value) && '
@@ -2218,7 +2223,8 @@ class Harness:
         answered_at = None
         while True:
             try:
-                query = OVERVIEW_ACTIVE.format("Get", "").replace("gdbus call ", "gdbus call --timeout 5 ", 1)
+                query = OVERVIEW_ACTIVE.format("Get", "").replace(
+                    "gdbus call ", f"gdbus call --timeout {STARTUP_OVERVIEW_QUERY_TIMEOUT} ", 1)
                 active = "true" in runner(query)
                 if answered_at is None:
                     answered_at = time.time()

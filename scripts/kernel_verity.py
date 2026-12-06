@@ -6,13 +6,13 @@ that have not arrived yet: intact files log "FILE CORRUPTED" and sometimes read
 back as EIO. A composefs root is nothing but fs-verity objects, so bootc's
 composefs backend is only safe on a kernel with the fix, mainline
 254e15591ee4 ("btrfs: fix the fsverity callback where unexpected range is
-verified", first in v7.4-rc2; docs/skills/kernel-cache.md). Every Utah kernel
-qualifies today: main and nvidia boot Utah's rebuild of Fedora's kernel with
-the patch (release marker `.utah1`), and the gaming flavors' OGC 7.1.x
+verified", first in v7.4-rc2; docs/skills/kernel-cache.md). Every current
+distribution kernel qualifies: Fedora's signed 7.3.6 kernel in the base image
+carries the backport, and the gaming flavors' OGC 7.1.x
 predates large data folios (in 7.1 they exist only under
-CONFIG_BTRFS_EXPERIMENTAL, which its config leaves off). Fedora's own signed
-kernel (#1379) does not have the fix yet, so moving to it must move the
-installers back to ostree, not break composefs installs.
+CONFIG_BTRFS_EXPERIMENTAL, which its config leaves off). A future base image
+without the fix must move installers back to ostree, not break composefs
+installs.
 
 A kernel counts as fixed when its release carries Utah's patch marker
 (`.utahN`), its package changelog names the fix (254e15591ee4, the linux-next

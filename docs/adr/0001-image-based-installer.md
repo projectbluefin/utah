@@ -202,13 +202,11 @@ Since 7.2, btrfs reads data through large folios, and without mainline
 `254e15591ee4` ("btrfs: fix the fsverity callback where unexpected range is
 verified", first in v7.4-rc2, no `Cc: stable`) fs-verity reports intact
 files as `FILE CORRUPTED` and sometimes returns `EIO`. A composefs root is
-nothing but fs-verity objects. Utah's kernel is Fedora's rebuilt with the
-patch (`7.3.5-200.1.utah1.fc44`, `docs/skills/kernel-cache.md`); the
-Fedora-signed kernel `os-minimal` ships lacks it. The
-upstream route is the kernel-ark `fedora-7.3` backport,
-[kernel-ark!4899](https://gitlab.com/cki-project/kernel-ark/-/merge_requests/4899),
-tracked in #1379. Moving Utah to a signed kernel without the fix therefore
-moves the medium back to ostree instead of breaking it; the selector accepts
+nothing but fs-verity objects. Utah's kernel is now Fedora's signed `kernel-7.3.6-200.fc44`, which carries
+the fix through the kernel-ark `fedora-7.3` backport,
+[kernel-ark!4899](https://gitlab.com/cki-project/kernel-ark/-/merge_requests/4899)
+(#1379, `docs/skills/kernel-cache.md`). A kernel without the fix moves the
+medium back to ostree instead of breaking it; the selector accepts
 the `.utah` marker, the fix in the package changelog, 7.4 or newer, and
 kernels older than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL` (the gaming
 flavors' OGC 7.1.x).
@@ -422,9 +420,9 @@ was made.
    state (origin, `state/deploy`, fs-verity) after install, who does the
    post-copy fix-ups, Utah's missing Varlink socket, and packaging
    gnome-setup.
-7. **composefs on a signed kernel** (#1379): today only Utah's rebuilt
-   kernel carries the btrfs fs-verity fix, so `backend=auto` falls back to
-   ostree on any flavor or base without it.
+7. **composefs on a signed kernel** (#1379): the pinned Fedora 7.3.6 kernel
+   carries the btrfs fs-verity fix, so `backend=auto` selects composefs there
+   and still falls back to ostree on any flavor or base without it.
 
 ## Alternatives considered
 
