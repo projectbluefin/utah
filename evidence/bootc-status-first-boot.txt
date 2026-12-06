@@ -1,0 +1,38 @@
+apiVersion: org.containers.bootc/v1
+kind: BootcHost
+metadata:
+  name: host
+spec:
+  image:
+    image: ghcr.io/projectbluefin/utah:testing
+    transport: registry
+  bootOrder: default
+status:
+  staged: null
+  booted:
+    image:
+      image:
+        image: ghcr.io/projectbluefin/utah:testing
+        transport: registry
+      version: testing-20261206-7054d53
+      timestamp: 2026-12-06T14:13:39.825889291Z
+      imageDigest: sha256:28cd1ff61c2a58ca3401687eb766af48c7b54b626e7c8dbd123d4649ec1bf9d0
+      architecture: amd64
+    cachedUpdate: null
+    incompatible: false
+    pinned: false
+    softRebootCapable: false
+    downloadOnly: false
+    store: null
+    ostree: null
+    composefs:
+      verity: 1dc39f0e2f62f53e5d7cc3bc39051d71c5a32abc4c24958b88a1650ed1f4902986e2827a37995e24e4efbb61969d2a3da501238083db6b391f4a3fefbd18e2df
+      bootType: Bls
+      bootloader: grub
+      bootDigest: 0f9fcf404f4752063f649537abc052f99744029b9ee2ac901c8ee010f67add71
+      missingVerityAllowed: false
+  rollback: null
+  rollbackQueued: false
+  type: null
+  usrOverlay: null
+  readOnly: false

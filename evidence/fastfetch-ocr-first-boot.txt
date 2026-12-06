@@ -1,0 +1,47 @@
+widddl:.
+OWMKOOXMWd
+KMMc > << xMMc
+MMM. occ) j WW:
+MMM
+0x0000 MMM000k.
+OMMKxdd: -MMMkddc .
+XMO" MMM.
+
+J
+G@UTAH-E2E-FASTFETCH
+
+UTAH-E2E-TERMINAL -DONE
+bash-5.3$
+
+SunDec6 6:49AM
+
+fastfetch
+
+: Bluefin (Version: testing-20261206-7054d53) x86_64
+: KVM/QEMU Standard PC (Q35 + ICH9, 2009) (pc-q35-10.2)
+: Linux 7.3.5-200.1.utah1. fc44.x86_64
+: 4 mins
+: 3 (brew), 2 (brew-cask), 39 (flatpak), 1536 (xpm)
+: bash 5.3.20
+: 1920x1080 in 22", 75 Hz
+: GNOME 51.2
+: Mutter (Wayland)
+: adw-gtk3
+: adw-gtk3 [GTK2/3/4]
+: Adwaita [GTK2/3/4]
+: Adwaita Sans (11pt) [GTK2/3/4
+: Adwaita (24px)
+: python3
+: AMD EPYC 7763 64-Core (4) @ 2.44 GHz
+: QEMU Virtual Video Controller
+: 2.17 GiB / 5.77 GiB (
+: 6.76 MiB / 2.89 GiB (
+: 39.15 MiB / 39.15 MiB (100%) - overlay [Read-only
+: 10.32 GiB / 46.48 GiB (22%) - btrfs [Read-only]
+2 10.0.2.15/24
+: en_US .UTF-8
+
+= pee
+
+azo Oo
+
