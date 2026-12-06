@@ -116,6 +116,8 @@ COPY scripts/install-packages.py \
      scripts/regenerate-initramfs.sh \
      iso/scripts/live-kernel.py \
      scripts/install-v4l2loopback.sh \
+     scripts/install-xone.sh \
+     scripts/install-openrazer.sh \
      scripts/secure-boot.sh \
      /tmp/utah-scripts/
 COPY --from=common /system_files/shared /tmp/utah-common
@@ -124,6 +126,7 @@ COPY --from=brew /system_files /tmp/utah-brew
 COPY --from=artwork /out/overlay /tmp/utah-artwork
 COPY system_files/shared /tmp/utah-local
 COPY system_files/nvidia /tmp/utah-nvidia
+COPY system_files/gaming /tmp/utah-gaming
 
 FROM ${BASE_IMAGE}
 
@@ -238,7 +241,9 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 fix-home-labels.sh:utah-fix-home-labels \
                 regenerate-initramfs.sh:utah-regenerate-initramfs \
                 live-kernel.py:utah-live-kernel \
-                install-v4l2loopback.sh:utah-install-v4l2loopback; do \
+                install-v4l2loopback.sh:utah-install-v4l2loopback \
+                install-xone.sh:utah-install-xone \
+                install-openrazer.sh:utah-install-openrazer; do \
       install -Dm 0755 "/tmp/utah-inputs/tmp/utah-scripts/${pair%%:*}" "/usr/local/libexec/${pair##*:}" || exit 1; \
     done && \
     install -Dm 0755 /tmp/utah-inputs/tmp/utah-scripts/secure-boot.sh /usr/libexec/utah-secure-boot && \
@@ -403,17 +408,21 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
 
 # Dakota-compatible flavors: OGC is built and asserted before NVIDIA so the
 # NVIDIA path can bind its module to the exact kernel tree it will boot.
-# v4l2loopback comes last, after the NVIDIA installer, which may remove modules
-# it takes for an earlier driver's: the base module staged by the builder stage
-# is registered and asserted, and the gaming flavors compile one for OGC. Being
-# last also makes the OGC v4l2loopback run the point where the OGC build tree
-# under /usr/src is retired: install-v4l2loopback removes it once its module is
-# verified, in this same layer, so the ~286 MiB tree never ships (#684).
+# Gaming peripheral modules (xone, openrazer) also build against the OGC tree
+# before v4l2loopback, because v4l2loopback comes last, after the NVIDIA
+# installer (which may remove modules it takes for an earlier driver's): the
+# base module staged by the builder stage is registered and asserted, and the
+# gaming flavors compile one for OGC. Being last also makes the OGC
+# v4l2loopback run the point where the OGC build tree under /usr/src is retired:
+# install-v4l2loopback removes it once its module is verified, in this same
+# layer, so the ~286 MiB tree never ships (#684).
 # system_files/nvidia overlays the NVIDIA flavors only, after utah-install-nvidia
-# has installed the packages whose units it adjusts; system_files/shared, staged
-# in the step that copies Common's files, reaches every flavor.
+# has installed the packages whose units it adjusts; system_files/gaming
+# overlays the gaming flavors only; system_files/shared, staged in the step that
+# copies Common's files, reaches every flavor.
 RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages,ro \
     --mount=type=bind,from=inputs,source=/tmp/utah-nvidia,target=/tmp/utah-nvidia,ro \
+    --mount=type=bind,from=inputs,source=/tmp/utah-gaming,target=/tmp/utah-gaming,ro \
     case "${IMAGE_FLAVOR}" in \
       gaming|nvidia-gaming) /usr/local/libexec/utah-install-ogc-kernel ;; \
       main|nvidia) ;; \
@@ -423,6 +432,12 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
       nvidia|nvidia-gaming) /usr/local/libexec/utah-install-nvidia "${IMAGE_FLAVOR}" && \
         cp -a /tmp/utah-nvidia/. / ;; \
       main|gaming) ;; \
+    esac && \
+    case "${IMAGE_FLAVOR}" in \
+      gaming|nvidia-gaming) /usr/local/libexec/utah-install-xone ogc && \
+        /usr/local/libexec/utah-install-openrazer ogc && \
+        cp -a /tmp/utah-gaming/. / ;; \
+      main|nvidia) ;; \
     esac && \
     /usr/local/libexec/utah-install-v4l2loopback base && \
     case "${IMAGE_FLAVOR}" in \

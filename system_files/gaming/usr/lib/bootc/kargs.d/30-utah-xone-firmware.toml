@@ -1,0 +1,10 @@
+# Allow user-installed firmware (such as Microsoft's Xbox Wireless Adapter
+# firmware installed via `ujust install-xone-firmware`) to be loaded by the
+# kernel from persistent /var/lib/firmware on an immutable bootc root.
+#
+# Trade-off: Linux searches firmware_class.path before /usr/lib/firmware for
+# all devices. Here /var/lib/firmware is root-only (0755 root root via
+# tmpfiles.d/utah-xone-firmware.conf) so writing to it requires root, and this
+# karg is scoped solely to the gaming flavors (which boot the unsigned OGC
+# kernel outside Secure Boot lockdown) so built-in/coldplug dongles work at boot.
+kargs = ["firmware_class.path=/var/lib/firmware"]

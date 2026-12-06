@@ -5,3 +5,4 @@ _utah-default: _default
 
 import "/usr/share/ublue-os/just/00-common.just"
 import "/usr/share/ublue-os/just/60-custom.just"
+import? "/usr/share/ublue-os/just/65-gaming.just"

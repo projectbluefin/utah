@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -397,6 +398,155 @@ class UjustOverridesTests(unittest.TestCase):
                 result = self.run_recipe(recipe)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.calls(), f"devmode {action}\n")
+
+    def test_gaming_recipes_optional_import_and_status_helpers(self):
+        gaming_just = ROOT / "system_files/gaming/usr/share/ublue-os/just/65-gaming.just"
+        self.assertTrue(gaming_just.is_file())
+        gaming_entry = self.root / "gaming-entry.just"
+        gaming_entry.write_text(
+            self.entry.read_text().replace("/usr/share/ublue-os/just/65-gaming.just", str(gaming_just))
+        )
+        listed = subprocess.run([self.just, "--justfile", str(gaming_entry), "--list"],
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn("install-xone-firmware", listed.stdout)
+        self.assertIn("install-openrazer", listed.stdout)
+
+        fw_dir = self.root / "fw"
+        fw_dir.mkdir()
+        modprobe_dir = self.root / "modprobe.d"
+        env = dict(
+            self.env,
+            UTAH_XONE_FW_DIR=str(fw_dir),
+            UTAH_XONE_MODPROBE_DIR=str(modprobe_dir),
+            HOME=str(self.root / "home"),
+        )
+        (self.root / "home").mkdir()
+        xone_status = subprocess.run(
+            [self.just, "--justfile", str(gaming_entry), "install-xone-firmware", "status"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(xone_status.returncode, 0, xone_status.stderr)
+        self.assertIn("0/4 xone dongle firmware files installed", xone_status.stdout)
+        self.assertIn("Modprobe blacklist: absent", xone_status.stdout)
+
+        razer_status = subprocess.run(
+            [self.just, "--justfile", str(gaming_entry), "install-openrazer", "status"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(razer_status.returncode, 0, razer_status.stderr)
+        self.assertEqual(razer_status.stdout.strip(), "Not Installed")
+
+    def test_xone_firmware_opt_in_modprobe_blacklist_lifecycle(self):
+        gaming_just = ROOT / "system_files/gaming/usr/share/ublue-os/just/65-gaming.just"
+        gaming_entry = self.root / "gaming-entry.just"
+        gaming_entry.write_text(
+            self.entry.read_text().replace("/usr/share/ublue-os/just/65-gaming.just", str(gaming_just))
+        )
+        (self.bin / "install").symlink_to(shutil.which("install"))
+        self.mock("sudo", 'exec "$@"')
+        self.mock("sha256sum", "exit 0")
+        self.mock("selinuxenabled", "exit 1")
+        self.mock(
+            "curl",
+            'out=""\n'
+            'while [ "$#" -gt 0 ]; do\n'
+            '  case "$1" in -o) out="$2"; shift 2 ;; *) shift ;; esac\n'
+            'done\n'
+            'printf "cab\\n" > "$out"',
+        )
+        self.mock(
+            "bsdtar",
+            'dir=""\n'
+            'file=""\n'
+            'while [ "$#" -gt 0 ]; do\n'
+            '  case "$1" in\n'
+            '    -C) dir="$2"; shift 2 ;;\n'
+            '    -xf) shift 2 ;;\n'
+            '    *) file="$1"; shift ;;\n'
+            '  esac\n'
+            'done\n'
+            'printf "fw\\n" > "${dir}/${file}"',
+        )
+
+        fw_dir = self.root / "fw"
+        modprobe_dir = self.root / "modprobe.d"
+        home_dir = self.root / "home"
+        home_dir.mkdir()
+        env = dict(
+            self.env,
+            UTAH_XONE_FW_DIR=str(fw_dir),
+            UTAH_XONE_MODPROBE_DIR=str(modprobe_dir),
+            HOME=str(home_dir),
+        )
+
+        installed = subprocess.run(
+            [self.just, "--justfile", str(gaming_entry), "install-xone-firmware", "install"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(installed.returncode, 0, installed.stderr)
+        for pid in ("02e6", "02fe", "02f9", "091e"):
+            self.assertTrue((fw_dir / f"xone_dongle_{pid}.bin").is_file())
+        blacklist_conf = modprobe_dir / "xone-blacklist.conf"
+        self.assertTrue(blacklist_conf.is_file())
+        blacklist_text = blacklist_conf.read_text()
+        self.assertIn("blacklist xpad", blacklist_text)
+        self.assertIn("blacklist mt76x2u", blacklist_text)
+
+        status_installed = subprocess.run(
+            [self.just, "--justfile", str(gaming_entry), "install-xone-firmware", "status"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(status_installed.returncode, 0, status_installed.stderr)
+        self.assertIn("Status: All 4 xone dongle firmware files installed.", status_installed.stdout)
+        self.assertIn("Modprobe blacklist: present", status_installed.stdout)
+
+        uninstalled = subprocess.run(
+            [self.just, "--justfile", str(gaming_entry), "install-xone-firmware", "uninstall"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(uninstalled.returncode, 0, uninstalled.stderr)
+        for pid in ("02e6", "02fe", "02f9", "091e"):
+            self.assertFalse((fw_dir / f"xone_dongle_{pid}.bin").exists())
+        self.assertFalse(blacklist_conf.exists())
+
+        status_uninstalled = subprocess.run(
+            [self.just, "--justfile", str(gaming_entry), "install-xone-firmware", "status"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(status_uninstalled.returncode, 0, status_uninstalled.stderr)
+        self.assertIn("Status: 0/4 xone dongle firmware files installed.", status_uninstalled.stdout)
+        self.assertIn("Modprobe blacklist: absent", status_uninstalled.stdout)
+
+    def test_openrazer_pypi_dependencies_are_hash_pinned(self):
+        gaming_just = ROOT / "system_files/gaming/usr/share/ublue-os/just/65-gaming.just"
+        text = gaming_just.read_text()
+        self.assertIn("--require-hashes", text)
+        self.assertIn("--no-deps", text)
+        for pkg in ("setuptools", "daemonize", "pyudev", "setproctitle", "numpy"):
+            self.assertNotIn(f"{pkg}>=", text)
+        match = re.search(
+            r'cat >"\$\{VENV_DIR\}/requirements\.txt" <<\'EOF\'\n(.*?)\n    EOF\n',
+            text,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(match, "requirements.txt heredoc not found in 65-gaming.just")
+        req_block = match.group(1)
+        for pkg in ("setuptools", "daemonize", "pyudev", "setproctitle", "numpy"):
+            self.assertRegex(
+                req_block,
+                rf"(?m)^    {pkg}==[0-9.]+\s+\\\n(?:\s+--hash=sha256:[0-9a-f]{{64}}(?:\s+\\)?\n?)+",
+            )
+        gaming_entry = self.root / "gaming-entry.just"
+        gaming_entry.write_text(
+            self.entry.read_text().replace("/usr/share/ublue-os/just/65-gaming.just", str(gaming_just))
+        )
+        helped = subprocess.run(
+            [self.just, "--justfile", str(gaming_entry), "install-openrazer", "help"],
+            env=self.env, text=True, capture_output=True,
+        )
+        self.assertEqual(helped.returncode, 0, helped.stderr)
+        self.assertIn("Usage: ujust install-openrazer", helped.stdout)
 
 
 if __name__ == "__main__":
