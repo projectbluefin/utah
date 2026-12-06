@@ -167,11 +167,6 @@ files = [
   "/usr/lib/systemd/system/ublue-booted-image.service",
   "/usr/bin/ublue-booted-image-sync",
   "/usr/lib/systemd/system/bluefin-remove-installer.service",
-  # Dakota's two monthly-wallpaper units (#1266); the default wallpaper stays
-  # common's (see configure-services.sh).
-  "/usr/lib/systemd/system/ublue-wallpaper-month.service",
-  "/usr/lib/systemd/system/bluefin-wallpaper-month.service",
-  "/usr/libexec/bluefin-wallpaper-month-sync",
   # GNOME OS's fallback NTP server for systemd-timesyncd (#1228).
   "/usr/lib/systemd/timesyncd.conf.d/10-gnome-os-fallback-ntp.conf",
   # Common files configure-services.sh patches or checks for Dakota parity.
@@ -661,8 +656,6 @@ enabled = [
   "bootc-unified-storage.timer",
   "brew-setup.service",
   "cups.socket",
-  "ublue-wallpaper-month.service",
-  "bluefin-wallpaper-month.service",
   "dconf-update.service",
   "flatpak-nuke-fedora.service",
   "flatpak-preinstall.service",
