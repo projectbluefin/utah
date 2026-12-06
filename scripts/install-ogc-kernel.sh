@@ -101,8 +101,12 @@ OGC_TAG="${OGC_KERNEL_TAG:-v7.1.8-ogc1}"
 OGC_COMMIT="${OGC_KERNEL_COMMIT:-86a4e13f16fb876282a12cc7680b3eb73d990e6b}"
 builddir=/usr/src/utah-ogc
 
+# perl-interpreter, not the `perl` metapackage: the kernel build only runs the
+# interpreter, and `perl` drags in perl-CPAN -> perl(Module::Build), which the
+# Fedora 44 buildroot only has built against an older libperl than
+# Hummingbird's, so dnf could not resolve it and the cache build died there.
 toolchain=(bc bison cpio elfutils-libelf-devel flex gcc git make openssl-devel
-           pahole perl python3 rsync xz zstd)
+           pahole perl-interpreter python3 rsync xz zstd)
 # Which of those the image did not already have.  The unconditional `dnf remove`
 # this used to end with would happily take out git, python3 or perl when they
 # were part of the package contract rather than something we pulled in.
