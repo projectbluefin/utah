@@ -1,7 +1,7 @@
 ---
 name: ci-workflows
-version: "1.5"
-last_updated: "2026-11-27"
+version: "1.6"
+last_updated: "2026-11-29"
 id: ci-workflows
 one_line_purpose: Navigate Utah's build, promote, and sync workflow topology.
 entry_point: docs/skills/ci-workflows.md
@@ -41,7 +41,10 @@ post-build verification workflows, not the complete workflow inventory:
   real local candidate through the gnome-setup install medium (`iso/raw`:
   build, GUI install into LUKS2, first boot, initial setup, `bootc switch`
   and rollback; #1569). Publication follows
-  these gates and rejects digest changes or existing candidate tags. The
+  these gates and rejects digest changes or existing candidate tags, then signs
+  the pushed digest with keyless `cosign sign` and verifies it as
+  `candidate-common.yml@refs/heads/main` (#1726), so a candidate image is
+  published the way every other digest here is. The
   `candidate-manifest/candidate-manifest.json` artifact binds source commits,
   Common layer and native image digests; full configured testsuite suites use
   those digests. The testsuite call is pinned to the reviewed `# v1` commit
@@ -183,18 +186,25 @@ post-build verification workflows, not the complete workflow inventory:
   post-testing-e2e.yml: say "the installer E2E" instead. Details:
   [image-installer](local-testing/references/image-installer.md).
 - `.github/workflows/publish-installer.yml` -- weekly Monday 09:41 UTC and
-  manual dispatch. Ships the experimental
+  manual dispatch, from `main` only (the signing identity is bound to that
+  ref). Ships the experimental
   image-based installer's live medium to ghcr so people outside CI can try it
   (docs/adr/0001-image-based-installer.md): per flavor it builds the same
   live-capable layer and raw medium on the exact `:testing` digest as the
   E2E track, but with no debug kargs, bakes the Flatpaks into the medium's
   stateful /var, shrinks it, compresses the finished medium with
-  `zstd -19 --long=31`, writes a SHA-256 checksum, and pushes both with oras
-  (v1.4.0) as an OCI artifact to `ghcr.io/projectbluefin/<image>-installer`,
-  tags `testing` and `testing-YYYYMMDD`. Like the E2E track it is deliberately
-  non-blocking: not a required check, not in `promote-to-testing`'s needs, no
-  OS image tag moves. Top-level `permissions: {}`; only the publish job gets
-  `packages: write`. `tests/test_image_installer.py` holds that.
+  `zstd -19 --long=31`, writes a SHA-256 checksum, pushes both with oras
+  (v1.4.0) as an OCI artifact to the `staging` tag of
+  `ghcr.io/projectbluefin/<image>-installer`, signs the digest the registry
+  accepted with keyless `cosign sign` and verifies it against
+  `publish-installer.yml@refs/heads/main` -- the identity the README's
+  `cosign verify` names (#1726) -- and only then moves `testing` and
+  `testing-YYYYMMDD` to that digest. The checksum inside the artifact cannot
+  vouch for it: whoever replaces the artifact replaces the checksum too.
+  Like the E2E track it is deliberately non-blocking: not a required check,
+  not in `promote-to-testing`'s needs, no OS image tag moves. Top-level
+  `permissions: {}`; only the publish job gets `packages: write` and
+  `id-token: write`. `tests/test_image_installer.py` holds that.
 - `.github/workflows/execute-release.yml` -- promotion pushes to `main`,
   manual dispatch and a daily 06:00 UTC check retag `:stable`. The daily run
   releases only when `:stable` last moved over seven days ago (or is missing)
@@ -363,6 +373,20 @@ fake API client without using live credentials.
 - [Testsuite triage runbook](ci-workflows/references/testsuite-triage.md)
 
 ## Verification
+
+Every published artifact carries a keyless signature made by the job that
+published it, and `scripts/check-signed-publish.py` (inside `just check`)
+enforces that for new publishing steps: a workflow job whose `run:` block
+pushes to a registry (`oras push`, `podman push`, `skopeo copy` to a
+`docker://` destination) or to a release/bucket (`gh release`, `goreleaser`,
+`rclone`, `aws s3`) must grant `id-token: write` and run `cosign sign`,
+`cosign sign-blob` or `actions/attest-build-provenance` in that same job.
+Exceptions go in `.github/signed-publish-allowlist.txt` with the reason, like
+the pinned-fetches allowlist; today the only one is the `:testing` retag, which
+copies an already-signed digest (`--preserve-digests`) so the signature travels
+with it. A checksum pushed beside an artifact is not a signature -- whoever can
+replace the artifact replaces the checksum -- which is how the weekly installer
+medium shipped unsigned until #1726.
 
 Python packages installed by CI must use exact `==` versions, directly or
 through a pinned requirements file. `just check` enforces this for workflow
