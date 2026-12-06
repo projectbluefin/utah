@@ -8,12 +8,62 @@ has no selinuxfs. The contract's `[selinux] modules` list is checked with
 `semodule -l`. If the module is missing, or semodule is missing or can't list
 modules, the build fails.
 
-Load modules only at build time. Hummingbird keeps the module store at
-`store-root=/usr/lib/selinux`, which is read-only once booted. On an installed
-system, `semodule -i` and even `semodule -l` fail (#551). The store survives
-updates: ostree's per-deployment `semodule -N --refresh` rebuilds from the new
-image's store, and `utah-fix-home-labels --check` proves that this rebuild
-leaves the home-directory rules unchanged.
+Ship image modules from the build. `utah-relocate-selinux-store` moves the
+store from Hummingbird's `/usr/lib/selinux` to `store-root=/etc/selinux` (#551),
+so users can also add local modules on a booted system, but only the build's
+modules are part of the image. On update, ostree's per-deployment
+`semodule -N --refresh` rebuilds from the merged `/etc` store, and
+`utah-fix-home-labels --check` proves that this rebuild leaves the
+home-directory rules unchanged.
+
+## The module store lives under `/etc/selinux` (#551)
+
+Hummingbird's base relocates the libsemanage store to `/usr/lib/selinux` and
+appends `store-root=/usr/lib/selinux` to `/etc/selinux/semanage.conf`, so
+the store is image-managed and immutable. On a booted bootc system `/usr` is
+read-only, so every tool that writes -- or even locks -- the store fails:
+`setsebool -P` exits 255 with no message, `semanage` and `semodule -l` cannot
+take the read lock. Users could not persist a boolean, add a file context or
+port label, or load a local module, all of which work on Bluefin (#551).
+
+`utah-relocate-selinux-store` (`scripts/relocate-selinux-store.sh`) moves
+`targeted/active` and `final` to `/etc/selinux` and rewrites `store-root`,
+the layout Fedora atomic and Bluefin use. It runs inside the package
+transaction RUN, immediately before `utah-fix-home-labels`, so that script's
+`semodule -n -B` rebuilds into the store's final location. The compiled
+policy the kernel loads was always at `/etc/selinux/targeted/policy`; only
+the module store moves. The script fails the build rather than guess when
+`semanage.conf` names a different root or anything other than those two
+entries remains under `/usr/lib/selinux`, and is a no-op when the store is
+already under `/etc` (`tests/test_selinux_store.py`).
+
+Why updates still deliver policy: ostree rebuilds the policy in every new
+deployment after the 3-way `/etc` merge (`semodule -N --refresh` in
+`ostree-finalize-staged`, ostree >= 2022.3, ostreedev/ostree#2569). The merge
+carries the machine's local modules, booleans, file contexts and port labels
+forward and the refresh combines them with the new image's modules. The
+trade-off accepted in #551: about 18 MB and some 1,300 files join the `/etc`
+merge, and a local module the new policy cannot resolve fails the refresh,
+so ostree leaves the machine on its current deployment -- `bootc status`
+keeps showing the old image and `journalctl -b -1 -u
+ostree-finalize-staged.service` names the failure. Recovery is
+`semodule -r <module>` or restoring the pristine store from
+`/usr/etc/selinux`; both are documented for users in `README.md`.
+
+These update and recovery semantics apply to the OSTree backend. Composefs
+remains opt-in (#1129); neither its policy refresh nor a pristine-store path
+is established here. The lifecycle verifier refuses a guest without
+`/run/ostree-booted` before performing its OSTree-specific checks. Keep the
+hold until booted update/rollback evidence on the new head establishes the
+supported backend; a passing image build or host fixture is insufficient.
+
+The update lifecycle checks this on a booted OSTree guest
+(`iso/scripts/verify-selinux-store.sh` run by `scripts/upgrade-lifecycle.py`,
+see `local-testing.md`, "Update from the previous image"). A
+`switch` from a pre-#551 image, whose `/etc/selinux` has no `active/`,
+takes the new image's store whole; a machine switched in from Bluefin
+carries whatever store files it changed there, which become live again at
+its first update -- they are kept, not promised to work.
 
 ## utah_bootc_probe (#1198)
 
