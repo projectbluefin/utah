@@ -61,7 +61,7 @@ startup animation and checks `Main.sessionMode.hasOverview`. dash-to-dock blocks
 that only when it is enabled while `Main.layoutManager._startingUp`; enabled
 after `startup-complete` (more extensions, a slower machine or VM), it never
 closed the overview (micheleg/dash-to-dock#2582). Utah and Dakota load the
-same eleven default extensions, so both hit it.
+same ten default extensions, so both hit it.
 
 `patches/dash-to-dock/0001-close-startup-overview-when-enabled-late.patch`
 closes the overview the first time the dock is enabled in a Shell process when

@@ -120,8 +120,8 @@ The TOML's sections are the contract's table of contents:
 
 The common image pinned in `Containerfile` (`COMMON_IMAGE_SHA`) includes
 `projectbluefin/common#1284`, which removed Warehouse and smile from Bluefin's
-default Brewfile. Utah follows that set plus Dakota's BudsLink append ([Dakota desktop defaults](desktop-contract/references/dakota-desktop-defaults.md));
-the ordered app contract otherwise changes with the pinned artifact.
+default Brewfile. Utah follows that set with no appends of its own ([Dakota desktop defaults](desktop-contract/references/dakota-desktop-defaults.md));
+the ordered app contract changes with the pinned artifact.
 Read the live pin from `Containerfile` — Renovate rewrites it there, so no
 digest is repeated in this document. The verifier still compares the actual
 inherited Brewfile.

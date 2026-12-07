@@ -70,7 +70,7 @@ meson setup --prefix=/usr "${gsconnect_dir}" "${gsconnect_dir}/_build"
 meson install -C "${gsconnect_dir}/_build" --skip-subprojects
 # GSConnect installs schemas to /usr/share/glib-2.0/schemas and meson compiles them automatically
 
-# Custom Command Menu and BudsLink Companion run from their source trees.
+# Custom Command Menu runs from its source tree.
 
 # Tailscale Quick Settings
 mv /usr/share/gnome-shell/extensions/tmp/tailscale-gnome-qs/tailscale-gnome-qs@tailscale-qs.github.io /usr/share/gnome-shell/extensions/tailscale-gnome-qs@tailscale-qs.github.io

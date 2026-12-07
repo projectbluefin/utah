@@ -48,7 +48,9 @@ def verify_values(
     return errors
 
 
-UTAH_FLATPAK_APPENDS: tuple[str, ...] = ("io.github.maniacx.BudsLink",)
+# Apps configure-services.sh appends to Common's Brewfile. None today: Dakota
+# dropped BudsLink and its companion extension (#1950).
+UTAH_FLATPAK_APPENDS: tuple[str, ...] = ()
 
 
 def parse_brewfile(path: Path) -> list[str]:
