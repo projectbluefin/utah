@@ -22,7 +22,7 @@ ARG WALLPAPERS_IMAGE_SHA=sha256:cb9bf6624b03bb02a12a1e0bf35a0701a51a6074aa45e89e
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key
 # (`just verify-rhhi-signatures`); Renovate bumps it like the pins above.
-ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:0b1cb132602c345749400c4126505c0874043c0dc22d14066aea4521bdf30d72
+ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:bf059f7a4211011247cc44fb4479420f8ff5f95bf3f1d0e6dc524d4501d03452
 
 FROM ${COMMON_IMAGE_REF} AS common
 FROM ${BREW_IMAGE}@${BREW_IMAGE_SHA} AS brew
