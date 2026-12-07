@@ -93,8 +93,11 @@ if [ -f "${FASTFETCH_JSONC}" ]; then
 fi
 # Weekly community stats: Dakota drops common's two fastfetch lines and the
 # break after them (patches/common/0006-fastfetch-drop-weekly-stats.patch)
-# and fetches nothing at runtime, so Utah does the same (#1266). Already
-# dropped is a no-op; any other shape fails the build.
+# and fetches nothing at runtime, so Utah does the same (#1266). Common ships
+# either the plain `cat` form or projectbluefin/common#1827's placeholder-
+# guarded form (`grep -qv '^…$' <file> 2>/dev/null && cat <file>`); both leave
+# a second `"break"` if kept, so accept either shape. Already dropped is a
+# no-op; any other shape fails the build.
 if [ -f "${FASTFETCH_JSONC}" ]; then
     python3 - "${FASTFETCH_JSONC}" <<'PY'
 import re
@@ -109,10 +112,21 @@ if not any(stat in text for stat in stats):
 # One object per stat: its lines up to the closing brace, which no inner line
 # matches (the format strings carry {1}, so a brace-free match cannot work).
 body = r'(?:(?![ \t]*\},?\n)[^\n]*\n)*?'
-entry = r'\{\n' + body + r'[ \t]*"text": "cat %s",\n' + body + r'[ \t]*\},\s*'
-pattern = "".join(entry % re.escape(stat) for stat in stats) + r'"break",\s*'
-text, count = re.subn(pattern, "", text)
-if count != 1:
+
+def block(guarded: bool) -> str:
+    parts = []
+    for stat in stats:
+        prefix = f"grep -qv '^\u2026$' {stat} 2>/dev/null && " if guarded else ""
+        cmd = re.escape(f"{prefix}cat {stat}")
+        parts.append(r'\{\n' + body + r'[ \t]*"text": "' + cmd + r'",\n' + body + r'[ \t]*\},\s*')
+    return "".join(parts) + r'"break",\s*'
+
+for guarded in (False, True):
+    updated, count = re.subn(block(guarded), "", text)
+    if count == 1:
+        text = updated
+        break
+else:
     sys.exit(f"ERROR: {path} changed upstream -- re-fit Dakota's weekly-stats drop (patches/common/0006)")
 with open(path, "w", encoding="utf-8") as f:
     f.write(text)
