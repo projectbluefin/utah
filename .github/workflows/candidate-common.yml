@@ -15,7 +15,7 @@ jobs:
     if: github.repository == 'projectbluefin/utah' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
-    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@c2fbf14d383ff29cf59df824255956cb72279a15 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@14ec598c245fa5039dbc453b3dbd9a2b027ac3fe # v1
     with:
       mode: fail
 
