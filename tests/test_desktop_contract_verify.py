@@ -680,7 +680,7 @@ class GSettingsTests(VerifyModeTests):
                 "'blur-my-shell@aunetx', 'dash-to-dock@micxgx.gmail.com', "
                 "'fuzzy-application-search@mkhl.codeberg.page', "
                 "'gradia-integration@alexandervanhee.github.io', 'gsconnect@andyholmes.github.io', "
-                "'custom-command-list@storageb.github.com', 'BudsLink-Companion@maniacx.github.com', "
+                "'custom-command-list@storageb.github.com', "
                 "'tilingshell@ferrarodomenico.com']",
             },
         )

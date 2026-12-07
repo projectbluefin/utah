@@ -264,7 +264,7 @@ class CheckReposCommonFlatpaks(CheckReposBase):
 
     def matching_common_apps(self) -> list[str]:
         apps = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())["flatpak"]["apps"]
-        return [app for app in apps if app != "io.github.maniacx.BudsLink"]
+        return list(apps)
 
     def test_extracts_pinned_common_brewfile_and_cleans_up_container(self):
         brewfile = "".join(f'flatpak "{app}"\n' for app in self.matching_common_apps())

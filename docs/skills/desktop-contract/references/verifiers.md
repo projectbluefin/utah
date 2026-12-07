@@ -32,7 +32,7 @@ or a CI artifact can be checked after the fact (recipe comment, `Justfile`,
   `/system_files/bluefin/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile`
   (copied out of the pinned `COMMON_IMAGE_REF` with `podman create` +
   `podman cp`) after applying Utah's `configure-services.sh` appends
-  (`io.github.maniacx.BudsLink`). A Common digest bump whose app list differs
+  (`UTAH_FLATPAK_APPENDS`, empty since BudsLink was dropped in #1950). A Common digest bump whose app list differs
   from `[flatpak].apps` fails here with the exact `missing:` / `extra:` diff
   before any flavor build starts (#1921).
 
