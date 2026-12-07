@@ -45,10 +45,9 @@ contract's `file_contains` pins the four quadrants.
 
 ### BudsLink Flatpak
 
-BudsLink backs the default-enabled BudsLink-Companion extension. Utah ships
-`/usr/share/flatpak/preinstall.d/io.github.maniacx.BudsLink.preinstall`
-(Dakota: `files/oci/bluefin-flatpak/preinstall.d/`), and
-`configure-services.sh` appends `flatpak "io.github.maniacx.BudsLink"` to
+BudsLink backs the default-enabled BudsLink-Companion extension. Dakota dropped its
+`files/oci/bluefin-flatpak/preinstall.d/` list, so Utah ships no BudsLink
+preinstall file; `configure-services.sh` appends `flatpak "io.github.maniacx.BudsLink"` to
 Common's `system-flatpaks.Brewfile`, as `elements/bluefin/common.bst` does. It
 is therefore the last entry of the ordered `[flatpak].apps` contract.
 

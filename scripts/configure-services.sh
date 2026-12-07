@@ -218,9 +218,8 @@ grep -q '^DeployCollectionID=' /etc/flatpak/remotes.d/flathub.flatpakrepo ||
         /etc/flatpak/remotes.d/flathub.flatpakrepo
 grep -qx 'DeployCollectionID=org.flathub.Stable' /etc/flatpak/remotes.d/flathub.flatpakrepo
 # BudsLink backs the BudsLink-Companion extension enabled by default; Dakota
-# appends it to common's system Flatpaks and preinstalls it
-# (projectbluefin/dakota elements/bluefin/common.bst; the preinstall comes from
-# the factory's dakota-config-flatpak-apps). The desktop contract's [flatpak]
+# appends it to common's system Flatpaks
+# (projectbluefin/dakota elements/bluefin/common.bst). The desktop contract's [flatpak]
 # apps list fails the build if it is missing.
 SYSTEM_FLATPAKS=/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile
 if [ -f "${SYSTEM_FLATPAKS}" ] && ! grep -qxF 'flatpak "io.github.maniacx.BudsLink"' "${SYSTEM_FLATPAKS}"; then
