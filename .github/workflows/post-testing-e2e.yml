@@ -197,7 +197,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.resolve.outputs.suites) }}
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@8e06ecceba8b737c1c02cea8b1d2bf132533fea9 # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@555ebd4e72c1193abc9c4002c16f1d721bf5ac8b # v1
     with:
       image: ${{ fromJSON(needs.resolve.outputs.digests)[matrix.image] }}
       compose_image: false
@@ -205,7 +205,7 @@ jobs:
       test_repository: projectbluefin/testsuite
       # The tests checked out must be the commit the e2e.yml above comes from,
       # or workflow and tests drift apart (#946). Renovate bumps both together.
-      test_ref: 8e06ecceba8b737c1c02cea8b1d2bf132533fea9 # v1
+      test_ref: 555ebd4e72c1193abc9c4002c16f1d721bf5ac8b # v1
 
   # :testing is a ratchet over commits, not a mirror of the branch tip. The
   # tested digests become :testing when their commit is the promoted commit or
