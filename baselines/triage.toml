@@ -76,6 +76,16 @@ open-isns = { status = "planned", area = "network-fs", issue = "#1360", reason =
 # from Flathub.
 sysprof = { status = "planned", area = "desktop-apps", issue = "#1361", reason = "sysprof-cli (sysprofd, D-Bus-activated sysprof3.service) installed in [parity]; the app is org.gnome.Sysprof from Flathub (dakota-dev-flatpaks.Brewfile)" }
 
+# --- New in the 2026-12-07 re-measurement, not decided yet -------------------
+# Recorded as untriaged so the weekly baseline refresh can land; each needs a
+# planned or waived decision.
+
+"/usr/bin/nfs-fh-verify" = { status = "untriaged", area = "system-daemons", reason = "nfs-utils helper script Dakota's newer nfs-utils ships; Utah installs nfs-utils and nfs-python-utils from Fedora" }
+"/usr/bin/nfsd-iomode-advisor" = { status = "untriaged", area = "system-daemons", reason = "nfs-utils NFS server helper script Dakota's newer nfs-utils ships; Utah installs nfs-utils and nfs-python-utils from Fedora" }
+incus = { status = "untriaged", area = "virt-dev", reason = "System container and VM manager new in Dakota's image" }
+lxcfs = { status = "untriaged", area = "virt-dev", reason = "FUSE filesystem for container resource views; arrives with incus on Dakota" }
+swtpm = { status = "untriaged", area = "virt-dev", reason = "Software TPM emulator; arrives with incus on Dakota" }
+
 # --- Deliberate differences -------------------------------------------------
 
 apparmor = { status = "waived", reason = "Owner decision (#1226): Utah keeps SELinux from Hummingbird; Dakota confines with AppArmor" }
