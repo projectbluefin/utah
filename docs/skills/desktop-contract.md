@@ -113,10 +113,12 @@ The TOML's sections are the contract's table of contents:
   exists (`xa.applied-remotes`); use `flatpak remote-modify --collection-id`.
 
   Once enabled, the preinstall's Flathub download held `graphical.target` for
-  60 s on first boot: common's unit is a oneshot wanted by `multi-user.target`.
-  `flatpak-preinstall.service.d/10-utah-background.conf` sets
-  `DefaultDependencies=no` with the equivalent explicit ordering, so it runs
-  in the background (the unit keeps its own `network-online.target` ordering).
+  60 s on first boot: common's unit was a oneshot wanted by `multi-user.target`.
+  Common now sets `DefaultDependencies=no` with the explicit ordering itself
+  (`projectbluefin/common#1812`), so it runs in the background; the contract
+  asserts that line in the image. Utah's
+  `flatpak-preinstall.service.d/10-utah-background.conf` only wraps `ExecStart`
+  in `dbus-run-session`.
 
 The common image pinned in `Containerfile` (`COMMON_IMAGE_SHA`) includes
 `projectbluefin/common#1284`, which removed Warehouse and smile from Bluefin's
