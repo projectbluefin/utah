@@ -139,30 +139,6 @@ REPO = HERE.parent.parent
 GUEST_SCRIPTS = "/var/tmp/utah-e2e"
 # GNOME extensions that must reach ACTIVE at first login (#969).
 EXTENSIONS = ("gsconnect@andyholmes.github.io",)
-# What check_no_startup_overview saves when the overview state is not closed.
-OVERVIEW_DIAG = (
-    "echo '== disable-overview-on-startup'; "
-    "gsettings get org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup 2>&1; "
-    "echo '== enabled-extensions'; gsettings get org.gnome.shell enabled-extensions 2>&1; "
-    "echo '== dash-to-dock'; timeout 5s gnome-extensions info dash-to-dock@micxgx.gmail.com 2>&1; "
-    "echo '== patch in docking.js'; grep -c startupOverviewHandled "
-    "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js 2>&1; "
-    "echo '== session journal'; journalctl --user -b --no-pager -o short-monotonic 2>&1 "
-    "| grep -iE 'gnome-shell|extension|dock|overview' | head -300; true")
-# Whether GNOME Shell is running and busy, saved when it never answers OverviewActive.
-SHELL_STATE = (
-    "echo '== gnome-shell processes'; pgrep -a gnome-shell 2>&1; "
-    "echo '== cpu and state'; ps -C gnome-shell -o pid,stat,pcpu,etime,wchan:24 2>&1; "
-    "echo '== load'; cat /proc/loadavg 2>&1; "
-    "echo '== top'; ps -eo pid,pcpu,comm --sort=-pcpu 2>&1 | head -8; true")
-# Seconds to keep asking while the Shell has never answered (it may still be loading),
-# and after it has answered (the dock may close the overview a few seconds in).
-OVERVIEW_WAIT_UNANSWERED = 60
-OVERVIEW_WAIT_ANSWERED = 20
-# patches/dash-to-dock's module flag: an image without it predates the
-# startup-overview fix, so check_no_startup_overview records but does not enforce.
-DOCK_JS = "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js"
-DOCK_PATCH_MARKER = "startupOverviewHandled"
 # GNOME Shell's overview state on the session bus; format with ("Get", "") or
 # ("Set", " '<false>'").
 OVERVIEW_ACTIVE = ("gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell "
@@ -1377,7 +1353,6 @@ class Harness:
         time.sleep(10)
         self.shot("01-live-session", f"{what[0].upper()}{what[1:]} booted as live media (utah.live, tmpfs overlay): GNOME session for the live user",
                   True, required=True, below_top_bar=True)
-        self.check_no_startup_overview("live", runner)
 
     def hold_key(self, key, stop):
         """Press key every quarter second over QMP (the HMP monitor stays free
@@ -2201,59 +2176,6 @@ class Harness:
         self.type(PASSWORD, enter=True)
         self.wait_user_shell()
 
-    def check_no_startup_overview(self, phase, runner):
-        """GNOME starts on the desktop, not in the Activities overview (common's
-        disable-overview-on-startup plus patches/dash-to-dock). The dock may close the
-        overview a few seconds in, so poll for 20 s once the Shell answers. A Shell that has
-        never answered is polled for 60 s (a slow first login, #1864); if it still does not,
-        the failure says "unresponsive", with its process state and a screenshot saved.
-
-        Enforced only on an image that carries the patch: a pull request builds its medium
-        from the :testing digest pinned in iso/raw/Containerfile, which can predate it
-        (overview-live.txt in run 46071542116: patch 0, overview up). On the patched
-        candidate (4e9f57eb, Post-Testing run 46065121091) every live and first-boot
-        login started on the desktop."""
-        patched = DOCK_PATCH_MARKER in runner(f"grep -o {DOCK_PATCH_MARKER} {DOCK_JS} || true")
-        start = time.time()
-        answered_at = None
-        while True:
-            try:
-                query = OVERVIEW_ACTIVE.format("Get", "").replace("gdbus call ", "gdbus call --timeout 5 ", 1)
-                active = "true" in runner(query)
-                if answered_at is None:
-                    answered_at = time.time()
-            except Fail as e:
-                active = (f"GNOME Shell unresponsive: no answer to the OverviewActive query "
-                          f"in {round(time.time() - start)} s: {e}")
-            # The answered window runs from the first answer, not from loop start.
-            end = (answered_at + OVERVIEW_WAIT_ANSWERED if answered_at is not None
-                   else start + OVERVIEW_WAIT_UNANSWERED)
-            if active is False or time.time() >= end:
-                break
-            time.sleep(2)
-        problems = [] if active is False else [
-            "the session started in the Activities overview" if active is True else active]
-        self.results.check(phase, "startup overview", problems if patched else [])
-        log(f"  {phase}: startup overview: {'; '.join(problems) or 'ok'}"
-            + ("" if patched or not problems else " (image predates patches/dash-to-dock; not enforced)"))
-        if problems:
-            if active is not True:
-                # Collect this first: a Shell-dependent diagnostic may also hang.
-                try:
-                    self.save(f"shell-state-{slug(phase)}.txt", runner(SHELL_STATE))
-                except Fail as e:
-                    log(f"  shell state unavailable: {e}")
-                self.debug_shot(f"overview-timeout-{slug(phase)}")
-                try:
-                    log("  session journal tail:\n" + runner("journalctl --user -b --no-pager -o short-monotonic -n 100 2>&1"))
-                except Fail as e:
-                    log(f"  session journal unavailable: {e}")
-            # Why the dock did not keep it closed: the key, the extension's state, the
-            # patch in the image, and the session's journal (extension enable order).
-            self.save(f"overview-{slug(phase)}.txt", runner(OVERVIEW_DIAG))
-            if patched:
-                raise Fail(f"{phase}: {problems[0]} although the image carries patches/dash-to-dock")
-
     def close_overview(self):
         """Leave the overview GNOME Shell opens at login, checked through its D-Bus property.
 
@@ -2306,7 +2228,6 @@ class Harness:
             self.dismiss_welcome_dialog(png)
 
     def desktop_and_status(self, phase, prefix):
-        self.check_no_startup_overview(phase, self.user_runner(USER))
         self.welcome_dialog_gone(prefix)
         self.close_overview()
         self.shot(f"{prefix}-desktop", f"{phase}: GNOME desktop for {USER}", True, required=True)

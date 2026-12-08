@@ -541,8 +541,8 @@ class ServiceTests(VerifyModeTests):
 
 
 class GSettingsTests(VerifyModeTests):
-    """[gsettings] guards common's schema overrides (dash-to-dock's
-    disable-overview-on-startup was silently dropped) and the values they set.
+    """[gsettings] guards common's schema overrides (a dash-to-dock section
+    was once silently dropped) and the values they set.
 
     The fixture override names org.example.dock, a desktop-qualified
     org.example.dock.blur:GNOME, and org.example.store, which no schema

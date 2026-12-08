@@ -598,8 +598,9 @@ decoders = ["openh264dec", "dav1ddec"]
 # *.gschema.xml there declares. glib-compile-schemas drops a section for a
 # missing schema without a message or a failing exit: common's
 # [org.gnome.shell.extensions.dash-to-dock] and two blur-my-shell sections
-# were lost that way while the extensions kept their schemas in their own
-# directories, so GNOME opened the Activities overview at login. A second file declaring a schema id fails here too.
+# were lost that way, with no error, while the extensions kept their schemas
+# in their own directories. A second file declaring a schema id fails here
+# too.
 [gsettings]
 schema_dir = "/usr/share/glib-2.0/schemas"
 

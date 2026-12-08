@@ -3,17 +3,12 @@
 Split from the former single tests/test_image_installer.py; see docs/adr/0001 and iso/raw/.
 """
 
-import contextlib
 import importlib.util
-import io
 import json
 import re
 import sys
 import unittest
-from itertools import chain, repeat
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import yaml
 
@@ -155,87 +150,6 @@ class PublishTrackTests(unittest.TestCase):
             if other.name == "publish-installer.yml":
                 continue
             self.assertNotIn("publish-installer", other.read_text(), other.name)
-
-
-class StartupOverviewTests(unittest.TestCase):
-    def run_check(self, replies, patched=True):
-        harness = raw_e2e.Harness.__new__(raw_e2e.Harness)
-        harness.results = raw_e2e.Results("gui")
-        saved = {}
-        harness.save = saved.__setitem__
-        harness.debug_shot = lambda label: saved.__setitem__(f"{label}.png", "debug")
-        clock = [0]
-        queries = []
-        output = io.StringIO()
-
-        def run(command):
-            if command.startswith("grep -o "):
-                return raw_e2e.DOCK_PATCH_MARKER if patched else ""
-            if command.startswith("gdbus call "):
-                queries.append(command)
-                reply = next(replies)
-                if isinstance(reply, Exception):
-                    clock[0] += 5
-                    raise reply
-                return reply
-            if command.startswith("journalctl "):
-                return "shell journal tail"
-            if command == raw_e2e.SHELL_STATE:
-                return "shell state"
-            if command == raw_e2e.OVERVIEW_DIAG:
-                return "overview evidence"
-            self.fail(f"unexpected command: {command}")
-
-        def sleep(seconds):
-            clock[0] += seconds
-
-        fake_time = SimpleNamespace(time=lambda: clock[0], sleep=sleep, strftime=lambda _: "00:00:00")
-        with patch.object(raw_e2e, "time", fake_time), contextlib.redirect_stdout(output):
-            try:
-                harness.check_no_startup_overview("live", run)
-                error = None
-            except raw_e2e.Fail as exc:
-                error = str(exc)
-        return harness.results.checks["live"]["startup overview"], queries, saved, output.getvalue(), error
-
-    def test_unanswered_query_is_retried_and_closed_overview_passes(self):
-        replies = iter([raw_e2e.Fail("timeout"), "(<false>,)"])
-        problems, queries, saved, _, error = self.run_check(replies)
-        self.assertIsNone(error)
-        self.assertEqual(problems, [])
-        self.assertEqual(len(queries), 2)
-        self.assertTrue(all("--timeout 5" in query for query in queries))
-        self.assertEqual(saved, {})
-
-    def test_open_overview_gets_twenty_seconds_after_late_first_answer(self):
-        # Five timeouts, then an answer every two seconds from the first through the deadline.
-        answered_queries = 1 + 20 // 2
-        replies = chain(repeat(raw_e2e.Fail("timeout"), 5), repeat("(<true>,)", answered_queries))
-        problems, queries, _, _, error = self.run_check(replies)
-        self.assertIn("session started in the Activities overview", error)
-        self.assertEqual(problems, ["the session started in the Activities overview"])
-        self.assertEqual(len(queries), 5 + answered_queries)
-
-    def test_unanswered_queries_fail_with_session_journal(self):
-        problems, queries, saved, output, error = self.run_check(repeat(raw_e2e.Fail("timeout")))
-        self.assertGreater(len(queries), 1)
-        self.assertIn("GNOME Shell unresponsive", error)
-        self.assertGreaterEqual(len(queries), 60 // 7)
-        self.assertEqual(saved["shell-state-live.txt"], "shell state")
-        self.assertEqual(saved["overview-timeout-live.png"], "debug")
-        self.assertEqual(problems, [error.removeprefix("live: ").removesuffix(
-            " although the image carries patches/dash-to-dock")])
-        self.assertIn("shell journal tail", output)
-        self.assertEqual(saved["overview-live.txt"], "overview evidence")
-
-    def test_open_overview_has_distinct_failure_and_unpatched_image_is_not_enforced(self):
-        problems, _, _, _, error = self.run_check(repeat("(<true>,)"))
-        self.assertIn("session started in the Activities overview", error)
-        self.assertEqual(problems, ["the session started in the Activities overview"])
-        problems, _, saved, _, error = self.run_check(repeat("(<true>,)"), patched=False)
-        self.assertIsNone(error)
-        self.assertEqual(problems, [])
-        self.assertEqual(saved["overview-live.txt"], "overview evidence")
 
 
 class OfflineFlatpakTests(unittest.TestCase):

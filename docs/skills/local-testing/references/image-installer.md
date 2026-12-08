@@ -94,8 +94,7 @@ medium only, artifact `image-installer-<image>-unencrypted`); the
 Post-Testing gate (`workflow_call`) runs only the encrypted leg.
 
 The GUI harness waits up to 300 seconds for any recognized setup page before
-sending Esc (the live session must not start in the overview:
-`check_no_startup_overview`), settling for three seconds, and maximizing
+sending Esc (to leave the Activities overview GNOME opens at login), settling for three seconds, and maximizing
 the installer window. Keep this startup budget separate from the page loop's
 shorter unknown-page timeout: an empty accessibility snapshot during slow
 application startup must not trigger clicks against fallback window offsets.
