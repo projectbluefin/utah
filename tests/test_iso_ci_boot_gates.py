@@ -1,5 +1,7 @@
 """The boot gates kept from the fisherman harness: fastfetch OCR and OGC kernel config."""
+import importlib.util
 import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -188,6 +190,16 @@ bash-5.3$
 
     def test_the_block_mode_read_of_the_same_screenshot_is_accepted(self):
         self.assertTrue(self.matches(self.BLOCK_MODE_TRANSCRIPT))
+
+    def test_the_harness_reads_each_shot_in_default_block_and_sparse_modes(self):
+        # The block-mode read above is what accepts the screenshot; dropping
+        # --psm 6 from the harness would bring the #1979 false failure back.
+        spec = importlib.util.spec_from_file_location("raw_e2e", ROOT / "iso/raw/raw_e2e.py")
+        raw_e2e = importlib.util.module_from_spec(spec)
+        sys.modules["raw_e2e"] = raw_e2e
+        spec.loader.exec_module(raw_e2e)
+        self.assertEqual(raw_e2e.FASTFETCH_OCR_MODES,
+                         ((), ("--psm", "6"), ("--psm", "11")))
 
     def test_rejects_suffix_with_kernel_but_no_second_body_token(self):
         self.assertFalse(self.matches(
