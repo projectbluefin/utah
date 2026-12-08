@@ -60,7 +60,7 @@ and Utah and Dakota carried `patches/dash-to-dock` so the dock closed the
 overview when it was enabled after `startup-complete`
 (micheleg/dash-to-dock#2582). Maintainers chose stock GNOME behaviour:
 projectbluefin/common#1830 removed the override, projectbluefin/dakota#1993
-reverted the patch, and Utah dropped the patch, the `[gsettings.values]`
+reverted the patch, and Utah dropped the patch (#1972), the `[gsettings.values]`
 assertion and the image-installer E2E's startup-overview check (#1970). GNOME
 now opens the Activities overview at login; the E2E harness leaves it with
 Escape (`close_overview`) before its desktop screenshots.
