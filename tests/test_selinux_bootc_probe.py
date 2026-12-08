@@ -1,6 +1,9 @@
 """utah_bootc_probe.cil must dontaudit exactly bootc's mac_admin probe (#1198).
 
-It also carries one rule for systemd_nsresourced_t dac_read_search (#1329).
+It also carries one rule for systemd_nsresourced_t dac_read_search (#1329),
+and one for sshd_session_t searching policy_src_t dirs (#1979): libselinux 3.12
+falls back from /etc/selinux to /usr/lib/selinux, which on Hummingbird is the
+module store and holds no runtime file, so the search can only come up empty.
 
 `bootc status` probes for mac_admin with a chcon to a label the policy does
 not define. Run from a plain service (common's projectbluefin-countme) the
@@ -32,6 +35,9 @@ RULES = [
     # systemd-nsresourced's own dac_read_search check, denied at every boot and
     # counted by the testsuite's SELinux gate (#1329).
     "(dontaudit systemd_nsresourced_t self (capability (dac_read_search)))",
+    # sshd-session's libselinux 3.12 fallback search of /usr/lib/selinux, the
+    # module store (policy_src_t), on every ssh session (#1979).
+    "(dontaudit sshd_session_t policy_src_t (dir (search)))",
 ]
 
 
