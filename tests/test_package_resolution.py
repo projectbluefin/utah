@@ -754,10 +754,10 @@ class FlathubCollectionIdTests(unittest.TestCase):
         self.assertNotIn("[Unit]", lines)
         self.assertIn("[Service]", lines)
         contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
-        self.assertIn(
-            "DefaultDependencies=no",
-            contract["configuration"]["file_contains"]["/usr/lib/systemd/system/flatpak-preinstall.service"],
-        )
+        guarded = contract["configuration"]["file_contains"][
+            "/usr/lib/systemd/system/flatpak-preinstall.service"]
+        self.assertIn("DefaultDependencies=no", guarded)
+        self.assertIn("IOSchedulingClass=idle", guarded)
 
     def test_preinstall_service_is_not_disabled_by_a_preset(self):
         # Enable-by-default (#1233) turns it on unless a preset disables it;
