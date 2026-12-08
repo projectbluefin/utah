@@ -1,1 +1,1 @@
-ghcr.io/projectbluefin/utah:testing@sha256:dca043cffd1fd97646cc609916369539cad0ea39309e4c9de7ca937fb621ba02
+ghcr.io/projectbluefin/utah:testing@sha256:ff540dbd122189a8f3fb050ca7c612b2dea6339844c3774ada536b54aa54a95a
