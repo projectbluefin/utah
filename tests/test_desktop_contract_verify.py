@@ -541,8 +541,8 @@ class ServiceTests(VerifyModeTests):
 
 
 class GSettingsTests(VerifyModeTests):
-    """[gsettings] guards common's schema overrides (dash-to-dock's
-    disable-overview-on-startup was silently dropped) and the values they set.
+    """[gsettings] guards common's schema overrides (a dash-to-dock section
+    was once silently dropped) and the values they set.
 
     The fixture override names org.example.dock, a desktop-qualified
     org.example.dock.blur:GNOME, and org.example.store, which no schema
@@ -670,7 +670,6 @@ class GSettingsTests(VerifyModeTests):
         self.assertEqual(
             gsettings["values"],
             {
-                "org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup": "true",
                 # GTK3 reads gtk-theme, not color-scheme (#1342).
                 "org.gnome.desktop.interface gtk-theme": "'adw-gtk3'",
                 # Dakota's default-enabled set, in Dakota's order
@@ -683,6 +682,19 @@ class GSettingsTests(VerifyModeTests):
                 "'custom-command-list@storageb.github.com', "
                 "'tilingshell@ferrarodomenico.com']",
             },
+        )
+
+    def test_shipped_contract_omits_settings_common_removed(self):
+        # common#1830 and common#1831 dropped the Ptyxis palette and the
+        # dash-to-dock startup-overview override; requiring them fails every
+        # build that picks up the new common digest.
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
+        self.assertNotIn(
+            "/etc/dconf/db/distro.d/03-bluefin-ptyxis-palette", contract["configuration"]["files"]
+        )
+        self.assertNotIn(
+            "org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup",
+            contract["gsettings"]["values"],
         )
 
 

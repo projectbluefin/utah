@@ -127,7 +127,6 @@ files = [
   "/etc/dconf/profile/user",
   "/etc/dconf/db/distro.d/01-bluefin-folders",
   "/etc/dconf/db/distro.d/02-bluefin-keybindings",
-  "/etc/dconf/db/distro.d/03-bluefin-ptyxis-palette",
   "/etc/dconf/db/distro.d/04-bluefin-custom-command-menu",
   # Dakota's extension defaults and keybindings (dakota-config-custom-command-menu-dconf).
   "/etc/dconf/db/distro.d/06-dakota-keybindings",
@@ -598,10 +597,10 @@ decoders = ["openh264dec", "dav1ddec"]
 # Every [section] in schema_dir/*.gschema.override must name a schema some
 # *.gschema.xml there declares. glib-compile-schemas drops a section for a
 # missing schema without a message or a failing exit: common's
-# [org.gnome.shell.extensions.dash-to-dock] (disable-overview-on-startup=true)
-# and two blur-my-shell sections were lost that way while the extensions kept
-# their schemas in their own directories, so GNOME opened the Activities
-# overview at login. A second file declaring a schema id fails here too.
+# [org.gnome.shell.extensions.dash-to-dock] and two blur-my-shell sections
+# were lost that way, with no error, while the extensions kept their schemas
+# in their own directories. A second file declaring a schema id fails here
+# too.
 [gsettings]
 schema_dir = "/usr/share/glib-2.0/schemas"
 
@@ -619,7 +618,6 @@ schema_dir = "/usr/share/glib-2.0/schemas"
 
 # Effective values `gsettings get SCHEMA KEY` must print in the composed image.
 [gsettings.values]
-"org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup" = "true"
 # GTK3 reads gtk-theme, not color-scheme; ublue-gtk3-theme-sync.service keeps
 # it on the matching adw-gtk3 variant (#1342).
 "org.gnome.desktop.interface gtk-theme" = "'adw-gtk3'"
