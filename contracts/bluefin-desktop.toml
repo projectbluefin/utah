@@ -184,8 +184,8 @@ files = [
   # drop-in; file_contains below fails the build if Common drops them.
   "/usr/lib/systemd/system/projectbluefin-countme.service",
   # Common's first-boot Flatpak unit, which Utah's drop-in extends. Its
-  # background ordering is not asserted: the pinned Common predates
-  # https://github.com/projectbluefin/common/issues/1812.
+  # background ordering and idle I/O priority (common#1812) are asserted by
+  # file_contains below.
   "/usr/lib/systemd/system/flatpak-preinstall.service",
   "/etc/skel/.config/ghostty/config.ghostty",
   # Dakota's key remapper and its uinput helper (#1222): kanata's opt-in unit
@@ -380,6 +380,10 @@ files = [
 "/usr/lib/systemd/system/projectbluefin-countme.service" = [
   "StartLimitBurst=20",
   "StartLimitIntervalSec=120",
+]
+"/usr/lib/systemd/system/flatpak-preinstall.service" = [
+  "DefaultDependencies=no",
+  "IOSchedulingClass=idle",
 ]
 "/etc/profile.d/bluefin-shell-defaults.sh" = [
   ": \"${BLUEFIN_SHELL_ENABLE_MOTD:=0}\"",
