@@ -69,7 +69,7 @@ gnupg = { status = "waived", area = "auth-security", reason = "gpg-wks-client an
 
 # Published since factory pin c288398 (#1347); tracked on #1360.
 NetworkManager = { status = "planned", area = "networking", issue = "#1360", reason = "nmtui from NetworkManager-tui, installed in [parity]; the initrd and nm-cloud-setup units stay out" }
-open-iscsi = { status = "planned", area = "network-fs", issue = "#1360", reason = "iscsi-initiator-utils, installed in [parity] with every unit off, as Dakota's 50-iscsi.preset" }
+open-iscsi = { status = "planned", area = "network-fs", issue = "#1360", reason = "iscsi-initiator-utils, installed in [parity] with every unit off, as Dakota's 50-iscsi.preset. iscsiuio (the iSCSI-offload NIC helper, with brcm_iscsiuio and its units) is not published: Fedora's recipe builds it only below RHEL 11 (#1946)" }
 open-isns = { status = "planned", area = "network-fs", issue = "#1360", reason = "isns-utils, installed in [parity]; isnsd stays off, as Dakota's 50-iscsi.preset" }
 
 # Decided on #1361 under Flatpak-first (#1270): background daemons native, apps
