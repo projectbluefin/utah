@@ -164,6 +164,22 @@ class OfflineFlatpakTests(unittest.TestCase):
         self.assertEqual(raw_e2e.flatpak_problems(baked, baked[:1]),
                          ["missing com.mitchellh.ghostty", "missing org.mozilla.firefox"])
 
+    def test_an_app_the_candidate_no_longer_preinstalls_may_go(self):
+        # flatpak-preinstall.service uninstalls BudsLink after bootc switch to
+        # an image without its preinstall file (#1950); others must stay.
+        baked = ["io.github.maniacx.BudsLink", "org.mozilla.firefox"]
+        dropped = {"io.github.maniacx.BudsLink"}
+        self.assertEqual(raw_e2e.flatpak_problems(baked, ["org.mozilla.firefox"], dropped=dropped), [])
+        self.assertEqual(raw_e2e.flatpak_problems(baked, baked, dropped=dropped), [])
+        self.assertEqual(raw_e2e.flatpak_problems(baked, [], dropped=dropped), ["missing org.mozilla.firefox"])
+
+    def test_preinstall_apps_reads_the_section_ids(self):
+        text = ("[Flatpak Preinstall io.github.kolunmi.Bazaar]\nBranch=stable\n\n"
+                "# [Flatpak Preinstall commented.Out]\n"
+                "[Flatpak Preinstall com.mitchellh.ghostty]\nCollectionID=x\n")
+        self.assertEqual(raw_e2e.preinstall_apps(text), {"io.github.kolunmi.Bazaar", "com.mitchellh.ghostty"})
+        self.assertEqual(raw_e2e.preinstall_apps(""), set())
+
     def test_results_carry_the_flatpak_checks(self):
         results = raw_e2e.Results("gui")
         results.flatpak("first boot", ["a", "b"], [])
