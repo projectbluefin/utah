@@ -160,6 +160,14 @@ GRUB_WAIT = 180
 GRUB_MIN_COLORS = 2
 # fastfetch-ocr-match.sh needs fastfetch's body and this sentinel.
 FASTFETCH_CMD = "fastfetch && echo UTAH-E2E-FASTFETCH"
+# tesseract's default page segmentation (--psm 3, automatic) can leave a whole
+# short line out of its read: the UTAH-E2E-FASTFETCH line under fastfetch's
+# colour blocks was in none of the reads of utah's usb medium and utah-nvidia
+# in Post-Testing E2E run 48075493839, on screenshots that plainly show it
+# (#1979). One uniform block (6) and sparse text (11) read that line on the
+# same pixels, and neither passes a frame without fastfetch, so every shot is
+# read in each mode before the next shot is taken.
+FASTFETCH_OCR_MODES = ((), ("--psm", "6"), ("--psm", "11"))
 # /efi exists and neither EFI mount unit failed (#1330).
 EFI_CHECK = ('test -d /efi && for unit in efi.automount efi.mount; do '
              'load=$(systemctl show "$unit" -p LoadState --value) && '
@@ -2033,16 +2041,20 @@ class Harness:
             time.sleep(15)
             for _ in range(24):
                 self.to_png(self.screendump(png), png)
-                # tesseract reads identical pixels differently between runs (#375): re-read before a new shot.
-                for _ in range(3):
-                    ocr = subprocess.run(["tesseract", str(png), "stdout"], capture_output=True, text=True).stdout
+                # One read per page segmentation mode; each is a different read
+                # of the same pixels (#375, #1979).
+                reads = []
+                for mode in FASTFETCH_OCR_MODES:
+                    ocr = subprocess.run(["tesseract", str(png), "stdout", *mode],
+                                         capture_output=True, text=True).stdout
+                    reads.append(ocr)
                     transcript.write_text(ocr)
                     seen = fastfetch_seen(transcript)
                     if seen:
                         break
                 if seen:
                     break
-                if welcome_dialog_showing(ocr):
+                if welcome_dialog_showing("\n".join(reads)):
                     self.dismiss_welcome_dialog(png)
                 time.sleep(5)
         finally:
