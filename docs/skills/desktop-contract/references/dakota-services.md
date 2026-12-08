@@ -165,8 +165,8 @@ drop-in (utah-packages#1134).
 
 ### iSCSI initiator (#1360)
 
-`iscsi-initiator-utils` (with `-iscsiuio`) and `isns-utils` are installed, as
-Dakota ships open-iscsi and open-isns, and every unit they ship stays off.
+`iscsi-initiator-utils` and `isns-utils` are installed, as Dakota ships
+open-iscsi and open-isns, and every unit they ship stays off.
 `85-utah-desktop.preset` carries Dakota's `50-iscsi.preset` (gnome-build-meta
 `files/gnomeos/iscsi-config/`) verbatim, plus `iscsi-starter.service` and
 `iscsi-onboot.service`: Fedora's package adds both, and Hummingbird's
@@ -177,10 +177,15 @@ section. The packages' NetworkManager dispatcher script only reloads
 node database directories) and `/var/lib/isns` with the RPMs' modes and their
 policy labels. To use iSCSI, run
 `systemctl enable --now iscsid.socket iscsi.service`. The contract's `disabled`
-list asserts eight of the nine units. It leaves out `iscsi.service`, because
-Fedora's `[Install]` section for it holds only `Also=iscsi-starter.service`.
-`systemctl is-enabled` therefore reports `indirect` whatever the preset says,
-and `iscsi-starter.service`, which starts it at boot, is asserted instead.
+list asserts six of the seven units. It leaves out `iscsi.service`, because
+Fedora's `[Install]` section for it holds only
+`Also=iscsi-starter.service`. `systemctl is-enabled` therefore reports
+`indirect` whatever the preset says, and `iscsi-starter.service`, which starts
+it at boot, is asserted instead. `iscsiuio`, the helper some iSCSI-offload
+network cards need, is not shipped: Fedora's recipe builds the
+`iscsi-initiator-utils-iscsiuio` subpackage only below RHEL 11, so the factory
+no longer publishes it (#1946). The preset keeps Dakota's two `iscsiuio` lines
+verbatim, where they are inert, and the contract does not assert those units.
 
 ### Console (#1237)
 

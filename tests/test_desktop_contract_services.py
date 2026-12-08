@@ -174,8 +174,6 @@ class ServiceMaskParityTests(unittest.TestCase):
             "iscsi-onboot.service",
             "iscsid.service",
             "iscsid.socket",
-            "iscsiuio.service",
-            "iscsiuio.socket",
             "isnsd.service",
         ):
             with self.subTest(unit=unit):
@@ -187,6 +185,14 @@ class ServiceMaskParityTests(unittest.TestCase):
                     self.assertNotIn(unit, disabled)
                 else:
                     self.assertIn(unit, disabled)
+        # The factory builds iscsi-initiator-utils without -iscsiuio (Fedora
+        # drops it from RHEL 11), so its units are absent: the preset keeps
+        # Dakota's lines verbatim, but the contract must not assert them.
+        self.assertNotIn("iscsi-initiator-utils-iscsiuio", installed)
+        for unit in ("iscsiuio.service", "iscsiuio.socket"):
+            with self.subTest(unit=unit):
+                self.assertEqual(preset_verdict(unit), ("disable", "85-utah-desktop.preset"))
+                self.assertNotIn(unit, disabled)
         # clean-stage strips /var; tmpfiles recreates the node database.
         tmpfiles = (ROOT / "system_files/shared/usr/lib/tmpfiles.d/utah-iscsi.conf").read_text()
         for path in ("/var/lib/iscsi/nodes", "/var/lib/iscsi/send_targets", "/var/lib/isns"):
