@@ -45,7 +45,7 @@ name a schema installed there.
     `packages/base.toml` nor Dakota ships the package, so there is
     no parity gap and no `[unavailable]` entry to track.
 - `[gsettings.values]` asserts what `gsettings get SCHEMA KEY` prints in the
-  composed image: dash-to-dock's `disable-overview-on-startup` is `true`, and
+  composed image: `org.gnome.desktop.interface gtk-theme` is the adw-gtk3 variant, and
   `org.gnome.shell enabled-extensions` is exactly Dakota's default set.
 
 Tests: `GSettingsTests` in `tests/test_desktop_contract_verify.py` (fixtures in
