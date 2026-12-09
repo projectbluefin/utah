@@ -3,12 +3,12 @@ ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:7ab39d8c45
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:fb69454d55993c650469ff58faa21cac44a3fac0236a03c45c0668736e0ffd3e
+ARG PACKAGE_IMAGE_SHA=sha256:6ca30dba339b168a3529fb54f0011f103e9623c8645c1c213459fa676200e873
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:f8e779f0c6b68f32779957594df1d5f71877b7ef27d111f7e45b19cae9185dec
+ARG COMMON_IMAGE_SHA=sha256:08efdeac8d2c68a6e941f9b030f2a582bc993917dbb0a10e7d0f0b1f7383c6e4
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
 ARG BREW_IMAGE_SHA=sha256:24e334c634da33caac0b4e740780477195a1ef23651810edd89e3da3a519cd75
@@ -202,15 +202,15 @@ ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807c
 # win; the `artwork` stage above says why and what it checks.
 # The v4l2loopback stage's output is bind mounted rather than copied: it is two
 # files, and a COPY would be a layer of its own.
-# After Common's files are copied into place we rename its `00-entry.just` to
-# `00-common.just` so Utah's entry point (`system_files/.../00-entry.just`,
-# staged on the next line of this same RUN by `cp -a /tmp/utah-inputs/tmp/utah-local/. /`)
-# can re-import it from a shallower depth than Common's recipes. On `just`
+# Utah's ujust overrides ship as `90-distro.just`, the optional file Common's
+# `00-entry.just` imports ahead of `00-common.just` (projectbluefin/common#1825).
+# Common's entry and recipe files stay where Common puts them: renaming
+# `00-entry.just` onto `00-common.just` makes it import itself, and every
+# `ujust` call then fails with a circular-import error (#1979). On `just`
 # >= 1.56 the shallower import wins duplicate resolution, so Utah's
-# `60-custom.just` overrides Common's recipes in the live image. Earlier
-# `just` releases deduplicated the shared AST to the deeper import and
-# Common's recipes silently shadowed ours, so every override reverted
-# (issue #449). The `just` >= 1.56 floor is enforced by
+# recipes override Common's. Earlier `just` releases deduplicated the shared
+# AST to the deeper import and Common's recipes silently shadowed ours
+# (issue #449). The `just` >= 1.56 floor and this layout are enforced by
 # tests/test_ujust_overrides.py.
 # The kernel check, first thing once the scripts are in place: every flavor
 # builds FROM the kernel cache image, whose distribution kernel is Fedora's
@@ -247,7 +247,6 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
     cp -a /tmp/utah-inputs/tmp/utah-bluefin/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-brew/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-artwork/. / && \
-    mv /usr/share/ublue-os/just/00-entry.just /usr/share/ublue-os/just/00-common.just && \
     cp -a /tmp/utah-inputs/tmp/utah-local/. / && \
     cp -a /tmp/utah-v4l2loopback/. / && \
     rm -rf /tmp/utah-scripts /tmp/utah-common /tmp/utah-bluefin /tmp/utah-brew /tmp/utah-artwork /tmp/utah-local && \
@@ -342,13 +341,13 @@ ARG GNOME_EXTENSION_PROVENANCE
 # Production images keep SSH closed; local VM diagnostics can opt in with
 # ENABLE_SSHD=1, following tunaOS's debug-image convention.
 ARG ENABLE_SSHD=0
-# Renovate can update this pinned release independently of the base image.
-# The version follows Dakota's elements/bluefin/uupd.bst (its x86_64 source).
-# UUPD_SHA256 is the x86_64 tarball digest from the release's published
-# uupd_<version>_checksums.txt; a mutable download that executed in the image
-# is otherwise unverified. Both move together, so Renovate updates both.
-ARG UUPD_VERSION=v1.5.5
-ARG UUPD_SHA256=d8d420a153de11589abad3292eef2131a75ac3487414065a2661a558ef0d027c
+# This pinned release is bumped by hand: no Renovate manager tracks it.
+# The version follows Dakota's elements/bluefin/uupd.bst (its x86_64 source),
+# so bump it when Dakota does. UUPD_SHA256 is the x86_64 tarball digest from
+# the release's published uupd_<version>_checksums.txt; a mutable download
+# that executed in the image is otherwise unverified. Change both together.
+ARG UUPD_VERSION=v1.5.10
+ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
 # The units, uupd-manual.service, the polkit rule and /etc/uupd/config.json
 # are Dakota's (elements/bluefin/uupd.bst), installed by the factory's
 # dakota-config-uupd package; only the binary is downloaded here.

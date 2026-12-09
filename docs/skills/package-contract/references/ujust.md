@@ -1,15 +1,14 @@
 # Runtime ujust dependencies
 
-Common's `00-entry.just` imports `60-custom.just` after the shared recipes
-with duplicate recipes enabled, but earlier imports win at equal depth.
-The Containerfile preserves Common's entry point as `00-common.just` before
-installing Utah's local overlay. Utah's `00-entry.just` imports that file and
-`60-custom.just` at the same depth, so Utah's custom recipes are shallower
-than Common's defaults and take precedence. Common still supplies the default
-command and unrelated recipes. Keep these overrides small and test them through
-`just`, including import precedence, when changing Common's pin or runtime
-dependencies. The required Common import deliberately fails if composition
-forgets to preserve the original entry point.
+Common's `00-entry.just` imports the optional `90-distro.just` before
+`00-common.just`, which imports the shared recipes one level deeper, with
+duplicate recipes enabled (projectbluefin/common#1825). Utah ships its
+overrides as `90-distro.just`, so they are shallower than Common's defaults
+and take precedence. Common still supplies the default command and unrelated
+recipes. Utah must not ship or rename Common's `00-entry.just` or
+`00-common.just`; doing so made the entry import itself (#1979). Keep these
+overrides small and test them through `just`, including import precedence,
+when changing Common's pin or runtime dependencies.
 
 For #394, `device-info` prints a local report when `fpaste` is missing and
 only uploads after confirmation when it is available. Its temporary report is
