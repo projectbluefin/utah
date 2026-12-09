@@ -280,7 +280,7 @@ jobs:
   build_main:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@14ec598c245fa5039dbc453b3dbd9a2b027ac3fe # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@833f01cdf7b819ec5b8bdc7bd91813a1192748d0 # v1
     permissions:
       contents: read
       packages: write
@@ -290,6 +290,7 @@ jobs:
       issues: write
     with:
       brand_name: utah
+      scan-ignore-file: .trivyignore
       image_flavors: ${{ needs.contract.outputs.main_flavors }}
       stream_name: testing
       architecture: '["x86_64"]'
@@ -374,7 +375,7 @@ jobs:
   build_kernel:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.kernel_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@14ec598c245fa5039dbc453b3dbd9a2b027ac3fe # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@833f01cdf7b819ec5b8bdc7bd91813a1192748d0 # v1
     permissions:
       contents: read
       packages: write
@@ -384,6 +385,7 @@ jobs:
       issues: write
     with:
       brand_name: utah-kernel
+      scan-ignore-file: .trivyignore
       image_flavors: ${{ needs.contract.outputs.kernel_flavors }}
       stream_name: testing
       architecture: '["x86_64"]'
