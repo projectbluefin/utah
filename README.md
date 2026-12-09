@@ -1,9 +1,9 @@
 # Utahraptor
 
 <!-- BEGIN E2E VERIFICATION -->
-[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/35a53edda9f95a5ab282b7da801cc33964a181c8/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/35a53edda9f95a5ab282b7da801cc33964a181c8)
+[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/d489637ae1f17c07ed731ab3aa71a9c4b8a55b65/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/d489637ae1f17c07ed731ab3aa71a9c4b8a55b65)
 
-*gnome-setup install test passed for commit `6b3442ad1393`. [CI run](https://github.com/projectbluefin/utah/actions/runs/48222480413) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/35a53edda9f95a5ab282b7da801cc33964a181c8).*
+*gnome-setup install test passed for commit `de43dc96635a`. [CI run](https://github.com/projectbluefin/utah/actions/runs/48256081811) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/d489637ae1f17c07ed731ab3aa71a9c4b8a55b65).*
 <!-- END E2E VERIFICATION -->
 
 †Utahraptor ostrommaysi
