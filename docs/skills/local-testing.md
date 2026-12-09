@@ -129,7 +129,9 @@ The image-installer E2E has a related distinction for Flatpaks: the medium's
 checked against the candidate image's `system-flatpaks.Brewfile`. This allows
 an image update to intentionally drop an app without treating the older
 medium's copy as a failed update; an app explicitly removed by the user must
-still remain absent on every boot.
+still remain absent on every boot. The switch check includes both application
+and runtime refs because the Brewfile also declares standalone GTK theme
+runtimes.
 
 ## Composing with local packages
 

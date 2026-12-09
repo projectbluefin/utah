@@ -2368,12 +2368,20 @@ class Harness:
             if state not in ("activating", "deactivating"):
                 break
             time.sleep(10)
-        installed = self.ssh("root", "flatpak list --system --app --columns=application", check=False).split()
+        installed_apps = self.ssh(
+            "root", "flatpak list --system --app --columns=application", check=False
+        ).split()
+        installed_runtimes = self.ssh(
+            "root",
+            "flatpak list --system --runtime --columns=ref | cut -d/ -f2",
+            check=False,
+        ).split()
+        installed = installed_apps + installed_runtimes
         self.save(f"flatpaks-{slug(phase)}.txt", "\n".join(installed) + "\n\n" + self.ssh(
             "root", "journalctl -b -u flatpak-preinstall.service --no-pager -n 40", check=False))
         problems = flatpak_problems(baked, installed, removed, required)
-        self.results.flatpak(phase, installed, problems)
-        log(f"  {phase}: {len(installed)} Flatpak apps; problems: {problems or 'none'}")
+        self.results.flatpak(phase, installed_apps, problems)
+        log(f"  {phase}: {len(installed_apps)} Flatpak apps; problems: {problems or 'none'}")
         if problems:
             raise Fail(f"{phase}: Flatpaks: {'; '.join(problems)}")
 

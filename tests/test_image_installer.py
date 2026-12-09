@@ -262,6 +262,11 @@ class OfflineFlatpakTests(unittest.TestCase):
             [],
         )
 
+    def test_switch_accepts_candidate_flatpak_runtimes(self):
+        required = ["org.gnome.Calculator", "org.gtk.Gtk3theme.adw-gtk3"]
+        installed = ["org.gnome.Calculator", "org.gtk.Gtk3theme.adw-gtk3"]
+        self.assertEqual(raw_e2e.flatpak_problems([], installed, required=required), [])
+
     def test_results_carry_the_flatpak_checks(self):
         results = raw_e2e.Results("gui")
         results.flatpak("first boot", ["a", "b"], [])
