@@ -73,10 +73,10 @@ In summary:
   pass the package transaction and cache-stamp equality checks.
 - External executable release assets (such as `uupd`) are pinned by version
   and verified with explicit sha256 checksums (`UUPD_SHA256`) before
-  extraction. `UUPD_VERSION` follows Dakota's `elements/bluefin/uupd.bst`;
-  the unit digests (`UUPD_SERVICE_SHA256`, `UUPD_TIMER_SHA256`) cover the
-  raw files at that tag and may be unchanged across releases (v1.4.0 and
-  v1.5.5 serve identical units).
+  extraction. `UUPD_VERSION` follows Dakota's `elements/bluefin/uupd.bst`
+  and is bumped by hand with `UUPD_SHA256` (no Renovate manager tracks it).
+  The units come from the factory's `dakota-config-uupd` package, not from
+  the release; see `docs/skills/desktop-contract/references/uupd.md`.
 - `COMMON_IMAGE_SHA` follows Common's latest published image: Renovate's regex
   manager extracts the digest directly from the ARG, and each bump passes the
   desktop contract before it lands. The built-in Dockerfile manager cannot
@@ -358,15 +358,16 @@ without the NVIDIA packages; `tests/test_boot_noise.py` pins the wiring.
 
 ## `just` override and the 1.56 floor
 
-Utah's `00-entry.just` imports Common's renamed entry (`00-common.just`) plus
-its own `60-custom.just` at a shallower depth than Common's own `import?`
-lines reach `60-custom.just`. The override wins on `just` >= 1.56, which
-stopped deduplicating an AST across nested imports of the same file; earlier
-versions deduplicated, Common's deeper import shadowed ours, and every
-override silently reverted to Common's recipe (issue #449). The Containerfile
-preserves the mechanism by renaming Common's `00-entry.just` to
-`00-common.just` before staging Utah's local files, so the shallower override
-is in place by the time the entry point runs.
+Utah's overrides ship as `90-distro.just`. Common's `00-entry.just` imports
+that optional file before `00-common.just`, and `00-common.just` imports the
+shared recipe files one level deeper (projectbluefin/common#1825), so Utah's
+recipes are shallower than Common's. The override wins on `just` >= 1.56,
+which stopped deduplicating an AST across nested imports of the same file;
+earlier versions deduplicated, Common's deeper import shadowed ours, and every
+override silently reverted to Common's recipe (issue #449). Do not ship,
+rename or move Common's `00-entry.just` or `00-common.just`: an earlier
+Containerfile renamed the entry onto `00-common.just`, which then imported
+itself and broke every `ujust` call (#1979).
 
 Utah's local files also replace Common's `default.just` and `system.just`
 with Dakota's (`files/just-overrides/` at `bf271777`, #1231),
@@ -375,7 +376,7 @@ plus the dev-flatpaks Brewfile `system.just` reads from
 `changelog.just`, `update.just`, `flutter.just` and the other Common files stay Common's. The
 headers list Utah's edits: issue links and `rebase-helper` target Utah, and
 recipes that need Dakota's signed systemd-boot chain (#1225) or nethogs mount
-exit with an explanation. Overrides of those recipes go in `60-custom.just`;
+exit with an explanation. Overrides of those recipes go in `90-distro.just`;
 keep the vendored files close to Dakota so they can be re-synced.
 `tests/test_ujust_overrides.py` loads the shipped files, so a recipe that
 breaks parsing or loses an override fails there.
