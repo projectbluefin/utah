@@ -1,9 +1,9 @@
 # Utahraptor
 
 <!-- BEGIN E2E VERIFICATION -->
-[![Verified install desktop](https://github.com/projectbluefin/utah/raw/9035461073bbcf988e9ddf38f62ee6306766a64c/screenshots/14-first-boot-desktop.png)](https://github.com/projectbluefin/utah/tree/9035461073bbcf988e9ddf38f62ee6306766a64c)
+[![Verified install desktop](https://github.com/projectbluefin/utah/raw/81038c1bd13020dc964de2adeb9307c2a79eb4b3/screenshots/14-first-boot-desktop.png)](https://github.com/projectbluefin/utah/tree/81038c1bd13020dc964de2adeb9307c2a79eb4b3)
 
-*gnome-setup install test passed for commit `35c04ffb3f2b`. [CI run](https://github.com/projectbluefin/utah/actions/runs/48145783373) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/9035461073bbcf988e9ddf38f62ee6306766a64c).*
+*gnome-setup install test passed for commit `9ff5e67780ec`. [CI run](https://github.com/projectbluefin/utah/actions/runs/48191792731) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/81038c1bd13020dc964de2adeb9307c2a79eb4b3).*
 <!-- END E2E VERIFICATION -->
 
 †Utahraptor ostrommaysi
