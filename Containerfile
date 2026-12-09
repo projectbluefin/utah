@@ -405,12 +405,13 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
 # Dakota-compatible flavors: OGC is built and asserted before NVIDIA so the
 # NVIDIA path can bind its module to the exact kernel tree it will boot.
 # v4l2loopback comes last, after the NVIDIA installer, which may remove modules
-# it takes for an earlier driver's. main built with KERNEL_LOCKDOWN=true omits
-# it because its module is unsigned; every other build registers the
-# base module, and the gaming flavors compile one for OGC. Being last also makes
-# the OGC v4l2loopback run the point where the OGC build tree under /usr/src is
-# retired: install-v4l2loopback removes it once its module is verified, in this
-# same layer, so the ~286 MiB tree never ships (#684).
+# it takes for an earlier driver's. A main build with
+# KERNEL_LOCKDOWN=true omits it because its module is unsigned; every other
+# build registers the base module, and the gaming flavors compile one for OGC.
+# Being last also makes the OGC v4l2loopback run the point where the OGC build
+# tree under /usr/src is retired: install-v4l2loopback removes it once its
+# module is verified, in this same layer, so the ~286 MiB tree never ships
+# (#684).
 # system_files/nvidia overlays the NVIDIA flavors only, after utah-install-nvidia
 # has installed the packages whose units it adjusts; system_files/shared, staged
 # in the step that copies Common's files, reaches every flavor.
