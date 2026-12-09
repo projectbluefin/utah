@@ -215,6 +215,15 @@ class OfflineFlatpakTests(unittest.TestCase):
         self.assertEqual(raw_e2e.flatpak_problems(baked, baked, dropped=dropped), [])
         self.assertEqual(raw_e2e.flatpak_problems(baked, [], dropped=dropped), ["missing org.mozilla.firefox"])
 
+    def test_an_empty_preinstall_read_does_not_excuse_every_app(self):
+        # "baseline listed N, read none": a failed read must not look like a
+        # full drop, or every missing app would be forgiven.
+        baseline = {"io.github.maniacx.BudsLink", "org.mozilla.firefox"}
+        self.assertEqual(raw_e2e.dropped_preinstalls(baseline, set()), set())
+        self.assertEqual(raw_e2e.dropped_preinstalls(
+            baseline, {"org.mozilla.firefox"}), {"io.github.maniacx.BudsLink"})
+        self.assertEqual(raw_e2e.dropped_preinstalls(None, {"x"}), set())
+
     def test_preinstall_apps_reads_the_section_ids(self):
         text = ("[Flatpak Preinstall io.github.kolunmi.Bazaar]\nBranch=stable\n\n"
                 "# [Flatpak Preinstall commented.Out]\n"

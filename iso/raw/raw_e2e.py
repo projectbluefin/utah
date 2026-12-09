@@ -425,6 +425,17 @@ def preinstall_apps(text):
     return set(PREINSTALL_SECTION.findall(text))
 
 
+def dropped_preinstalls(baseline, current):
+    """Apps the booted image dropped from preinstall.d.
+
+    An empty read is treated as unreadable, not as "every app was dropped":
+    a failed cat must not excuse every missing app.
+    """
+    if not baseline or not current:
+        return set()
+    return set(baseline) - set(current)
+
+
 def composefs_karg(cmdline):
     """(digest, strict) from the composefs karg on a kernel command line, or None."""
     for arg in cmdline.split():
@@ -2313,7 +2324,8 @@ class Harness:
             check=False))
         if self.baseline_preinstalls is None:
             self.baseline_preinstalls = preinstalls
-        self.dropped_preinstalls |= self.baseline_preinstalls - preinstalls
+        self.dropped_preinstalls |= dropped_preinstalls(
+            self.baseline_preinstalls, preinstalls)
         installed = self.ssh("root", "flatpak list --system --app --columns=application", check=False).split()
         self.save(f"flatpaks-{slug(phase)}.txt", "\n".join(installed) + "\n\n" + self.ssh(
             "root", "journalctl -b -u flatpak-preinstall.service --no-pager -n 40", check=False))
