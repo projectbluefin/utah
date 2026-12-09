@@ -302,14 +302,20 @@ class ShippedTreeTests(unittest.TestCase):
         self.assertGreaterEqual(checked, 10)
         self.assertEqual(signed, 3)
 
-    def test_the_allowlist_holds_only_the_signed_digest_retag(self):
+    def test_the_allowlist_holds_only_the_signed_digest_retags(self):
+        # Both entries are retags: promote-to-testing moves :testing, rollback
+        # moves :stable. Each copies a digest the build already signed, so the
+        # signature (stored by digest) comes along.
         entries = [
             line for line in (ROOT / ".github/signed-publish-allowlist.txt").read_text().splitlines()
             if line.strip() and not line.strip().startswith("#")
         ]
         self.assertEqual(
             entries,
-            ["post-testing-e2e.yml: job promote-to-testing: skopeo copy publishes"],
+            [
+                "post-testing-e2e.yml: job promote-to-testing: skopeo copy publishes",
+                "rollback-stable.yml: job rollback: gh release, skopeo copy publishes",
+            ],
         )
         run = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
         step = "\n".join(
@@ -317,23 +323,36 @@ class ShippedTreeTests(unittest.TestCase):
         )
         self.assertIn("skopeo copy --all --preserve-digests", step)
         self.assertIn(':testing"', step)
+        rollback = yaml.safe_load((ROOT / ".github/workflows/rollback-stable.yml").read_text())
+        copy = "\n".join(s.get("run", "") for s in rollback["jobs"]["rollback"]["steps"])
+        self.assertIn("skopeo copy --preserve-digests --all", copy)
+        self.assertIn(':stable"', copy)
+        # The release in that job is the audit record of the rollback, not an
+        # uploaded artifact.
+        self.assertIn("gh release create", copy)
+        self.assertNotIn("gh release upload", copy)
 
-    def test_the_allowlisted_job_does_not_push_new_bytes(self):
-        # The reason the entry is safe: it copies an existing signed digest, so
-        # the signature (stored by digest) comes along. A job that builds or
+    def test_the_allowlisted_jobs_do_not_push_new_bytes(self):
+        # The reason the entries are safe: they copy an existing signed digest,
+        # so the signature (stored by digest) comes along. A job that builds or
         # pushes new bytes would not qualify and must sign instead.
-        run = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
-        steps = "\n".join(s.get("run", "") for s in run["jobs"]["promote-to-testing"]["steps"])
-        for command in (
-            "podman push",
-            "oras push",
-            "docker push",
-            "build-ghcr",
-            "gh release upload",
-            "aws s3 cp",
-            "rclone copy",
+        for workflow, job in (
+            ("post-testing-e2e.yml", "promote-to-testing"),
+            ("rollback-stable.yml", "rollback"),
         ):
-            self.assertNotIn(command, steps)
+            with self.subTest(workflow):
+                document = yaml.safe_load((ROOT / ".github/workflows" / workflow).read_text())
+                steps = "\n".join(s.get("run", "") for s in document["jobs"][job]["steps"])
+                for command in (
+                    "podman push",
+                    "oras push",
+                    "docker push",
+                    "build-ghcr",
+                    "gh release upload",
+                    "aws s3 cp",
+                    "rclone copy",
+                ):
+                    self.assertNotIn(command, steps)
 
 
 if __name__ == "__main__":

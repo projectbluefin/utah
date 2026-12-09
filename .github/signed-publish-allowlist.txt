@@ -11,3 +11,9 @@
 # digest, so the copy carries its signature with it. Signing again would make a
 # second signature for the same bytes.
 post-testing-e2e.yml: job promote-to-testing: skopeo copy publishes
+
+# A retag, not a publish: rollback copies the exact digest the build already
+# signed (`--preserve-digests`), so the copy carries that signature with it.
+# The release created in the same job carries the rollback audit notes -- no
+# artifact bytes -- and the copies it precedes are the operation being recorded.
+rollback-stable.yml: job rollback: gh release, skopeo copy publishes
