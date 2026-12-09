@@ -228,6 +228,13 @@ a permanent layer behind, so reproducibility now comes from the digest-pinned
 `packages` stage being the only source the package transaction can see rather
 than from the repository contents living in the image.
 
+Security scan findings for packages installed from the factory are remediated
+by moving Utah's digest pin to a factory image that contains the fixed release,
+not by adding a permanent scanner suppression. Verify the installed package
+release and the factory's published source metadata before updating both
+`PACKAGE_IMAGE_SHA` and the matching `factory-pin` stamp; the paired change is
+what makes the image reproducible and invalidates the package transaction cache.
+
 The allowlist also runs **on-image**, against the composed image's runtime RPM
 repositories, not just the source files in `packages/`. `verify-rpm-contract.py`
 scans every `reposdir` dnf5 resolves at runtime, not a hardcoded list of
