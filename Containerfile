@@ -405,8 +405,8 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
 # Dakota-compatible flavors: OGC is built and asserted before NVIDIA so the
 # NVIDIA path can bind its module to the exact kernel tree it will boot.
 # v4l2loopback comes last, after the NVIDIA installer, which may remove modules
-# it takes for an earlier driver's. It is omitted from main because its module
-# is unsigned and main omits it only when KERNEL_LOCKDOWN=true (off by default); the other flavors register the
+# it takes for an earlier driver's. main built with KERNEL_LOCKDOWN=true omits
+# it because its module is unsigned; every other build registers the
 # base module, and the gaming flavors compile one for OGC. Being last also makes
 # the OGC v4l2loopback run the point where the OGC build tree under /usr/src is
 # retired: install-v4l2loopback removes it once its module is verified, in this
