@@ -73,10 +73,10 @@ In summary:
   pass the package transaction and cache-stamp equality checks.
 - External executable release assets (such as `uupd`) are pinned by version
   and verified with explicit sha256 checksums (`UUPD_SHA256`) before
-  extraction. `UUPD_VERSION` follows Dakota's `elements/bluefin/uupd.bst`;
-  the unit digests (`UUPD_SERVICE_SHA256`, `UUPD_TIMER_SHA256`) cover the
-  raw files at that tag and may be unchanged across releases (v1.4.0 and
-  v1.5.5 serve identical units).
+  extraction. `UUPD_VERSION` follows Dakota's `elements/bluefin/uupd.bst`
+  and is bumped by hand with `UUPD_SHA256` (no Renovate manager tracks it).
+  The units come from the factory's `dakota-config-uupd` package, not from
+  the release; see `docs/skills/desktop-contract/references/uupd.md`.
 - `COMMON_IMAGE_SHA` follows Common's latest published image: Renovate's regex
   manager extracts the digest directly from the ARG, and each bump passes the
   desktop contract before it lands. The built-in Dockerfile manager cannot

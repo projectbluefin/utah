@@ -341,13 +341,13 @@ ARG GNOME_EXTENSION_PROVENANCE
 # Production images keep SSH closed; local VM diagnostics can opt in with
 # ENABLE_SSHD=1, following tunaOS's debug-image convention.
 ARG ENABLE_SSHD=0
-# Renovate can update this pinned release independently of the base image.
-# The version follows Dakota's elements/bluefin/uupd.bst (its x86_64 source).
-# UUPD_SHA256 is the x86_64 tarball digest from the release's published
-# uupd_<version>_checksums.txt; a mutable download that executed in the image
-# is otherwise unverified. Both move together, so Renovate updates both.
-ARG UUPD_VERSION=v1.5.5
-ARG UUPD_SHA256=d8d420a153de11589abad3292eef2131a75ac3487414065a2661a558ef0d027c
+# This pinned release is bumped by hand: no Renovate manager tracks it.
+# The version follows Dakota's elements/bluefin/uupd.bst (its x86_64 source),
+# so bump it when Dakota does. UUPD_SHA256 is the x86_64 tarball digest from
+# the release's published uupd_<version>_checksums.txt; a mutable download
+# that executed in the image is otherwise unverified. Change both together.
+ARG UUPD_VERSION=v1.5.10
+ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
 # The units, uupd-manual.service, the polkit rule and /etc/uupd/config.json
 # are Dakota's (elements/bluefin/uupd.bst), installed by the factory's
 # dakota-config-uupd package; only the binary is downloaded here.
