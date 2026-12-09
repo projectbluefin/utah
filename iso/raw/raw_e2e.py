@@ -39,8 +39,9 @@ Stages (every screenshot is listed in DIR/screenshots/manifest.json):
      `bootc status`.
   4. `bootc switch` to the candidate digest, reboot, unlock, log in at GDM:
      desktop + `bootc status`. Then `bootc rollback` and the same again.
-     With --flatpaks (the medium's baked app list), every installed boot
-     checks the baked apps are there; after the first boot one is removed
+     With --flatpaks (the medium's baked app list), first boot and rollback
+     check the baked apps are there; the switch boot checks the candidate's
+     declared apps are there. After the first boot one is removed
      (--remove-flatpak) and must stay removed through switch and rollback.
      With --backend composefs, every installed boot must run the composefs
      image with fs-verity enforced and every object must carry verity; the
@@ -421,15 +422,17 @@ class Results:
                 "composefs": self.composefs, "installed_checks": self.checks, "timings": dict(timings or {})}
 
 
-def flatpak_problems(baked, installed, removed=None):
+def flatpak_problems(baked, installed, removed=None, required=None):
     """What is wrong with the installed system's Flatpaks.
 
     baked: apps the medium carries (bake-flatpaks.sh); removed: the app the
-    user removed before bootc switch, which must stay removed. Every other
-    baked app must still be there.
+    user removed before bootc switch, which must stay removed. Every baked app
+    must still be there unless a different required set is supplied, as when
+    the candidate deliberately drops an app from its Brewfile.
     """
     installed = set(installed)
-    problems = [f"missing {app}" for app in sorted(set(baked) - installed) if app != removed]
+    required = set(baked if required is None else required)
+    problems = [f"missing {app}" for app in sorted(required - installed) if app != removed]
     if removed and removed in installed:
         problems.append(f"{removed} came back after it was removed")
     return problems
@@ -2351,8 +2354,8 @@ class Harness:
         self.shot(f"{prefix}-{name}", proves, True)
         self.ssh("root", f"systemctl --machine={USER}@.host --user stop {unit}", check=False)
 
-    def check_flatpaks(self, phase, removed=None):
-        """The baked Flatpaks are all there, except the one the user removed."""
+    def check_flatpaks(self, phase, removed=None, required=None):
+        """The expected Flatpaks are all there, except the one removed by the user."""
         if not self.args.flatpaks:
             return
         baked = [a for a in Path(self.args.flatpaks).read_text().split() if a]
@@ -2368,7 +2371,7 @@ class Harness:
         installed = self.ssh("root", "flatpak list --system --app --columns=application", check=False).split()
         self.save(f"flatpaks-{slug(phase)}.txt", "\n".join(installed) + "\n\n" + self.ssh(
             "root", "journalctl -b -u flatpak-preinstall.service --no-pager -n 40", check=False))
-        problems = flatpak_problems(baked, installed, removed)
+        problems = flatpak_problems(baked, installed, removed, required)
         self.results.flatpak(phase, installed, problems)
         log(f"  {phase}: {len(installed)} Flatpak apps; problems: {problems or 'none'}")
         if problems:
@@ -2428,7 +2431,12 @@ class Harness:
         self.installed_boot("after bootc switch", label, unlock=unlock)
         self.gdm_login("after bootc switch", "21-switch-gdm")
         digest = self.desktop_and_status("after bootc switch", "22-switch")
-        self.check_flatpaks("after bootc switch", removed)
+        candidate_apps = self.ssh(
+            "root",
+            f"python3 {GUEST_SCRIPTS}/scripts/verify-desktop-contract.py --flatpaks "
+            "/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile",
+        ).split()
+        self.check_flatpaks("after bootc switch", removed, candidate_apps)
         if self.candidate_digest and digest != self.candidate_digest:
             raise Fail(f"after switch booted {digest}, expected {self.candidate_digest}")
 

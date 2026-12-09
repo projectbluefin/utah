@@ -252,6 +252,16 @@ class OfflineFlatpakTests(unittest.TestCase):
         self.assertEqual(raw_e2e.flatpak_problems(baked, baked[:1]),
                          ["missing com.mitchellh.ghostty", "missing org.mozilla.firefox"])
 
+    def test_switch_uses_candidate_apps_when_the_candidate_drops_a_baked_app(self):
+        baked = ["io.github.maniacx.BudsLink", "org.gnome.Calculator"]
+        installed = []
+        self.assertEqual(
+            raw_e2e.flatpak_problems(
+                baked, installed, "org.gnome.Calculator", required=["org.gnome.Calculator"]
+            ),
+            [],
+        )
+
     def test_results_carry_the_flatpak_checks(self):
         results = raw_e2e.Results("gui")
         results.flatpak("first boot", ["a", "b"], [])

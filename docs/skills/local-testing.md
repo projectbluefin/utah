@@ -124,6 +124,13 @@ evidence's failed stage: `staged-deployment-lost` and `home-paths` are image
 regressions, `infra` is the runner or QEMU. A re-run after promotion has
 already moved `:testing` to B passes with a warning and no evidence.
 
+The image-installer E2E has a related distinction for Flatpaks: the medium's
+`/var` is checked on first boot and after rollback, while the switch boot is
+checked against the candidate image's `system-flatpaks.Brewfile`. This allows
+an image update to intentionally drop an app without treating the older
+medium's copy as a failed update; an app explicitly removed by the user must
+still remain absent on every boot.
+
 ## Composing with local packages
 
 When iterating on package builds locally before publication, use:
