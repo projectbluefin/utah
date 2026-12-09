@@ -1,5 +1,6 @@
-# Utah's entry point imports these at a shallower depth than Common's recipes
-# and the Dakota default.just/system.just Utah ships in their place (#1231).
+# Common's 00-entry.just imports this file ahead of 00-common.just, so these
+# recipes sit at a shallower depth than Common's recipes and the Dakota
+# default.just/system.just Utah ships in their place (#1231), and win.
 
 # Show device diagnostics locally; optionally upload when fpaste is installed
 [group('System')]

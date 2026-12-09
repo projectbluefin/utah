@@ -202,15 +202,15 @@ ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807c
 # win; the `artwork` stage above says why and what it checks.
 # The v4l2loopback stage's output is bind mounted rather than copied: it is two
 # files, and a COPY would be a layer of its own.
-# After Common's files are copied into place we rename its `00-entry.just` to
-# `00-common.just` so Utah's entry point (`system_files/.../00-entry.just`,
-# staged on the next line of this same RUN by `cp -a /tmp/utah-inputs/tmp/utah-local/. /`)
-# can re-import it from a shallower depth than Common's recipes. On `just`
+# Utah's ujust overrides ship as `90-distro.just`, the optional file Common's
+# `00-entry.just` imports ahead of `00-common.just` (projectbluefin/common#1825).
+# Common's entry and recipe files stay where Common puts them: renaming
+# `00-entry.just` onto `00-common.just` makes it import itself, and every
+# `ujust` call then fails with a circular-import error (#1979). On `just`
 # >= 1.56 the shallower import wins duplicate resolution, so Utah's
-# `60-custom.just` overrides Common's recipes in the live image. Earlier
-# `just` releases deduplicated the shared AST to the deeper import and
-# Common's recipes silently shadowed ours, so every override reverted
-# (issue #449). The `just` >= 1.56 floor is enforced by
+# recipes override Common's. Earlier `just` releases deduplicated the shared
+# AST to the deeper import and Common's recipes silently shadowed ours
+# (issue #449). The `just` >= 1.56 floor and this layout are enforced by
 # tests/test_ujust_overrides.py.
 # The kernel check, first thing once the scripts are in place: every flavor
 # builds FROM the kernel cache image, whose distribution kernel is Fedora's
@@ -247,7 +247,6 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
     cp -a /tmp/utah-inputs/tmp/utah-bluefin/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-brew/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-artwork/. / && \
-    mv /usr/share/ublue-os/just/00-entry.just /usr/share/ublue-os/just/00-common.just && \
     cp -a /tmp/utah-inputs/tmp/utah-local/. / && \
     cp -a /tmp/utah-v4l2loopback/. / && \
     rm -rf /tmp/utah-scripts /tmp/utah-common /tmp/utah-bluefin /tmp/utah-brew /tmp/utah-artwork /tmp/utah-local && \
