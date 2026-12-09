@@ -10,15 +10,15 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 JUST_DIR = ROOT / "system_files/shared/usr/share/ublue-os/just"
-RECIPES = JUST_DIR / "60-custom.just"
+RECIPES = JUST_DIR / "90-distro.just"
 # Dakota's recipe files Utah ships in place of Common's (#1231).
 DAKOTA_RECIPES = [JUST_DIR / name for name in ("default.just", "system.just")]
 BASELINE = ROOT / "baselines/utah/rpms.tsv"
 
 
 # casey/just 1.56 (2026-07-09) stopped deduplicating an AST across nested
-# imports of the same file. On earlier releases, Common's deeper `60-custom.just`
-# import shadows Utah's shallower one and every override silently reverts to
+# imports of the same file. On earlier releases, a deeper import of the same
+# recipe shadows Utah's shallower `90-distro.just` and every override silently reverts to
 # Common's recipe (#449). Pin the test to the same floor the override relies on.
 MINIMUM_JUST_VERSION = (1, 56, 0)
 
@@ -94,6 +94,22 @@ class JustFloorBaselineTests(unittest.TestCase):
         )
 
 
+class UjustEntryLayoutTests(unittest.TestCase):
+    """Utah plugs into Common's entry point instead of replacing it."""
+
+    def test_utah_ships_no_entry_or_common_file_of_its_own(self):
+        # Common's 00-entry.just imports 00-common.just (projectbluefin/common#1825).
+        # Shipping or renaming either file makes `ujust` fail with a circular
+        # import, which took down every ujust recipe on :testing (#1979).
+        for name in ("00-entry.just", "00-common.just", "60-custom.just"):
+            self.assertFalse((JUST_DIR / name).exists(), f"Utah must not ship {name}")
+
+    def test_containerfile_does_not_move_commons_just_files(self):
+        text = (ROOT / "Containerfile").read_text()
+        self.assertNotIn("/usr/share/ublue-os/just/00-entry.just /usr/share", text)
+        self.assertNotIn("mv /usr/share/ublue-os/just/", text)
+
+
 @_VERSION_SKIP
 class UjustOverridesTests(unittest.TestCase):
     def setUp(self):
@@ -120,22 +136,23 @@ class UjustOverridesTests(unittest.TestCase):
         for name in ("sudo", "mokutil"):
             self.mock(name, f'echo "{name}" >> "$CALLS"; exit 99')
         self.mock("curl", 'echo "curl $*" >> "$CALLS"; echo \'{"body":"# Release notes"}\'')
-        # Common's entry imports its recipe files, then 60-custom.just, at the
-        # same depth. Utah ships Dakota's default.just and system.just
-        # over Common's; changelog.just stays Common's, mocked
-        # here with the recipe Utah overrides.
+        # Common's entry (projectbluefin/common#1825) imports the optional
+        # 90-distro.just first and then 00-common.just, which imports the shared
+        # recipe files one level deeper. Utah ships Dakota's default.just and
+        # system.just over Common's and its overrides as 90-distro.just;
+        # changelog.just stays Common's, mocked here with the recipe Utah
+        # overrides.
         common_recipes = self.root / "changelog.just"
         common_recipes.write_text("changelogs:\n    exit 99\n")
         imports = "".join(f'import "{path}"\n'
-                          for path in (common_recipes, *DAKOTA_RECIPES, RECIPES))
+                          for path in (common_recipes, *DAKOTA_RECIPES))
         common = self.root / "00-common.just"
-        common.write_text('set allow-duplicate-recipes\nset ignore-comments\n'
-                          '_default:\n    @echo common-default\n'
-                          'unrelated:\n    @echo common-unrelated\n' + imports)
+        common.write_text(imports)
         self.entry = self.root / "entry.just"
-        entry = (JUST_DIR / "00-entry.just").read_text()
-        self.entry.write_text(entry.replace("/usr/share/ublue-os/just/00-common.just", str(common))
-                              .replace("/usr/share/ublue-os/just/60-custom.just", str(RECIPES)))
+        self.entry.write_text('set allow-duplicate-recipes\nset ignore-comments\n'
+                              '[default]\n_default:\n    @echo common-default\n'
+                              'unrelated:\n    @echo common-unrelated\n'
+                              f'import "{RECIPES}"\nimport "{common}"\n')
 
     def mock(self, name, body):
         path = self.bin / name

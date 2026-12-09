@@ -146,7 +146,7 @@ installed, as on Dakota; QEMU, virtiofsd and libvirt come from the factory
 libvirt stays off, and the enables in its `80-open-vm-tools.preset` and
 `80-hyperv-daemons.preset` (`vmtoolsd`, `hypervfcopyd`) follow from
 `enable *`; each agent is gated on its hypervisor.
-`ujust setup-virtualization` and `manage-virtualization` (`60-custom.just`)
+`ujust setup-virtualization` and `manage-virtualization` (`90-distro.just`)
 run Dakota's `files/just-overrides/devmode.py`, shipped verbatim as
 `/usr/libexec/dakota-devmode`, which turns the modular virt*d sockets on.
 containerd and runc are excluded: podman runs on crun.
