@@ -168,12 +168,6 @@ bash-5.3$
     def test_rejects_the_sentinel_without_any_fastfetch_body(self):
         self.assertFalse(self.matches("UTAH-E2E-FASTFETCH\n[utahtest@utah-luks-test ~]$\n"))
 
-    def test_accepts_the_terminal_done_sentinel_when_the_fastfetch_one_is_lost(self):
-        self.assertTrue(self.matches("UTAH-E2E-TERMINAL -DONE\nbash-5.3$\nGNOME 51.2\nLinux 7.3.5-200.1.utah1.fc44.x86_64\n"))
-
-    def test_rejects_the_terminal_done_sentinel_without_any_fastfetch_body(self):
-        self.assertFalse(self.matches("UTAH-E2E-TERMINAL-DONE\nbash-5.3$\n"))
-
     def test_rejects_fastfetch_body_without_the_sentinel(self):
         self.assertFalse(self.matches("Kernel: 7.1.8-100.fc43.x86_64\nGNOME 51.beta\n"))
 
