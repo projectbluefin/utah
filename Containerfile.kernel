@@ -40,9 +40,15 @@ RUN chmod 0755 /usr/local/libexec/utah-install-ogc-kernel \
     mkdir -p /cache-out && \
     kver="$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core | sort -V | tail -n1)" && \
     mkdir -p /cache-out/fedora-kernel && \
-    dnf -y download --destdir /cache-out/fedora-kernel "kernel-devel-${kver}" && \
+    arch="${kver##*.}" && \
+    nv="${kver%.*}" && \
+    ver="${nv%%-*}" && \
+    rel="${nv#*-}" && \
+    rpmfile="kernel-devel-${ver}-${rel}.${arch}.rpm" && \
+    url="https://kojipkgs.fedoraproject.org/packages/kernel/${ver}/${rel}/data/signed/6d9f90a6/${arch}/${rpmfile}" && \
     rpmkeys --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary && \
-    rpmkeys --checksig /cache-out/fedora-kernel/*.rpm | grep -q 'signatures OK' && \
+    curl --retry 3 --retry-all-errors -fsSLo "/cache-out/fedora-kernel/${rpmfile}" "$url" && \
+    rpmkeys --checksig "/cache-out/fedora-kernel/${rpmfile}" | grep -q 'signatures OK' && \
     UTAH_KERNEL_CACHE_OUT=/cache-out/ogc.tar \
       /usr/local/libexec/utah-install-ogc-kernel && \
     UTAH_NVIDIA_MODULES_ONLY=1 UTAH_KERNEL_CACHE_OUT_DIR=/cache-out \

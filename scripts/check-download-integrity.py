@@ -54,6 +54,7 @@ VERIFIER_PATTERNS = tuple(
         r"\bsha512sum\b",
         r"\bcosign\b",
         r"\bgpg --verify\b",
+        r"\brpmkeys --checksig\b",
     )
 )
 
