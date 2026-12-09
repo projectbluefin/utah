@@ -155,12 +155,9 @@ SHELL_STATE = (
     "echo '== cpu and state'; ps -C gnome-shell -o pid,stat,pcpu,etime,wchan:24 2>&1; "
     "echo '== load'; cat /proc/loadavg 2>&1; "
     "echo '== top'; ps -eo pid,pcpu,comm --sort=-pcpu 2>&1 | head -8; true")
-# Seconds to keep asking while the Shell has never answered (it may still be loading),
-# and after it has answered (the dock may close the overview a few seconds in).
+# Seconds to keep asking while the Shell has never answered, and after it has answered.
 OVERVIEW_WAIT_UNANSWERED = 60
 OVERVIEW_WAIT_ANSWERED = 20
-# patches/dash-to-dock's module flag: an image without it predates the
-# startup-overview fix, so check_no_startup_overview records but does not enforce.
 DOCK_JS = "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js"
 DOCK_PATCH_MARKER = "startupOverviewHandled"
 # GNOME Shell's overview state on the session bus; format with ("Get", "") or
@@ -189,6 +186,8 @@ GRUB_MIN_COLORS = 2
 # fastfetch-ocr-match.sh needs fastfetch's body and this sentinel. The sentinel is
 # printed even if fastfetch exits non-zero (a module error), since the body is checked too.
 FASTFETCH_CMD = "fastfetch; echo UTAH-E2E-FASTFETCH"
+# tesseract OCR retries alternate page segmentation modes.
+FASTFETCH_OCR_MODES = ((), ("--psm", "6"), ("--psm", "11"))
 # /efi exists and neither EFI mount unit failed (#1330).
 EFI_CHECK = ('test -d /efi && for unit in efi.automount efi.mount; do '
              'load=$(systemctl show "$unit" -p LoadState --value) && '
@@ -2063,16 +2062,20 @@ class Harness:
             time.sleep(15)
             for _ in range(24):
                 self.to_png(self.screendump(png), png)
-                # tesseract reads identical pixels differently between runs (#375): re-read before a new shot.
-                for _ in range(3):
-                    ocr = subprocess.run(["tesseract", str(png), "stdout"], capture_output=True, text=True).stdout
+                # One read per page segmentation mode; each is a different read
+                # of the same pixels (#375, #1979).
+                reads = []
+                for mode in FASTFETCH_OCR_MODES:
+                    ocr = subprocess.run(["tesseract", str(png), "stdout", *mode],
+                                         capture_output=True, text=True).stdout
+                    reads.append(ocr)
                     transcript.write_text(ocr)
                     seen = fastfetch_seen(transcript)
                     if seen:
                         break
                 if seen:
                     break
-                if welcome_dialog_showing(ocr):
+                if welcome_dialog_showing("\n".join(reads)):
                     self.dismiss_welcome_dialog(png)
                 time.sleep(5)
         finally:

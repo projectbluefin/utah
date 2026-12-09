@@ -70,6 +70,14 @@ workflow's `rechunk` input added in projectbluefin/actions#557 (which
 ae7d740d261d56354aeaf0a72af6f87e442e0472 includes); `workflow_call` validates
 the caller's `with:` against the declared inputs.
 
+The image scan (`bootc-build/scan-image`, inside reusable-build) runs Trivy
+from the root of Utah's checkout, and Trivy reads `./.trivyignore` there by
+default. That file is Utah's reviewed list of set-aside findings: each entry
+carries a justification, the issue it was reviewed in with a date, and an
+`exp:` date no more than six months out, after which Trivy reports the
+finding again (`tests/test_trivy_ignore.py`). Keep the file at the
+repository root; no reusable-build input is needed for it.
+
 The two calls carry different `brand_name` values on purpose. The reusable
 workflow keys its own cancel-in-progress concurrency group on `brand_name`
 and `stream_name`, so two calls carrying the same pair would cancel each

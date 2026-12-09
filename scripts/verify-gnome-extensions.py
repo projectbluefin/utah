@@ -24,7 +24,6 @@ SOURCE_EXTENSIONS = {
     "gradia-integration@alexandervanhee.github.io": "gradia-integration@alexandervanhee.github.io/src/metadata.json",
     "gsconnect@andyholmes.github.io": "gsconnect@andyholmes.github.io/data/metadata.json.in",
     "tilingshell@ferrarodomenico.com": "tmp/tilingshell@ferrarodomenico.com/resources/metadata.json",
-    "BudsLink-Companion@maniacx.github.com": "BudsLink-Companion@maniacx.github.com/metadata.json",
     "fuzzy-application-search@mkhl.codeberg.page": "fuzzy-application-search@mkhl.codeberg.page/metadata.json",
     "quicksettings-audio-devices-hider@marcinjahn.com": "tmp/quicksettings-audio-devices-hider/resources/metadata.json",
     "quicksettings-audio-devices-renamer@marcinjahn.com": "tmp/quicksettings-audio-devices-renamer/resources/metadata.json",

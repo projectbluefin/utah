@@ -22,9 +22,12 @@ foreign input.
   repoint would then take effect and Utah has to follow it.
 - **Weekly stats.** Dakota's `patches/common/0006-fastfetch-drop-weekly-stats.patch`
   removes the user-count and Bazaar-installs lines from `fastfetch.jsonc`,
-  along with the break after them. Utah removes the same lines, and the
-  result is byte-identical to the patched file. The runtime refresher
-  `bluefin-stats-refresh` (#860) and its `bluefin-stats` user are gone.
+  along with the break after them. Utah removes the same lines (accepting both
+  Common's original `cat` command and `projectbluefin/common#1827`'s
+  placeholder-guarded `grep -qv '^…$' … && cat …` command), so the result
+  keeps the single break and stays byte-identical to Dakota's patched layout.
+  The runtime refresher `bluefin-stats-refresh` (#860) and its `bluefin-stats`
+  user are gone.
 - **Ghostty theme.** `patches/common/0002-ghostty-dual-theme.patch` sets
   `/etc/skel/.config/ghostty/config.ghostty` to
   `theme = light:Catppuccin Latte,dark:Catppuccin Mocha`, so Ghostty follows

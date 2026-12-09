@@ -69,7 +69,7 @@ The TOML's sections are the contract's table of contents:
   the pinned Hummingbird base supplies that key (fingerprint `567E…1D51`) alongside Utah's
   `RPM-GPG-KEY-redhat-release-2`, so no policy weakening or alias is needed.
 - **`[flatpak]`** — first-boot policy: the Flathub and TunaOS remotes, the Bazaar,
-  NautilusPreviewer (spacebar previews in Files), Ghostty and BudsLink preinstalls, the `99-flatpaks.sh`
+  NautilusPreviewer (spacebar previews in Files) and Ghostty preinstalls, the `99-flatpaks.sh`
   hook, and the system-flatpaks Brewfile whose app list the contract enumerates.
 - **`[media]`** — GStreamer decoders that must load, not merely be installed: `openh264dec` and
   `dav1ddec` (gstreamer-plugins-rs, installed with its rsrtp/gif/hlssink3/spotify plugins as Dakota ships them; #12).
@@ -113,15 +113,15 @@ The TOML's sections are the contract's table of contents:
   exists (`xa.applied-remotes`); use `flatpak remote-modify --collection-id`.
 
   Once enabled, the preinstall's Flathub download held `graphical.target` for
-  60 s on first boot: common's unit is a oneshot wanted by `multi-user.target`.
-  `flatpak-preinstall.service.d/10-utah-background.conf` sets
-  `DefaultDependencies=no` with the equivalent explicit ordering, so it runs
-  in the background (the unit keeps its own `network-online.target` ordering).
+  60 s on first boot. Common now sets `DefaultDependencies=no` with explicit
+  ordering (`projectbluefin/common#1812`), so it runs in the background; the
+  contract asserts that line. Utah's `10-utah-background.conf` drop-in only
+  wraps `ExecStart` in `dbus-run-session`.
 
 The common image pinned in `Containerfile` (`COMMON_IMAGE_SHA`) includes
 `projectbluefin/common#1284`, which removed Warehouse and smile from Bluefin's
-default Brewfile. Utah follows that set plus Dakota's BudsLink append ([Dakota desktop defaults](desktop-contract/references/dakota-desktop-defaults.md));
-the ordered app contract otherwise changes with the pinned artifact.
+default Brewfile. Utah follows that set with no appends of its own ([Dakota desktop defaults](desktop-contract/references/dakota-desktop-defaults.md));
+the ordered app contract changes with the pinned artifact.
 Read the live pin from `Containerfile` — Renovate rewrites it there, so no
 digest is repeated in this document. The verifier still compares the actual
 inherited Brewfile.

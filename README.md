@@ -1,9 +1,9 @@
 # Utahraptor
 
 <!-- BEGIN E2E VERIFICATION -->
-[![Verified install desktop](https://github.com/projectbluefin/utah/raw/b04d20fe52a2bf652e0ae1a20dea20c82453464d/screenshots/14-first-boot-desktop.png)](https://github.com/projectbluefin/utah/tree/b04d20fe52a2bf652e0ae1a20dea20c82453464d)
+[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/6da0343cd279dace0bce386db97aa8f7cae21cd0/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/6da0343cd279dace0bce386db97aa8f7cae21cd0)
 
-*gnome-setup install test passed for commit `8dc0154ff4d4`. [CI run](https://github.com/projectbluefin/utah/actions/runs/47471175225) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/b04d20fe52a2bf652e0ae1a20dea20c82453464d).*
+*gnome-setup install test passed for commit `435fead93fdd`. [CI run](https://github.com/projectbluefin/utah/actions/runs/48300414007) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/6da0343cd279dace0bce386db97aa8f7cae21cd0).*
 <!-- END E2E VERIFICATION -->
 
 †Utahraptor ostrommaysi
@@ -101,7 +101,7 @@ Bluefin's `base.toml` and is now edited by hand as Dakota parity work lands.
 | | count |
 | --- | --- |
 | Base manifest installed | **57** |
-| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 378 |
+| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 377 |
 | Genuinely unavailable | **5** |
 
 ## Known gaps

@@ -48,6 +48,11 @@ def verify_values(
     return errors
 
 
+# Apps configure-services.sh appends to Common's Brewfile. None today: Dakota
+# dropped BudsLink and its companion extension (#1950).
+UTAH_FLATPAK_APPENDS: tuple[str, ...] = ()
+
+
 def parse_brewfile(path: Path) -> list[str]:
     app_pattern = re.compile(r'^flatpak\s+"([^"]+)"\s*$')
     apps: list[str] = []
@@ -56,6 +61,27 @@ def parse_brewfile(path: Path) -> list[str]:
         if match:
             apps.append(match.group(1))
     return apps
+
+
+def apply_utah_flatpak_appends(apps: list[str]) -> list[str]:
+    """Return apps with Utah's configure-services.sh Brewfile appends applied."""
+    result = list(apps)
+    for app in UTAH_FLATPAK_APPENDS:
+        if app not in result:
+            result.append(app)
+    return result
+
+
+def compare_flatpaks(actual_apps: list[str], expected_apps: list[str]) -> str | None:
+    """Return an error string if actual_apps differs from expected_apps, else None."""
+    if actual_apps == expected_apps:
+        return None
+    missing = [app for app in expected_apps if app not in actual_apps]
+    extra = [app for app in actual_apps if app not in expected_apps]
+    return (
+        "Flatpak Brewfile differs from the contract"
+        f" (missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'})"
+    )
 
 
 def unit_enabled(unit: str) -> bool:
@@ -268,6 +294,12 @@ def main() -> int:
     modes.add_argument("--check", action="store_true", help="validate contract syntax only")
     modes.add_argument("--flatpaks", type=Path, metavar="BREWFILE", help="print declared Flatpak IDs")
     modes.add_argument(
+        "--compare-flatpaks",
+        type=Path,
+        metavar="BREWFILE",
+        help="compare a Common Brewfile (plus Utah appends) with [flatpak].apps in the contract",
+    )
+    modes.add_argument(
         "--services",
         choices=("enabled", "user_enabled", "disabled"),
         help="print one [services] list of the contract, one unit per line",
@@ -300,6 +332,24 @@ def main() -> int:
         if not errors:
             print("desktop contract syntax is valid")
         return int(bool(errors))
+    if args.compare_flatpaks is not None:
+        if errors:
+            for error in errors:
+                fail(error)
+            return 1
+        try:
+            common_apps = parse_brewfile(args.compare_flatpaks)
+        except OSError as exc:
+            fail(str(exc))
+            return 1
+        actual_apps = apply_utah_flatpak_appends(common_apps)
+        expected_apps = contract["flatpak"]["apps"]
+        error = compare_flatpaks(actual_apps, expected_apps)
+        if error:
+            fail(error)
+            return 1
+        print(f"Flatpak contract matches: {len(expected_apps)} Flatpaks")
+        return 0
 
     branding = contract["branding"]
     configuration = contract["configuration"]
@@ -354,15 +404,9 @@ def main() -> int:
 
     brewfile = Path(flatpak["brewfile"])
     if brewfile.is_file():
-        actual_apps = parse_brewfile(brewfile)
-        expected_apps = flatpak["apps"]
-        if actual_apps != expected_apps:
-            missing = [app for app in expected_apps if app not in actual_apps]
-            extra = [app for app in actual_apps if app not in expected_apps]
-            errors.append(
-                "Flatpak Brewfile differs from the contract"
-                f" (missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'})"
-            )
+        error = compare_flatpaks(parse_brewfile(brewfile), flatpak["apps"])
+        if error:
+            errors.append(error)
 
     remote = Path(flatpak["remote"])
     if remote.is_file() and f"Url={flatpak['remote_url']}" not in remote.read_text():

@@ -64,6 +64,21 @@ The module is two rules for the probe, one per domain:
   invalid_context=...invalid_bootcinstall_testlabel_t` for the probe. That
   record is not an AVC, and the gate ignores it.
 
+A fourth rule is for #1979:
+`(dontaudit sshd_session_t policy_src_t (dir (search)))`. libselinux 3.12
+looks every runtime file up under a list of configuration roots, `/etc/selinux`
+then `/usr/lib/selinux`, and moves on to the next root on ENOENT or EACCES.
+Hummingbird's `/usr/lib/selinux` is the module store above, labelled
+`policy_src_t`, with no runtime file in it, so the fallback can never find
+anything. Every ssh session's `sshd-session` still falls back to it and is
+denied the search (`name="selinux" dev="overlay"`), hundreds of times per
+testsuite leg. From Post-Testing E2E run 47940198582, the first image with
+3.12 (`selinux-3.12.dist-info` in place of `3.11`, nothing else SELinux-related
+changed), it failed the SELinux gate on every testsuite leg and `:testing`
+stopped moving. dontaudit, not allow: the result is what 3.11 gave by looking
+in `/etc` alone, and nothing is granted. Another domain that starts hitting the
+same fallback gets its own rule, with the run that shows it.
+
 Pinned by `tests/test_selinux_bootc_probe.py`. The verifier side is covered
 in `tests/test_desktop_contract_verify.py` (`SelinuxModuleTests`). On a booted
 system, `iso/raw/raw_e2e.py` (Post-Testing E2E, `review_vm` and the

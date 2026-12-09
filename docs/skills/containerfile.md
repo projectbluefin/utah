@@ -372,10 +372,9 @@ is in place by the time the entry point runs.
 
 Utah's local files also replace Common's `default.just` and `system.just`
 with Dakota's (`files/just-overrides/` at `bf271777`, #1231),
-plus the two Brewfiles `system.just` reads from
-`/usr/share/ublue-os/homebrew/`. Common's entry still imports them by name;
-`changelog.just`, `update.just`, `flutter.just` (identical to the
-copy Utah used to carry) and the other Common files stay Common's. The
+plus the dev-flatpaks Brewfile `system.just` reads from
+`/usr/share/ublue-os/homebrew/` (fonts come from Common's `fonts.Brewfile`). Common's entry still imports them by name;
+`changelog.just`, `update.just`, `flutter.just` and the other Common files stay Common's. The
 headers list Utah's edits: issue links and `rebase-helper` target Utah, and
 recipes that need Dakota's signed systemd-boot chain (#1225) or nethogs mount
 exit with an explanation. Overrides of those recipes go in `60-custom.just`;

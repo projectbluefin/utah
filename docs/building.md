@@ -57,7 +57,7 @@ locally too:
 ```bash
 sudo just medium testing        # gnome-setup install medium from localhost/utah:testing
 just check-desktop-contract     # branding, services, and Flatpak policy against a built image
-just check-repos                # every contract package resolves in the enabled repositories
+just check-repos                # release names, Common Flatpak list, and contract package resolution
 ```
 
 `just medium` builds the raw medium Post-Testing E2E gates `:testing` on

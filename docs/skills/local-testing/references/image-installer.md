@@ -94,8 +94,7 @@ medium only, artifact `image-installer-<image>-unencrypted`); the
 Post-Testing gate (`workflow_call`) runs only the encrypted leg.
 
 The GUI harness waits up to 300 seconds for any recognized setup page before
-sending Esc (the live session must not start in the overview:
-`check_no_startup_overview`), settling for three seconds, and maximizing
+sending Esc (to leave the Activities overview GNOME opens at login), settling for three seconds, and maximizing
 the installer window. Keep this startup budget separate from the page loop's
 shorter unknown-page timeout: an empty accessibility snapshot during slow
 application startup must not trigger clicks against fallback window offsets.
@@ -365,7 +364,7 @@ goes):
 | Unprivileged user namespaces (Flatpak sandboxes), `gnome-rounded-blur` installed and `-devel` absent | `unshare` as the user; `rounded_blur_problems` | yes | |
 | CountMe: timer enabled and active, a mocked report names `utah/<flavor>:`, the opt-out marker stops the service | `iso/scripts/verify-countme-runtime.sh` in the guest | yes | |
 | GNOME extensions (`EXTENSIONS`, gsconnect) reach ACTIVE within two minutes | `iso/scripts/extension-state.sh` | yes | |
-| fastfetch in a terminal, read back by tesseract, and that frame differs from the clean desktop's. The shell left open afterwards is `bash --norc`: Bluefin's uwelcome banner otherwise scrolls fastfetch's kernel/desktop/shell lines out of the window and the OCR gate fails on a correct desktop (run 45858480299) | `vte_term.py` + `iso/scripts/fastfetch-ocr-match.sh` | yes | |
+| fastfetch in a terminal, read back by tesseract, and that frame differs from the clean desktop's. The shell left open afterwards is `bash --norc`: Bluefin's uwelcome banner otherwise scrolls fastfetch's kernel/desktop/shell lines out of the window and the OCR gate fails on a correct desktop (run 45858480299). Each shot is read in three page segmentation modes (`FASTFETCH_OCR_MODES`: default, `--psm 6`, `--psm 11`) before the next: the default read left the `UTAH-E2E-FASTFETCH` line under fastfetch's colour blocks out entirely on screenshots that showed it (run 48075493839, #1979), and `--psm 6` read it | `vte_term.py` + `iso/scripts/fastfetch-ocr-match.sh` | yes | |
 | System Flathub remote configured | `flathub_configured` | yes | yes |
 | Setup units ran, every `[services]` unit of the installed contract still enabled and not failed | `iso/scripts/e2e-services.sh` `verify_setup_state` + `scripts/verify-desktop-contract.py`, in the guest as the user | yes | yes |
 

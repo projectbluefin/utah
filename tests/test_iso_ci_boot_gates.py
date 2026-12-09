@@ -1,5 +1,7 @@
 """The boot gates kept from the fisherman harness: fastfetch OCR and OGC kernel config."""
+import importlib.util
 import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -114,6 +116,40 @@ GHz
 ” oO
 """
 
+    # Two reads of one screenshot, 14-first-boot-fastfetch.png in the
+    # image-installer-utah-nvidia artifact of run 48075493839, which shows all
+    # of fastfetch and the UTAH-E2E-FASTFETCH line under its colour blocks
+    # (#1979). Excerpts, lines kept in order. The default read (--psm 3, what
+    # the harness logged) has no sentinel line at all; --psm 6 reads it.
+    DEFAULT_MODE_TRANSCRIPT = """UTAH-E2E-TERMINAL -DONE
+bash-5.3$
+
+Tue Dec 8 10:25 AM
+
+: Bluefin (Version: testing-20261208-1a3ef8d) x86_64
+
+: KVM/QEMU Standard PC (Q35 + ICH9, 2009) (pc-q35-10.2)
+: Linux 7.3.5-200.1.utah1. fc44.x86_64
+: 4 mins
+: 11 (brew), 2 (brew-cask), 38 (flatpak), 1539 (xpm)
+: bash 5.3.20
+: 1920x1080 in 22", 75 Hz
+: GNOME 51.2
+: Mutter (Wayland)
+"""
+    BLOCK_MODE_TRANSCRIPT = """: Bluefin (Version: testing-20261208-1la3ef8d) x86_64
+: KVM/QEMU Standard PC (Q35 + ICH9, 2009) (pc-q35-10.2)
+widddl:. : Linux 7.3.5-200.1.utah1. fc44.x86_64
+OWMKOOXMWd : 4 mins
+. OMMKxdd: -MMMkddc . : Mutter (Wayland)
+Ss : en_US.UTF-8
+~ Ww. on onl
+= GUTAH-E2E-
+> vig UTAH-E2E-FASTFETCH
+UTAH-E2E-TERMINAL -DONE A
+bash-5.3$
+"""
+
     def matches(self, transcript):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "fastfetch-ocr.txt"
@@ -152,6 +188,24 @@ GHz
 
     def test_accepts_the_sentinel_with_only_the_hardware_block(self):
         self.assertTrue(self.matches(self.TRUNCATED_BODY_TRANSCRIPT))
+
+    def test_the_default_read_that_dropped_the_sentinel_line_is_rejected(self):
+        # Why the harness reads in more than one mode: this read alone cannot
+        # tell the screenshot from a fastfetch that failed before its sentinel.
+        self.assertFalse(self.matches(self.DEFAULT_MODE_TRANSCRIPT))
+
+    def test_the_block_mode_read_of_the_same_screenshot_is_accepted(self):
+        self.assertTrue(self.matches(self.BLOCK_MODE_TRANSCRIPT))
+
+    def test_the_harness_reads_each_shot_in_default_block_and_sparse_modes(self):
+        # The block-mode read above is what accepts the screenshot; dropping
+        # --psm 6 from the harness would bring the #1979 false failure back.
+        spec = importlib.util.spec_from_file_location("raw_e2e", ROOT / "iso/raw/raw_e2e.py")
+        raw_e2e = importlib.util.module_from_spec(spec)
+        sys.modules["raw_e2e"] = raw_e2e
+        spec.loader.exec_module(raw_e2e)
+        self.assertEqual(raw_e2e.FASTFETCH_OCR_MODES,
+                         ((), ("--psm", "6"), ("--psm", "11")))
 
     def test_rejects_suffix_with_kernel_but_no_second_body_token(self):
         self.assertFalse(self.matches(

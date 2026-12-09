@@ -3,26 +3,26 @@ ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:dd49f1ee82
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:c1a001d18b64c47cba51dc45f257d5616501d472abe0240afd23992b8eafef3d
+ARG PACKAGE_IMAGE_SHA=sha256:fb69454d55993c650469ff58faa21cac44a3fac0236a03c45c0668736e0ffd3e
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:0f559ffa2c690d2d0a4f548f05e438394e78989278611884407df5a29fccca45
+ARG COMMON_IMAGE_SHA=sha256:f8e779f0c6b68f32779957594df1d5f71877b7ef27d111f7e45b19cae9185dec
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
-ARG BREW_IMAGE_SHA=sha256:ccd8c4343f741d40c62e98e50e5fdddb4fe6bd11b63278e26d7dd71f141036aa
+ARG BREW_IMAGE_SHA=sha256:24e334c634da33caac0b4e740780477195a1ef23651810edd89e3da3a519cd75
 # Bluefin wallpapers, taken straight from the artwork repository's own image
 # rather than only through Common's pin of it, so wallpaper freshness does not
 # wait on a Common release. It is the multi-arch index digest: the contents are
 # architecture-independent. Renovate keeps it current like the pins above.
 ARG WALLPAPERS_IMAGE=ghcr.io/projectbluefin/bluefin-wallpapers-gnome
-ARG WALLPAPERS_IMAGE_SHA=sha256:cb9bf6624b03bb02a12a1e0bf35a0701a51a6074aa45e89e41ef179c222f44dc
+ARG WALLPAPERS_IMAGE_SHA=sha256:b4444f805e3aaee308dc2c3309ea24838cd6a71effeb6bbc13267f05a10f0b1c
 # Generic shell for the throwaway artwork stage: Red Hat Hardened Images'
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key
 # (`just verify-rhhi-signatures`); Renovate bumps it like the pins above.
-ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:0b1cb132602c345749400c4126505c0874043c0dc22d14066aea4521bdf30d72
+ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:bf059f7a4211011247cc44fb4479420f8ff5f95bf3f1d0e6dc524d4501d03452
 
 FROM ${COMMON_IMAGE_REF} AS common
 FROM ${BREW_IMAGE}@${BREW_IMAGE_SHA} AS brew
@@ -368,10 +368,10 @@ ARG UUPD_SHA256=d8d420a153de11589abad3292eef2131a75ac3487414065a2661a558ef0d027c
 # lists them under [selinux]: the module store is under read-only /usr once
 # booted (#551), so the build is the only place to change it. -n: no reload,
 # the build has no selinuxfs. utah_bootc_probe dontaudits bootc's expected
-# mac_admin probe from plain services (#1198; the .cil says why not allow), and
-# systemd_nsresourced_t's dac_read_search on its own domain (#1329).
+# mac_admin probe from plain services (#1198; the .cil says why not allow),
+# systemd_nsresourced_t's dac_read_search on its own domain (#1329), and
+# sshd-session's libselinux 3.12 search of the module store (#1979).
 RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork-branding,ro \
-    --mount=type=bind,source=patches/dash-to-dock,target=/tmp/utah-patches/dash-to-dock,ro \
     --mount=type=bind,from=common,source=/system_files/bluefin/usr/share/plymouth,target=/tmp/utah-common-plymouth,ro \
     mkdir -p /tmp/uupd && \
     curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 \

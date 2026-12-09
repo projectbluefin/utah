@@ -8,8 +8,9 @@ Paths below are in the Dakota repository.
 `zz3-bluefin-unsupported-stuff.gschema.override` enables exactly Dakota's set,
 in Dakota's order (`elements/bluefin/shell-extensions/disable-ext-validator.bst`):
 Caffeine, AppIndicator, Bazaar integration, Blur my Shell, Dash to Dock, Fuzzy
-App Search, Gradia, GSConnect, Custom Command List, BudsLink-Companion and
-Tiling Shell. The audio-device hider and renamer, Tailscale QS, the Sync
+App Search, Gradia, GSConnect, Custom Command List and Tiling Shell.
+Dakota dropped BudsLink-Companion and its BudsLink app (Dakota 7d663749), so
+Utah neither ships nor enables them (#1950). The audio-device hider and renamer, Tailscale QS, the Sync
 Folder toggle, Power Status Color and Bluefin Light Style stay installed but
 opt-in. Utah installs one extension Dakota lacks: Bluefin Light Style (kept by
 owner decision, #1235). A user who has changed their extension list keeps it;
@@ -42,15 +43,6 @@ items Utah lacks, so Utah-only extensions carry no entry there.
 `files/dconf/08-dakota-extension-defaults`. Quarters has four distinct
 quadrants; Utah once shipped three copies of the bottom-right tile. The
 contract's `file_contains` pins the four quadrants.
-
-### BudsLink Flatpak
-
-BudsLink backs the default-enabled BudsLink-Companion extension. Utah ships
-`/usr/share/flatpak/preinstall.d/io.github.maniacx.BudsLink.preinstall`
-(Dakota: `files/oci/bluefin-flatpak/preinstall.d/`), and
-`configure-services.sh` appends `flatpak "io.github.maniacx.BudsLink"` to
-Common's `system-flatpaks.Brewfile`, as `elements/bluefin/common.bst` does. It
-is therefore the last entry of the ordered `[flatpak].apps` contract.
 
 ### Common post-processing
 

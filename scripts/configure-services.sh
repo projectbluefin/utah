@@ -93,8 +93,11 @@ if [ -f "${FASTFETCH_JSONC}" ]; then
 fi
 # Weekly community stats: Dakota drops common's two fastfetch lines and the
 # break after them (patches/common/0006-fastfetch-drop-weekly-stats.patch)
-# and fetches nothing at runtime, so Utah does the same (#1266). Already
-# dropped is a no-op; any other shape fails the build.
+# and fetches nothing at runtime, so Utah does the same (#1266). Common ships
+# either the plain `cat` form or projectbluefin/common#1827's placeholder-
+# guarded form (`grep -qv '^…$' <file> 2>/dev/null && cat <file>`); both leave
+# a second `"break"` if kept, so accept either shape. Already dropped is a
+# no-op; any other shape fails the build.
 if [ -f "${FASTFETCH_JSONC}" ]; then
     python3 - "${FASTFETCH_JSONC}" <<'PY'
 import re
@@ -109,10 +112,21 @@ if not any(stat in text for stat in stats):
 # One object per stat: its lines up to the closing brace, which no inner line
 # matches (the format strings carry {1}, so a brace-free match cannot work).
 body = r'(?:(?![ \t]*\},?\n)[^\n]*\n)*?'
-entry = r'\{\n' + body + r'[ \t]*"text": "cat %s",\n' + body + r'[ \t]*\},\s*'
-pattern = "".join(entry % re.escape(stat) for stat in stats) + r'"break",\s*'
-text, count = re.subn(pattern, "", text)
-if count != 1:
+
+def block(guarded: bool) -> str:
+    parts = []
+    for stat in stats:
+        prefix = f"grep -qv '^\u2026$' {stat} 2>/dev/null && " if guarded else ""
+        cmd = re.escape(f"{prefix}cat {stat}")
+        parts.append(r'\{\n' + body + r'[ \t]*"text": "' + cmd + r'",\n' + body + r'[ \t]*\},\s*')
+    return "".join(parts) + r'"break",\s*'
+
+for guarded in (False, True):
+    updated, count = re.subn(block(guarded), "", text)
+    if count == 1:
+        text = updated
+        break
+else:
     sys.exit(f"ERROR: {path} changed upstream -- re-fit Dakota's weekly-stats drop (patches/common/0006)")
 with open(path, "w", encoding="utf-8") as f:
     f.write(text)
@@ -203,15 +217,6 @@ grep -q '^DeployCollectionID=' /etc/flatpak/remotes.d/flathub.flatpakrepo ||
     sed -i '/^\[Flatpak Repo\]$/a DeployCollectionID=org.flathub.Stable' \
         /etc/flatpak/remotes.d/flathub.flatpakrepo
 grep -qx 'DeployCollectionID=org.flathub.Stable' /etc/flatpak/remotes.d/flathub.flatpakrepo
-# BudsLink backs the BudsLink-Companion extension enabled by default; Dakota
-# appends it to common's system Flatpaks and preinstalls it
-# (projectbluefin/dakota elements/bluefin/common.bst; the preinstall comes from
-# the factory's dakota-config-flatpak-apps). The desktop contract's [flatpak]
-# apps list fails the build if it is missing.
-SYSTEM_FLATPAKS=/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile
-if [ -f "${SYSTEM_FLATPAKS}" ] && ! grep -qxF 'flatpak "io.github.maniacx.BudsLink"' "${SYSTEM_FLATPAKS}"; then
-    echo 'flatpak "io.github.maniacx.BudsLink"' >>"${SYSTEM_FLATPAKS}"
-fi
 
 # Keep image updates under uupd/bootc rather than the legacy rpm-ostree path.
 # Mask in /usr/lib as well as /etc so the mask survives cross-vendor /etc 3-way merges

@@ -3,6 +3,7 @@ bluefin-alsa-utils.bst	alsa-utils
 bluefin-bindmounts.bst	bindmounts
 bluefin-bluefin-docs.bst	bluefin-docs
 bluefin-boost.bst	boost
+bluefin-boot-splash-kargs.bst	boot-splash-kargs
 bluefin-bootc-install-config.bst	bootc-install-config
 bluefin-brew-tarball.bst	brew-tarball
 bluefin-brew.bst	brew
@@ -18,7 +19,6 @@ bluefin-fastfetch.bst	fastfetch
 bluefin-fedora-shim.bst	fedora-shim
 bluefin-firstboot-date.bst	firstboot-date
 bluefin-firstboot-services.bst	firstboot-services
-bluefin-flatpak-apps.bst	flatpak-apps
 bluefin-fprintd-fingerprint-auth.bst	fprintd-fingerprint-auth
 bluefin-fprintd-system-auth.bst	fprintd-system-auth
 bluefin-ghostty.bst	ghostty
@@ -31,6 +31,12 @@ bluefin-gum.bst	gum
 bluefin-hyperv-daemons.bst	hyperv-daemons
 bluefin-ibus-rime.bst	ibus-rime
 bluefin-ifuse.bst	ifuse
+bluefin-incus-deps-cowsql.bst	cowsql
+bluefin-incus-deps-libuv.bst	libuv
+bluefin-incus-deps-lxc.bst	lxc
+bluefin-incus-deps-lxcfs.bst	lxcfs
+bluefin-incus-deps-raft.bst	raft
+bluefin-incus.bst	incus
 bluefin-intel-media-driver.bst	intel-media-driver
 bluefin-just-overrides.bst	just-overrides
 bluefin-kanata.bst	kanata
@@ -55,6 +61,7 @@ bluefin-oo7-passwd-pam.bst	oo7-passwd-pam
 bluefin-open-vm-tools.bst	open-vm-tools
 bluefin-opencc.bst	opencc
 bluefin-pam-u2f.bst	pam-u2f
+bluefin-password-auth.bst	password-auth
 bluefin-plymouth-bluefin-theme.bst	plymouth-bluefin-theme
 bluefin-powertop.bst	powertop
 bluefin-qemu-guest-agent.bst	qemu-guest-agent
@@ -65,7 +72,6 @@ bluefin-secure-boot.bst	secure-boot
 bluefin-shell-extensions-app-indicators.bst	app-indicators
 bluefin-shell-extensions-bazaar-companion.bst	bazaar-companion
 bluefin-shell-extensions-blur-my-shell.bst	blur-my-shell
-bluefin-shell-extensions-budslink-companion.bst	budslink-companion
 bluefin-shell-extensions-caffeine.bst	caffeine
 bluefin-shell-extensions-custom-command-menu.bst	custom-command-menu
 bluefin-shell-extensions-dash-to-dock.bst	dash-to-dock
@@ -106,6 +112,7 @@ bluefin-wallpaper-month.bst	wallpaper-month
 bluefin-wallpapers.bst	wallpapers
 bluefin-wireplumber-pcsp.bst	wireplumber-pcsp
 bluefin-xdg-terminal-exec.bst	xdg-terminal-exec
+bluefin-xdg-utils.bst	xdg-utils
 bluefin-yaml-cpp.bst	yaml-cpp
 bluefin-ydotool.bst	ydotool
 bluefin-zig.bst	zig
@@ -204,6 +211,7 @@ freedesktop-sdk.bst-components--private-libsmbios.bst	libsmbios
 freedesktop-sdk.bst-components--private-lvm2-base.bst	lvm2-base
 freedesktop-sdk.bst-components--private-lvm2-stage1.bst	lvm2-stage1
 freedesktop-sdk.bst-components--private-meson.bst	meson
+freedesktop-sdk.bst-components--private-ovmf.bst	ovmf
 freedesktop-sdk.bst-components--private-pipewire-base.bst	pipewire-base
 freedesktop-sdk.bst-components--private-polkit-base.bst	polkit-base
 freedesktop-sdk.bst-components--private-python3-build-bootstrap.bst	python3-build-bootstrap
@@ -226,6 +234,7 @@ freedesktop-sdk.bst-components--private-vala-bootstrap.bst	vala-bootstrap
 freedesktop-sdk.bst-components--private-valgrind.bst	valgrind
 freedesktop-sdk.bst-components-aardvark-dns.bst	aardvark-dns
 freedesktop-sdk.bst-components-abseil-cpp.bst	abseil-cpp
+freedesktop-sdk.bst-components-acpica-tools.bst	acpica-tools
 freedesktop-sdk.bst-components-alsa-lib.bst	alsa-lib
 freedesktop-sdk.bst-components-alsa-plugins.bst	alsa-plugins
 freedesktop-sdk.bst-components-amf-headers.bst	amf-headers
@@ -453,6 +462,7 @@ freedesktop-sdk.bst-components-libinput.bst	libinput
 freedesktop-sdk.bst-components-libjxl.bst	libjxl
 freedesktop-sdk.bst-components-libksba.bst	libksba
 freedesktop-sdk.bst-components-liblc3.bst	liblc3
+freedesktop-sdk.bst-components-libldac.bst	libldac
 freedesktop-sdk.bst-components-libmbim.bst	libmbim
 freedesktop-sdk.bst-components-libmicrohttpd.bst	libmicrohttpd
 freedesktop-sdk.bst-components-libmnl.bst	libmnl
@@ -532,8 +542,6 @@ freedesktop-sdk.bst-components-nano.bst	nano
 freedesktop-sdk.bst-components-nasm.bst	nasm
 freedesktop-sdk.bst-components-netavark.bst	netavark
 freedesktop-sdk.bst-components-nettle.bst	nettle
-freedesktop-sdk.bst-components-networkmanager.bst	networkmanager
-freedesktop-sdk.bst-components-newt.bst	newt
 freedesktop-sdk.bst-components-nftables.bst	nftables
 freedesktop-sdk.bst-components-ninja.bst	ninja
 freedesktop-sdk.bst-components-noto-emoji.bst	noto-emoji
@@ -555,6 +563,7 @@ freedesktop-sdk.bst-components-opusfile.bst	opusfile
 freedesktop-sdk.bst-components-orc.bst	orc
 freedesktop-sdk.bst-components-ostree-minimal.bst	ostree-minimal
 freedesktop-sdk.bst-components-ostree.bst	ostree
+freedesktop-sdk.bst-components-ovmf-maybe.bst	ovmf-maybe
 freedesktop-sdk.bst-components-p11-kit.bst	p11-kit
 freedesktop-sdk.bst-components-pahole.bst	pahole
 freedesktop-sdk.bst-components-parallel.bst	parallel
@@ -601,6 +610,7 @@ freedesktop-sdk.bst-components-python3-arpy.bst	python3-arpy
 freedesktop-sdk.bst-components-python3-attrs.bst	python3-attrs
 freedesktop-sdk.bst-components-python3-babel.bst	python3-babel
 freedesktop-sdk.bst-components-python3-backports-entrypoints-selectable.bst	python3-backports-entrypoints-selectable
+freedesktop-sdk.bst-components-python3-bind11.bst	python3-bind11
 freedesktop-sdk.bst-components-python3-blessings.bst	python3-blessings
 freedesktop-sdk.bst-components-python3-build.bst	python3-build
 freedesktop-sdk.bst-components-python3-calver.bst	python3-calver
@@ -655,6 +665,7 @@ freedesktop-sdk.bst-components-python3-roman-numerals.bst	python3-roman-numerals
 freedesktop-sdk.bst-components-python3-ruamel-yaml-clib.bst	python3-ruamel-yaml-clib
 freedesktop-sdk.bst-components-python3-ruamel-yaml.bst	python3-ruamel-yaml
 freedesktop-sdk.bst-components-python3-schema.bst	python3-schema
+freedesktop-sdk.bst-components-python3-scikit-build-core.bst	python3-scikit-build-core
 freedesktop-sdk.bst-components-python3-semantic-version.bst	python3-semantic-version
 freedesktop-sdk.bst-components-python3-setuptools-git.bst	python3-setuptools-git
 freedesktop-sdk.bst-components-python3-setuptools-rust.bst	python3-setuptools-rust
@@ -728,6 +739,7 @@ freedesktop-sdk.bst-components-taglib.bst	taglib
 freedesktop-sdk.bst-components-tar.bst	tar
 freedesktop-sdk.bst-components-tex-gyre-fonts.bst	tex-gyre-fonts
 freedesktop-sdk.bst-components-texinfo.bst	texinfo
+freedesktop-sdk.bst-components-tinyxxd.bst	tinyxxd
 freedesktop-sdk.bst-components-tomlplusplus.bst	tomlplusplus
 freedesktop-sdk.bst-components-tpm2-tools.bst	tpm2-tools
 freedesktop-sdk.bst-components-tpm2-tss.bst	tpm2-tss
@@ -831,6 +843,7 @@ freedesktop-sdk.bst-public-stacks-buildsystem-python-flit.bst	buildsystem-python
 freedesktop-sdk.bst-public-stacks-buildsystem-python-hatchling.bst	buildsystem-python-hatchling
 freedesktop-sdk.bst-public-stacks-buildsystem-python-meson.bst	buildsystem-python-meson
 freedesktop-sdk.bst-public-stacks-buildsystem-python-poetry.bst	buildsystem-python-poetry
+freedesktop-sdk.bst-public-stacks-buildsystem-python-scikit-build-core.bst	buildsystem-python-scikit-build-core
 freedesktop-sdk.bst-public-stacks-buildsystem-python-setuptools.bst	buildsystem-python-setuptools
 freedesktop-sdk.bst-public-stacks-buildsystem-rust.bst	buildsystem-rust
 freedesktop-sdk.bst-public-stacks-runtime-gnu.bst	runtime-gnu
@@ -955,6 +968,7 @@ gnome-build-meta.bst-core-deps-spice-gtk.bst	spice-gtk
 gnome-build-meta.bst-core-deps-startup-notification.bst	startup-notification
 gnome-build-meta.bst-core-deps-system-config-printer.bst	system-config-printer
 gnome-build-meta.bst-core-deps-systemd-base.bst	systemd-base
+gnome-build-meta.bst-core-deps-systemd-hwdb.bst	systemd-hwdb
 gnome-build-meta.bst-core-deps-systemd-libs.bst	systemd-libs
 gnome-build-meta.bst-core-deps-systemd.bst	systemd
 gnome-build-meta.bst-core-deps-tcl.bst	tcl
@@ -1009,7 +1023,6 @@ gnome-build-meta.bst-core.bst	core
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components--private-fake-toolbox-env.bst	fake-toolbox-env
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-accountsservice.bst	accountsservice
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-android-udev-rules.bst	android-udev-rules
-gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-distrobox.bst	distrobox
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-dotconf.bst	dotconf
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-espeak-ng.bst	espeak-ng
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-fish.bst	fish
@@ -1022,6 +1035,7 @@ gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-libgphoto2.bst	libgpho
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-libpcap.bst	libpcap
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-libsass.bst	libsass
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-libssh2.bst	libssh2
+gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-libtpms.bst	libtpms
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-mokutil.bst	mokutil
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-nss-mdns.bst	nss-mdns
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-numactl.bst	numactl
@@ -1041,6 +1055,7 @@ gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-speech-dispatcher.bst	
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-spice-protocol.bst	spice-protocol
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-spice-vdagent.bst	spice-vdagent
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-spice.bst	spice
+gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-swtpm.bst	swtpm
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-toolbox.bst	toolbox
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-usbredir.bst	usbredir
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-virglrenderer.bst	virglrenderer
@@ -1087,6 +1102,7 @@ gnome-build-meta.bst-gnomeos-deps-nano-default-editor.bst	nano-default-editor
 gnome-build-meta.bst-gnomeos-deps-nm-connectivity-config.bst	nm-connectivity-config
 gnome-build-meta.bst-gnomeos-deps-noise-suppression-for-voice.bst	noise-suppression-for-voice
 gnome-build-meta.bst-gnomeos-deps-noto-cjk.bst	noto-cjk
+gnome-build-meta.bst-gnomeos-deps-ntsync.bst	ntsync
 gnome-build-meta.bst-gnomeos-deps-oo7-cli.bst	oo7-cli
 gnome-build-meta.bst-gnomeos-deps-openconnect.bst	openconnect
 gnome-build-meta.bst-gnomeos-deps-openvpn.bst	openvpn
