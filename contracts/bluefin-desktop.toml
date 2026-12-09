@@ -184,8 +184,8 @@ files = [
   # drop-in; file_contains below fails the build if Common drops them.
   "/usr/lib/systemd/system/projectbluefin-countme.service",
   # Common's first-boot Flatpak unit, which Utah's drop-in extends. Its
-  # background ordering is not asserted: the pinned Common predates
-  # https://github.com/projectbluefin/common/issues/1812.
+  # background ordering and idle I/O priority (common#1812) are asserted by
+  # file_contains below.
   "/usr/lib/systemd/system/flatpak-preinstall.service",
   "/etc/skel/.config/ghostty/config.ghostty",
   # Dakota's key remapper and its uinput helper (#1222): kanata's opt-in unit
@@ -380,6 +380,10 @@ files = [
 "/usr/lib/systemd/system/projectbluefin-countme.service" = [
   "StartLimitBurst=20",
   "StartLimitIntervalSec=120",
+]
+"/usr/lib/systemd/system/flatpak-preinstall.service" = [
+  "DefaultDependencies=no",
+  "IOSchedulingClass=idle",
 ]
 "/etc/profile.d/bluefin-shell-defaults.sh" = [
   ": \"${BLUEFIN_SHELL_ENABLE_MOTD:=0}\"",
@@ -827,14 +831,14 @@ disabled = [
   # iscsi.service is not listed: Fedora's [Install] section holds only
   # Also=iscsi-starter.service, so `systemctl is-enabled` reports it as
   # "indirect" whatever the preset says. iscsi-starter.service is the unit
-  # that starts it at boot, and it is asserted below.
+  # that starts it at boot, and it is asserted below. iscsiuio.service and
+  # .socket are not listed either: Fedora builds the -iscsiuio subpackage
+  # only below RHEL 11, so the factory no longer publishes it (#1946).
   "iscsi-init.service",
   "iscsi-starter.service",
   "iscsi-onboot.service",
   "iscsid.service",
   "iscsid.socket",
-  "iscsiuio.service",
-  "iscsiuio.socket",
   "isnsd.service",
   # Enable-by-default must not reach these (#1233): authselect-first-boot
   # would reset the build's authselect features on first boot, livesys is

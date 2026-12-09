@@ -12,7 +12,7 @@
 #     driving Dakota's signed systemd-boot chain;
 #   - toggle-network-monitoring is a stub: Utah ships no nethogs mount unit;
 #   - user-facing text names Utah, not Dakota, where it describes the image.
-# Utah-specific behaviour lives in 60-custom.just, which overrides recipes here.
+# Utah-specific behaviour lives in 90-distro.just, which overrides recipes here.
 # This file should only contain bluefin specific stuff
 
 # Configure Bluefin-CLI Terminal Experience with Brew

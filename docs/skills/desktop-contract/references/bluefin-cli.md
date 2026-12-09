@@ -11,7 +11,7 @@ with Utah as the reference.
 | --- | --- |
 | `ublue-bling` | Shim that runs `ujust bluefin-cli` |
 | `source /usr/share/ublue-os/bling/bling.sh` / `bling.fish` in rc files | The same files are shims that run `bluefin-cli init <shell>`; `bluefin-cli shell <shell> on\|off` replaces the old line |
-| `ujust bluefin-cli` (Dakota's `system.just`: `ublue-bling` + `cli.Brewfile`) | Overridden in `60-custom.just`: `bluefin-cli shell <shell> on` + `bluefin-cli install cli`, or `off` when the rc file has bluefin-cli's line |
+| `ujust bluefin-cli` (Dakota's `system.just`: `ublue-bling` + `cli.Brewfile`) | Overridden in `90-distro.just`: `bluefin-cli shell <shell> on` + `bluefin-cli install cli`, or `off` when the rc file has bluefin-cli's line |
 | uwelcome greeting, `ujust toggle-user-motd` | Unchanged: Common's `uwelcome.sh`, `fish_greeting.fish` and `toggle-user-motd` |
 
 - **Greeting.** uwelcome greets as on every Bluefin image (Common's
