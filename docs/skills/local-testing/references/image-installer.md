@@ -266,10 +266,10 @@ except:
   Boot off, and gnome-setup seals the TPM2 policy (PCR 7) in the live
   session. With systemd-boot itself on the removable path, the first
   installed boot (shim -> GRUB) asked for the recovery key instead of
-  unlocking (run 45940409726, `fail-tpm-unlock-first-boot.png`). The live
-  layer also adds a drop-in that leaves `ublue-boot-timeout.service` enabled
-  only for installed boots, so the medium's boot menu is not changed while
-  it is being used as the install source.
+  unlocking (run 45940409726, `fail-tpm-unlock-first-boot.png`). Live media
+  (`utah.live`) skip `ublue-boot-timeout.service`: `bootctl set-timeout`
+  writes the `LoaderConfigTimeout` EFI variable, and an installer session
+  should not change the machine's firmware variables.
 - **An El Torito catalog** (EFI platform, no emulation, sector count 0 =
   "to the end of the medium") pointing at the ESP's first 2048-byte block,
   written into the gap between the GPT and the first partition (ISO9660

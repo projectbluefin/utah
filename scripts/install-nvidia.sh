@@ -104,7 +104,8 @@ fi
 # Every image build starts from the kernel cache image (Containerfile.kernel),
 # which supplies the OGC kernel and cached NVIDIA installer. The base kernel is
 # Fedora's signed kernel from the pinned base image, so its kernel-devel is
-# installed from the enabled Fedora repositories when a module must be built.
+# supplied from the cache when available, or installed from the enabled Fedora
+# repositories when a module must be built.
 
 build_tree="/usr/lib/modules/${kernel}/build"
 installed_kernel_devel=""

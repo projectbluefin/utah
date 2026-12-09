@@ -162,7 +162,7 @@ class HybridIsoTests(unittest.TestCase):
         self.assertIn("ConditionPathExists=|/etc/initrd-release", dropin)
         self.assertIn("ConditionKernelCommandLine=|!utah.live", dropin)
 
-    def test_boot_timeout_does_not_touch_the_read_only_live_esp(self):
+    def test_the_live_session_does_not_set_the_boot_timeout_variable(self):
         dropin = (RAW / "src/usr/lib/systemd/system/"
                   "ublue-boot-timeout.service.d/50-utah-live.conf").read_text()
         self.assertIn("ConditionKernelCommandLine=!utah.live", dropin)

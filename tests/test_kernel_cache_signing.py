@@ -81,7 +81,7 @@ class KernelCacheSigningTests(unittest.TestCase):
         self.assertNotIn("BASE_IMAGE=ghcr.io/projectbluefin/utah-kernel-cache:", builds)
 
     def test_main_also_builds_on_the_verified_cache(self):
-        # Every flavor, main included, builds on the verified cache image.
+        # main also builds on the verified cache image, like every flavor.
         result, builds, verification = self.run_recipe(flavor="main")
         self.assertEqual(result.returncode, 0, result.stderr)
         accepted = "ghcr.io/projectbluefin/utah-kernel-cache@sha256:accepted"
