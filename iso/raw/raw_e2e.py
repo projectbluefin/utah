@@ -39,8 +39,9 @@ Stages (every screenshot is listed in DIR/screenshots/manifest.json):
      `bootc status`.
   4. `bootc switch` to the candidate digest, reboot, unlock, log in at GDM:
      desktop + `bootc status`. Then `bootc rollback` and the same again.
-     With --flatpaks (the medium's baked app list), every installed boot
-     checks the baked apps are there; after the first boot one is removed
+     With --flatpaks (the medium's baked app list), first boot and rollback
+     check the baked apps are there; the switch boot checks the candidate's
+     declared apps are there. After the first boot one is removed
      (--remove-flatpak) and must stay removed through switch and rollback.
      With --backend composefs, every installed boot must run the composefs
      image with fs-verity enforced and every object must carry verity; the
@@ -159,14 +160,12 @@ GRUB_WAIT = 180
 # debug/grub-probe.png): any frame that is not flat is read back.
 GRUB_MIN_COLORS = 2
 # fastfetch-ocr-match.sh needs fastfetch's body and this sentinel.
-FASTFETCH_CMD = "fastfetch && echo UTAH-E2E-FASTFETCH"
-# tesseract's default page segmentation (--psm 3, automatic) can leave a whole
-# short line out of its read: the UTAH-E2E-FASTFETCH line under fastfetch's
-# colour blocks was in none of the reads of utah's usb medium and utah-nvidia
-# in Post-Testing E2E run 48075493839, on screenshots that plainly show it
-# (#1979). One uniform block (6) and sparse text (11) read that line on the
-# same pixels, and neither passes a frame without fastfetch, so every shot is
-# read in each mode before the next shot is taken.
+FASTFETCH_CMD = "fastfetch; echo UTAH-E2E-FASTFETCH"
+# In Post-Testing E2E run 48075493839, the sentinel line was missing from the
+# default read on screenshots that plainly showed it (#1979). One uniform block
+# (6) and sparse text (11) read that line on the same pixels, and neither passes
+# a frame without fastfetch, so every shot is read in each mode before the next
+# shot is taken.
 FASTFETCH_OCR_MODES = ((), ("--psm", "6"), ("--psm", "11"))
 # /efi exists and neither EFI mount unit failed (#1330).
 EFI_CHECK = ('test -d /efi && for unit in efi.automount efi.mount; do '
@@ -401,15 +400,17 @@ class Results:
                 "composefs": self.composefs, "installed_checks": self.checks, "timings": dict(timings or {})}
 
 
-def flatpak_problems(baked, installed, removed=None):
+def flatpak_problems(baked, installed, removed=None, required=None):
     """What is wrong with the installed system's Flatpaks.
 
     baked: apps the medium carries (bake-flatpaks.sh); removed: the app the
-    user removed before bootc switch, which must stay removed. Every other
-    baked app must still be there.
+    user removed before bootc switch, which must stay removed. Every baked app
+    must still be there unless a different required set is supplied, as when
+    the candidate deliberately drops an app from its Brewfile.
     """
     installed = set(installed)
-    problems = [f"missing {app}" for app in sorted(set(baked) - installed) if app != removed]
+    required = set(baked if required is None else required)
+    problems = [f"missing {app}" for app in sorted(required - installed) if app != removed]
     if removed and removed in installed:
         problems.append(f"{removed} came back after it was removed")
     return problems
@@ -1361,7 +1362,6 @@ class Harness:
         time.sleep(10)
         self.shot("01-live-session", f"{what[0].upper()}{what[1:]} booted as live media (utah.live, tmpfs overlay): GNOME session for the live user",
                   True, required=True, below_top_bar=True)
-
     def hold_key(self, key, stop):
         """Press key every quarter second over QMP (the HMP monitor stays free
         for screendumps) until stop is set."""
@@ -2275,8 +2275,8 @@ class Harness:
         self.shot(f"{prefix}-{name}", proves, True)
         self.ssh("root", f"systemctl --machine={USER}@.host --user stop {unit}", check=False)
 
-    def check_flatpaks(self, phase, removed=None):
-        """The baked Flatpaks are all there, except the one the user removed."""
+    def check_flatpaks(self, phase, removed=None, required=None):
+        """The expected Flatpaks are all there, except the one removed by the user."""
         if not self.args.flatpaks:
             return
         baked = [a for a in Path(self.args.flatpaks).read_text().split() if a]
@@ -2289,12 +2289,20 @@ class Harness:
             if state not in ("activating", "deactivating"):
                 break
             time.sleep(10)
-        installed = self.ssh("root", "flatpak list --system --app --columns=application", check=False).split()
+        installed_apps = self.ssh(
+            "root", "flatpak list --system --app --columns=application", check=False
+        ).split()
+        installed_runtimes = self.ssh(
+            "root",
+            "flatpak list --system --runtime --columns=application",
+            check=False,
+        ).split()
+        installed = installed_apps + installed_runtimes
         self.save(f"flatpaks-{slug(phase)}.txt", "\n".join(installed) + "\n\n" + self.ssh(
             "root", "journalctl -b -u flatpak-preinstall.service --no-pager -n 40", check=False))
-        problems = flatpak_problems(baked, installed, removed)
-        self.results.flatpak(phase, installed, problems)
-        log(f"  {phase}: {len(installed)} Flatpak apps; problems: {problems or 'none'}")
+        problems = flatpak_problems(baked, installed, removed, required)
+        self.results.flatpak(phase, installed_apps, problems)
+        log(f"  {phase}: {len(installed_apps)} Flatpak apps; problems: {problems or 'none'}")
         if problems:
             raise Fail(f"{phase}: Flatpaks: {'; '.join(problems)}")
 
@@ -2352,7 +2360,12 @@ class Harness:
         self.installed_boot("after bootc switch", label, unlock=unlock)
         self.gdm_login("after bootc switch", "21-switch-gdm")
         digest = self.desktop_and_status("after bootc switch", "22-switch")
-        self.check_flatpaks("after bootc switch", removed)
+        candidate_apps = self.ssh(
+            "root",
+            f"python3 {GUEST_SCRIPTS}/scripts/verify-desktop-contract.py --flatpaks "
+            "/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile",
+        ).split()
+        self.check_flatpaks("after bootc switch", removed, candidate_apps)
         if self.candidate_digest and digest != self.candidate_digest:
             raise Fail(f"after switch booted {digest}, expected {self.candidate_digest}")
 
@@ -2364,7 +2377,7 @@ class Harness:
         self.installed_boot("after bootc rollback", label, unlock=unlock)
         self.gdm_login("after bootc rollback", "31-rollback-gdm")
         digest = self.desktop_and_status("after bootc rollback", "32-rollback")
-        self.check_flatpaks("after bootc rollback", removed)
+        self.check_flatpaks("after bootc rollback", removed, candidate_apps)
         if digest != self.baseline_digest:
             raise Fail(f"after rollback booted {digest}, expected baseline {self.baseline_digest}")
         self.check_installed("after bootc rollback", "32-rollback", repeat=True)

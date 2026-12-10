@@ -147,7 +147,7 @@ class QueryTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
 
     def test_needs_kernel_is_true_for_main_only(self):
-        # main's distribution kernel is the cache image's patched Fedora build.
+        # main builds on the kernel cache image like every other flavor.
         cli = build_tree({"flavors": ["main"], "retired": {}})
         self.assertEqual(run(cli, "needs-kernel").stdout.strip(), "true")
 

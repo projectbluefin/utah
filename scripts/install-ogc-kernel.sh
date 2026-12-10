@@ -111,7 +111,9 @@ for pkg in "${toolchain[@]}"; do
   rpm -q "$pkg" >/dev/null 2>&1 || absent+=("$pkg")
 done
 
-"$DNF" -y install "${toolchain[@]}"
+# Hosted builds occasionally get a slow RPM mirror. Retry the transaction so a
+# transient package download does not discard the whole kernel-cache build.
+"$DNF" --setopt=retries=5 -y install "${toolchain[@]}"
 git clone --depth 1 --branch "$OGC_TAG" https://github.com/OpenGamingCollective/linux.git "$builddir"
 pushd "$builddir"
 # A tag is mutable. Refuse to build anything other than the commit we pinned.

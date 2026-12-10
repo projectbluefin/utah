@@ -93,29 +93,31 @@ fi
 module="usr/lib/modules/${release}/extra/v4l2loopback/v4l2loopback.ko"
 tree="${root}/usr/lib/modules/${release}/build"
 
+check_signature() {
+  local sig
+  # rpmkeys exits 0 for an unsigned package ("digests OK"), so the word
+  # "signatures" has to be in the verdict, not just a zero status.
+  if ! sig="$(rpmkeys --checksig "$1")" || [[ "$sig" != *"signatures OK"* ]]; then
+    echo "kernel-devel signature check failed: ${sig:-no output}" >&2
+    exit 1
+  fi
+}
+
 provide_kernel_devel() {
-  local arch nv ver rel rpmfile url sig cached
+  local arch nv ver rel rpmfile url
   arch="${release##*.}"; nv="${release%.*}"; ver="${nv%%-*}"; rel="${nv#*-}"
   rpmfile="kernel-devel-${ver}-${rel}.${arch}.rpm"
-  # The base kernel is Utah's patched rebuild of Fedora's (install-fedora-kernel.sh),
-  # which Koji has never seen. Its kernel-devel ships in the kernel cache image
-  # this stage is built FROM, whose digest the build verified with cosign.
-  cached="${root}/utah-cache/fedora-kernel/${rpmfile}"
-  if [ -f "$cached" ]; then
+  rpmkeys --import "$FEDORA_KEY"
+  if [ -f "${root}/utah-cache/fedora-kernel/${rpmfile}" ]; then
     echo "Taking kernel-devel for ${release} from the kernel cache"
-    "$DNF" -y install "$cached"
+    check_signature "${root}/utah-cache/fedora-kernel/${rpmfile}"
+    "$DNF" -y install "${root}/utah-cache/fedora-kernel/${rpmfile}"
     return
   fi
   url="https://kojipkgs.fedoraproject.org/packages/kernel/${ver}/${rel}/data/signed/${FEDORA_KEY_ID}/${arch}/${rpmfile}"
   echo "Taking kernel-devel for ${release} from ${url}"
   curl --retry 3 --retry-all-errors -fsSLo "/tmp/${rpmfile}" "$url"
-  rpmkeys --import "$FEDORA_KEY"
-  # rpmkeys exits 0 for an unsigned package ("digests OK"), so the word
-  # "signatures" has to be in the verdict, not just a zero status.
-  if ! sig="$(rpmkeys --checksig "/tmp/${rpmfile}")" || [[ "$sig" != *"signatures OK"* ]]; then
-    echo "kernel-devel signature check failed: ${sig:-no output}" >&2
-    exit 1
-  fi
+  check_signature "/tmp/${rpmfile}"
   "$DNF" -y install "/tmp/${rpmfile}"
   rm -f "/tmp/${rpmfile}"
 }

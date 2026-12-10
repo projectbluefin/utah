@@ -26,15 +26,10 @@
 #      hardware block as well, so the build date ("Forged on") and the machine
 #      model ("KVM/QEMU"), which nothing else on screen prints, count too.
 #
-# Fallback rule (#375): tesseract then substituted inside the fragment itself,
-# reading "E2E" as "£26" on four consecutive flavors and runs while reading the
-# "-FASTFETCH" suffix and the whole fastfetch body cleanly -- and identical
-# sentinel pixels read clean the rest of the time, so the reader diverges on
-# the same input. When the fragment fails, accept the suffix plus the kernel
-# token plus a second body token. Three independent tokens keep the scrollback
-# protection of the primary rule: a stale scrollback that contains all three
-# contains a whole previous fastfetch, which is what the primary rule already
-# accepts.
+# OCR may substitute characters inside the sentinel, so the fallback accepts
+# its FASTFETCH suffix only when both a kernel token and another body token are
+# present. The terminal-complete marker is intentionally not accepted here:
+# it only proves that the command finished, not that fastfetch produced output.
 set -euo pipefail
 
 OCR_TEXT="${1:?path to the tesseract transcript is required}"

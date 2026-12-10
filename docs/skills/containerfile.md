@@ -249,8 +249,9 @@ name: it installs a filename containing the entire colon-separated pair.
 
 When a step needs a package the image must not ship, compile it in a stage of
 its own and hand over only the result. The `v4l2loopback` stage is the example
-(#291): it installs kernel-devel (from Koji, signature-checked against the
-committed `packages/RPM-GPG-KEY-fedora-44-primary`) plus Fedora 44 to resolve
+(#291): it installs kernel-devel from the kernel cache when available, or
+from Koji (signature-checked against the committed
+`packages/RPM-GPG-KEY-fedora-44-primary`) plus Fedora 44 to resolve
 its build dependencies, compiles the module and `v4l2loopback-ctl` into
 `/out`, and the final stage bind mounts `/out` into the script-staging RUN
 (`RUN --mount=type=bind,from=v4l2loopback,...`) instead of COPYing it, so no
@@ -294,9 +295,10 @@ check enabled): nothing can change between the two (comment, `Containerfile`).
 backend but not by the composefs backend, whose composefs-boot reads
 `/boot/loader/entries/*.conf` as Type #1 boot entries. bootc then refuses a
 BLS install with `Setting up BLS boot: Found Type1 entries in /boot` (#1129).
-The entry came from the kernel cache: `install-fedora-kernel.sh install`
-runs `rpm -U`, kernel-core's `%posttrans` runs `kernel-install add`, and
-grub2-common's `20-grub.install` ignores `layout=ostree` and writes
+The entry came from the old kernel cache, which ran `rpm -U` on Utah's rebuilt
+kernel (removed once Fedora's signed kernel carried the fix): kernel-core's
+`%posttrans` runs `kernel-install add`, and grub2-common's `20-grub.install`
+ignores `layout=ostree` and writes
 `/boot/loader/entries/<machine-id>-<kver>.conf` (options taken from the build
 runner's `/proc/cmdline`) plus copies of vmlinuz, initramfs, System.map,
 config and symvers. The OGC installer adds `/boot/vmlinuz-<release>`, which

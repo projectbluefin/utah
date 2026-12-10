@@ -15,8 +15,9 @@ just boot-vm
 ENABLE_SSHD=1 just build-ghcr utah testing main
 ```
 
-Every flavor, `main` included, builds on the kernel cache image, for its
-patched Fedora kernel ([kernel-cache.md](skills/kernel-cache.md#the-patched-fedora-kernel)).
+Every flavor, `main` included, builds on the kernel cache image. `main` and
+`nvidia` use Fedora's signed distribution kernel; the gaming flavors also use
+the cached OGC kernel ([kernel-cache.md](skills/kernel-cache.md#fedoras-signed-distribution-kernel)).
 `build-ghcr` pulls the published cache for the current inputs and verifies it
 with `cosign`, which must be on `PATH`. If your change touches the cache's own
 inputs, build it locally and point the build at it:
