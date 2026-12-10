@@ -272,8 +272,9 @@ shrinks the layer. A later layer's whiteout only helps after chunkah
 rechunks, and a local `just medium` installs the un-rechunked layers as they are.
 
 The staged base module is copied into the image in the flavor step, except on
-`main` built with `KERNEL_LOCKDOWN=true`. Keeping it out of the shared prefix is required because
-that build enables kernel lockdown and verifies every shipped module's signature;
+`main` built with `KERNEL_LOCKDOWN=true`. Keeping it out of the shared prefix is
+required because that build enables kernel lockdown and verifies every shipped
+module's signature;
 the staged `v4l2loopback.ko` is intentionally unsigned. Lockdown is off by default
 because it must wait for the Fedora-signed kernel in #1379. The `just build-ghcr`
 recipe forwards `KERNEL_LOCKDOWN` to the build, and the Containerfile rejects
