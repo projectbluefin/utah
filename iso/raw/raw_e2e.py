@@ -2377,7 +2377,7 @@ class Harness:
         self.installed_boot("after bootc rollback", label, unlock=unlock)
         self.gdm_login("after bootc rollback", "31-rollback-gdm")
         digest = self.desktop_and_status("after bootc rollback", "32-rollback")
-        self.check_flatpaks("after bootc rollback", removed)
+        self.check_flatpaks("after bootc rollback", removed, candidate_apps)
         if digest != self.baseline_digest:
             raise Fail(f"after rollback booted {digest}, expected baseline {self.baseline_digest}")
         self.check_installed("after bootc rollback", "32-rollback", repeat=True)
