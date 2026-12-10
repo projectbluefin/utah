@@ -432,7 +432,10 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
       main|gaming) ;; \
     esac && \
     case "${IMAGE_FLAVOR}" in \
-      main) if [ "${KERNEL_LOCKDOWN}" = true ]; then \
+      main) case "${KERNEL_LOCKDOWN}" in \
+        true|false) ;; \
+        *) echo "KERNEL_LOCKDOWN must be true or false, got: ${KERNEL_LOCKDOWN}" >&2; exit 2 ;; \
+      esac && if [ "${KERNEL_LOCKDOWN}" = true ]; then \
           cp -a /tmp/utah-lockdown/. / && \
           /usr/local/libexec/utah-verify-module-signatures; \
         else \

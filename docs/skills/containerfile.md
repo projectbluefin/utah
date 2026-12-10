@@ -275,7 +275,10 @@ The staged base module is copied into the image in the flavor step, except on
 `main` built with `KERNEL_LOCKDOWN=true`. Keeping it out of the shared prefix is required because
 that build enables kernel lockdown and verifies every shipped module's signature;
 the staged `v4l2loopback.ko` is intentionally unsigned. Lockdown is off by default
-because it must wait for the Fedora-signed kernel in #1379.
+because it must wait for the Fedora-signed kernel in #1379. The `just build-ghcr`
+recipe forwards `KERNEL_LOCKDOWN` to the build, and the Containerfile rejects
+values other than `true` or `false` rather than silently selecting the
+unhardened path.
 
 After the final NVIDIA, OGC, and v4l2loopback package steps, the flavor layer
 runs `utah-regenerate-initramfs`. The helper selects the exact bootc kernel,

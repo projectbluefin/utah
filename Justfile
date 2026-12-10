@@ -442,6 +442,7 @@ build-ghcr base_name stream flavor kernel_pin="":
       --build-arg GNOME_EXTENSION_PROVENANCE="${gnome_extension_provenance}" \
       --build-arg SHA_HEAD_SHORT="$(git rev-parse --short HEAD)" \
       --build-arg ENABLE_SSHD="${ENABLE_SSHD:-0}" \
+      --build-arg KERNEL_LOCKDOWN="${KERNEL_LOCKDOWN:-false}" \
       --tag "localhost/$image_name:{{ stream }}" \
       --file Containerfile .
     # The revision label must name the commit that built the image (#1400).
