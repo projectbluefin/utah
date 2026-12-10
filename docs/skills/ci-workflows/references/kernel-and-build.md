@@ -55,8 +55,8 @@ kernel-cache rebuild after #1540 failed this way until the pin moved (#1574).
 ## The build matrix calls reusable-build.yml twice
 
 `build_main` and `build_kernel` both need `contract` and `kernel_cache`: every
-flavor builds FROM the cache image, `main` for its patched Fedora kernel
-([kernel-cache.md](../../kernel-cache.md#the-patched-fedora-kernel)). Both call
+flavor builds FROM the cache image, `main` for its base kernel's `kernel-devel`
+([kernel-cache.md](../../kernel-cache.md#the-fedora-kernel)). Both call
 `reusable-build.yml@ae7d740d261d56354aeaf0a72af6f87e442e0472 # v1`, and
 `just check` asserts that pin with
 `grep -qE 'reusable-build\.yml@(v1|[0-9a-f]{40} # v1)$' .github/workflows/build.yml`

@@ -176,7 +176,7 @@ class ReproducibilityCheckTests(unittest.TestCase):
                     self.assertIn(f"--build-arg IMAGE_NAME={expected} ", invocation)
 
     def test_every_flavor_builds_only_the_verified_immutable_cache(self):
-        # main too: its distribution kernel is the cache image's patched build.
+        # main too: it takes the base kernel's kernel-devel from the cache.
         for flavor in ("main", "nvidia"):
             with self.subTest(flavor=flavor):
                 self.build_log.write_text("")

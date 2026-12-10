@@ -86,15 +86,14 @@ checks (`scripts/check-skill-frontmatter.sh`, `scripts/check-skill-index.sh`,
   RUN steps fold into neighbours, and per-image ARGs are declared late because
   an ARG is part of the cache key of every layer below it.
 - **The kernel cache tag** is a hash of `Containerfile.kernel` (whole file),
-  `scripts/install-fedora-kernel.sh`, `scripts/install-ogc-kernel.sh`,
-  `scripts/install-nvidia.sh`, `packages/kernel-patches/*.patch`, the two repo
+  `scripts/install-ogc-kernel.sh`, `scripts/install-nvidia.sh`, the two repo
   files and the two RPM keys (`scripts/kernel-cache-tag.sh`). Any edit to
   those files — comments included — forces a cache rebuild of a couple of
   hours. That is deliberate; just know it before you touch them.
-- **Every flavor builds on the kernel cache image**, `main` included: its
-  distribution kernel is Fedora's rebuilt with the btrfs fs-verity fix, a
-  temporary measure (`docs/skills/kernel-cache.md`). The Containerfile fails a
-  build on the pristine Hummingbird base.
+- **Every flavor builds on the kernel cache image**, `main` included: it
+  carries the base kernel's `kernel-devel` for the v4l2loopback build
+  (`docs/skills/kernel-cache.md`). The kernel itself is the base image's
+  Fedora-signed one, which has the btrfs fs-verity fix from 7.3.8 on.
 - **Build-time Utah scripts install as `/usr/local/libexec/utah-*`** via one
   staged COPY and a rename loop in the Containerfile. Runtime helpers install
   under `/usr/libexec/` because cleanup removes `/var/usrlocal`.

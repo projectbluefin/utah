@@ -188,7 +188,10 @@ class KernelVeritySelectorTests(unittest.TestCase):
         return kernel_verity.decide(release, changelog, config)[0]
 
     def test_fixed_kernels(self):
-        self.assertTrue(self.decide("7.3.3-200.1.utah1.fc44.x86_64"))  # Utah's rebuild (main, nvidia)
+        self.assertTrue(self.decide("7.3.3-200.1.utah1.fc44.x86_64"))  # Utah's former rebuild
+        # Fedora's kernel since the base image moved to 7.3.8 (main, nvidia).
+        self.assertTrue(self.decide("7.3.8-200.fc44.x86_64", "- Linux v7.3.8\n- btrfs: fix the fsverity "
+                                    "callback where unexpected range is verified (Qu Wenruo)"))
         self.assertTrue(self.decide("7.1.8-ogc1"))  # gaming: before large data folios
         self.assertTrue(self.decide("7.3.9-200.fc44.x86_64", "- btrfs: fix the fsverity callback where "
                                     "unexpected range is verified (Qu Wenruo)"))
@@ -198,7 +201,7 @@ class KernelVeritySelectorTests(unittest.TestCase):
         self.assertTrue(self.decide("7.5.0-1.fc45.x86_64"))
 
     def test_unfixed_kernels(self):
-        self.assertFalse(self.decide("7.3.3-200.fc44.x86_64"))  # Fedora's signed kernel today (#1379)
+        self.assertFalse(self.decide("7.3.3-200.fc44.x86_64"))  # Fedora's kernel before the backport (#1379)
         self.assertFalse(self.decide("7.2.15-200.fc44.x86_64", "- btrfs: something else"))
         self.assertFalse(self.decide("7.4.0-0.rc1.20261012git1.fc45.x86_64"))
         self.assertFalse(self.decide("7.4.0-rc1"))
