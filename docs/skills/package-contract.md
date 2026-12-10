@@ -79,11 +79,9 @@ installing the Fcitx daemon. Keep the base manifest's Mozc and Unikey.
 Do not treat a published engine RPM as installable on its own: `ibus-anthy`
 needs Kasumi, `ibus-typing-booster` needs `cldr-emoji-annotation`, and
 `ibus-rime` needs `brise` and the OpenCC library through `librime`.
-The pinned factory provides both Kasumi and `cldr-emoji-annotation`, so Anthy
-and Typing Booster are in the install contract. Rime remains in `[unavailable]`:
-the published engine requires `brise`, which no enabled repository provides.
-Keep #1256 open until the Rime transaction resolves and the engine moves into
-`[parity]`.
+The pinned factory provides Kasumi, `cldr-emoji-annotation` and, since the
+`086e0f8` package image, Rime's `brise`, so Anthy, Typing Booster and Rime are
+all in the install contract (#1256).
 
 ## Wi-Fi documentation currency
 
@@ -101,7 +99,7 @@ hardware establishes that its radio works.
 enables". That covers a name no enabled repository carries, and a name the
 factory publishes but Utah cannot install, because the repository policy
 excludes it (`grub2-efi-x64-cdboot`) or because a package it requires is
-published nowhere (`ibus-rime` needs `brise`).
+published nowhere (as `ibus-rime` was until the factory published `brise`).
 It covers both kinds of parity gap: names in `base.toml`, and names a measured
 image ships outside that manifest (Dakota's gaps are triaged in
 `baselines/triage.toml`; `nss-mdns` came from the retired Bluefin image
@@ -412,8 +410,8 @@ describe the same image as its `surface.tsv`; after a refresh,
 [remove resolved triage entries](package-contract/references/factory-consumption.md#closing-baseline-gaps).
 
 Current counts, per the README "Parity with Dakota" section: 57 base manifest
-packages installed, 377 Utah additions (GNOME 51, base-image parity, device
-firmware, desktop services), 5 genuinely unavailable. After changing a manifest,
+packages installed, 378 Utah additions (GNOME 51, base-image parity, device
+firmware, desktop services), 4 genuinely unavailable. After changing a manifest,
 run `python3 scripts/generate-site-data.py`, then
 `python3 scripts/check-doc-counts.py --write` to refresh both documents.
 `just check` validates the inventory and both sets of counts.
