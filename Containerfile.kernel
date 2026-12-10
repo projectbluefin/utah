@@ -51,7 +51,8 @@ RUN chmod 0755 /usr/local/libexec/utah-install-ogc-kernel \
     rpmkeys --checksig "/cache-out/fedora-kernel/${rpmfile}" | grep -q 'signatures OK' && \
     UTAH_KERNEL_CACHE_OUT=/cache-out/ogc.tar \
       /usr/local/libexec/utah-install-ogc-kernel && \
-    UTAH_NVIDIA_MODULES_ONLY=1 UTAH_KERNEL_CACHE_OUT_DIR=/cache-out \
+    UTAH_KERNEL_CACHE_DIR=/cache-out UTAH_NVIDIA_MODULES_ONLY=1 \
+      UTAH_KERNEL_CACHE_OUT_DIR=/cache-out \
       /usr/local/libexec/utah-install-nvidia nvidia-gaming && \
     ls -lR /cache-out
 
