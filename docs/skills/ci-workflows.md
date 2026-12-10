@@ -382,9 +382,11 @@ pushes to a registry (`oras push`, `podman push`, `skopeo copy` to a
 `rclone`, `aws s3`) must grant `id-token: write` and run `cosign sign`,
 `cosign sign-blob` or `actions/attest-build-provenance` in that same job.
 Exceptions go in `.github/signed-publish-allowlist.txt` with the reason, like
-the pinned-fetches allowlist; today the only one is the `:testing` retag, which
-copies an already-signed digest (`--preserve-digests`) so the signature travels
-with it. A checksum pushed beside an artifact is not a signature -- whoever can
+the pinned-fetches allowlist; today there are two, both retags: the `:testing`
+promotion and the `:stable` rollback, each copying an already-signed digest
+(`--preserve-digests`) so the signature travels with it (the rollback's
+`gh release` is an audit note with no assets). A checksum pushed beside an
+artifact is not a signature -- whoever can
 replace the artifact replaces the checksum -- which is how the weekly installer
 medium shipped unsigned until #1726.
 
