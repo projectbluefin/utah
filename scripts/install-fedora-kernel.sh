@@ -32,12 +32,12 @@
 set -euo pipefail
 shopt -s nullglob
 
-FEDORA_KERNEL_VERSION="${UTAH_FEDORA_KERNEL_VERSION:-7.3.5}"
+FEDORA_KERNEL_VERSION="${UTAH_FEDORA_KERNEL_VERSION:-7.3.8}"
 FEDORA_KERNEL_RELEASE="${UTAH_FEDORA_KERNEL_RELEASE:-200.fc44}"
 # The Koji copy signed with the Fedora 44 release key, checked against the key
 # committed in packages/ and against this digest. Version, release and digest
 # move together, with BASE_IMAGE.
-FEDORA_KERNEL_SRPM_SHA256="${UTAH_FEDORA_KERNEL_SRPM_SHA256:-28e0bbdb5d8b05206e18a764cc22d4737cfb0656e6af9d8d1a5fe4955b62187b}"
+FEDORA_KERNEL_SRPM_SHA256="${UTAH_FEDORA_KERNEL_SRPM_SHA256:-b124ae51729c6c0b1490891c764ac6ddd5ae0de5e9ca5a8e290be08fde6c3b67}"
 UTAH_BUILDID=".1.utah1"
 FEDORA_KEY="/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary"
 FEDORA_KEY_ID="6d9f90a6"
