@@ -115,9 +115,51 @@ class PublishTrackTests(unittest.TestCase):
         for name, job in self.workflow["jobs"].items():
             scope = job.get("permissions") or {}
             if name == "publish":
-                self.assertEqual(scope, {"contents": "read", "packages": "write"})
+                # id-token: write is the keyless cosign signature (#1726).
+                self.assertEqual(scope, {"contents": "read", "packages": "write", "id-token": "write"})
             else:
                 self.assertEqual(scope, {"contents": "read"})
+
+    def test_the_published_medium_is_signed_by_this_workflow(self):
+        # #1726: a checksum pushed beside the artifact authenticates nothing,
+        # so the digest the registry accepted is signed with cosign keyless and
+        # verified against the identity the README tells users to check.
+        job = self.workflow["jobs"]["publish"]
+        installer = {"name": "Install cosign",
+                     "uses": "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab"}
+        self.assertIn(installer, job["steps"])
+        names = [step.get("name", "") for step in job["steps"]]
+        self.assertLess(names.index("Install cosign"), names.index("Compress, checksum and publish the medium"))
+        publish = job["steps"][names.index("Compress, checksum and publish the medium")]["run"]
+        identity = ("https://github.com/projectbluefin/utah/.github/workflows/"
+                    "publish-installer.yml@refs/heads/main")
+        self.assertIn('cosign sign --yes "${REPO}@${DIGEST}"', publish)
+        self.assertIn(f"--certificate-identity \"{identity}\"", publish)
+        self.assertIn("cosign verify", publish)
+        # Sign the digest oras reported, never a tag: a tag can be repointed.
+        self.assertLess(publish.index("oras push"), publish.index("cosign sign"))
+
+    def test_documented_tags_move_only_after_the_signature_verifies(self):
+        # A failed sign or verify must not leave :testing pointing at an
+        # unsigned medium, so the push goes to :staging and the tags move last.
+        job = self.workflow["jobs"]["publish"]
+        names = [step.get("name", "") for step in job["steps"]]
+        publish = job["steps"][names.index("Compress, checksum and publish the medium")]["run"]
+        self.assertIn('"${REPO}:staging"', publish)
+        self.assertNotIn(':testing,testing-', publish)
+        self.assertLess(publish.index("cosign verify"), publish.index("oras tag"))
+        self.assertIn('for tag in testing "testing-$(date +%Y%m%d)"', publish)
+        self.assertIn('[[ "$(oras resolve "${REPO}:${tag}")" == "$DIGEST" ]]', publish)
+
+    def test_it_publishes_only_from_main(self):
+        # The signature is bound to this workflow on main, which is the identity
+        # the README verifies. Another ref would sign under an identity no
+        # documented command accepts, so the run is refused before the build.
+        steps = self.workflow["jobs"]["resolve"]["steps"]
+        guard = next(step for step in steps if step.get("name") == "Assert the publishing ref")
+        self.assertIn("refs/heads/main", guard["run"])
+        self.assertIn("exit 1", guard["run"])
+        self.assertLess(steps.index(guard), len(steps) - 1)
 
     def test_nothing_gates_on_the_publish_track(self):
         e2e = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
