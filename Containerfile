@@ -8,7 +8,7 @@ ARG PACKAGE_IMAGE_SHA=sha256:fb69454d55993c650469ff58faa21cac44a3fac0236a03c45c0
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:9e7a2659b8b0e250e2e201ff475f589d045b4eb804acb0c13cc5551282010315
+ARG COMMON_IMAGE_SHA=sha256:85c3ab9b63f0a1b168769b460b4d9b104f71d2ee0a57e3d053c9b45a3eb3c75a
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
 ARG BREW_IMAGE_SHA=sha256:24e334c634da33caac0b4e740780477195a1ef23651810edd89e3da3a519cd75
@@ -17,7 +17,7 @@ ARG BREW_IMAGE_SHA=sha256:24e334c634da33caac0b4e740780477195a1ef23651810edd89e3d
 # wait on a Common release. It is the multi-arch index digest: the contents are
 # architecture-independent. Renovate keeps it current like the pins above.
 ARG WALLPAPERS_IMAGE=ghcr.io/projectbluefin/bluefin-wallpapers-gnome
-ARG WALLPAPERS_IMAGE_SHA=sha256:b4444f805e3aaee308dc2c3309ea24838cd6a71effeb6bbc13267f05a10f0b1c
+ARG WALLPAPERS_IMAGE_SHA=sha256:098e364fadaad02f437527de0ced4460dc5f6418388c1d22a5253d43a8a09c39
 # Generic shell for the throwaway artwork stage: Red Hat Hardened Images'
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key
@@ -342,11 +342,11 @@ ARG GNOME_EXTENSION_PROVENANCE
 # Production images keep SSH closed; local VM diagnostics can opt in with
 # ENABLE_SSHD=1, following tunaOS's debug-image convention.
 ARG ENABLE_SSHD=0
-# Renovate can update this pinned release independently of the base image.
-# The version follows Dakota's elements/bluefin/uupd.bst (its x86_64 source).
-# UUPD_SHA256 is the x86_64 tarball digest from the release's published
-# uupd_<version>_checksums.txt; a mutable download that executed in the image
-# is otherwise unverified. Both move together, so Renovate updates both.
+# This pinned release is bumped by hand: no Renovate manager tracks it.
+# The version follows Dakota's elements/bluefin/uupd.bst (its x86_64 source),
+# so bump it when Dakota does. UUPD_SHA256 is the x86_64 tarball digest from
+# the release's published uupd_<version>_checksums.txt; a mutable download
+# that executed in the image is otherwise unverified. Change both together.
 ARG UUPD_VERSION=v1.5.5
 ARG UUPD_SHA256=d8d420a153de11589abad3292eef2131a75ac3487414065a2661a558ef0d027c
 # The units, uupd-manual.service, the polkit rule and /etc/uupd/config.json
