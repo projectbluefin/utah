@@ -159,6 +159,26 @@ def decoder_load_error(element: str) -> str | None:
     return None
 
 
+def missing_ffmpeg_decoders(names: list[str]) -> list[str]:
+    """Return an error for each declared decoder `ffmpeg -decoders` lacks.
+
+    Fails closed: a missing or failing ffmpeg is an error, not a pass.
+    """
+    try:
+        probe = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-decoders"], capture_output=True, text=True, check=False
+        )
+    except FileNotFoundError:
+        return ["FFmpeg decoders cannot be listed: ffmpeg is missing"]
+    if probe.returncode != 0:
+        return [f"FFmpeg decoders cannot be listed: {probe.stderr.strip()}"]
+    # Each decoder line is "<capability flags> <name> <description>", below a
+    # " ------" rule that ends the flag legend.
+    _, _, table = probe.stdout.partition(" ------\n")
+    listed = {fields[1] for fields in (line.split() for line in table.splitlines()) if len(fields) > 1}
+    return [f"FFmpeg does not list native decoder {name!r}" for name in names if name not in listed]
+
+
 def missing_selinux_modules(modules: list[str]) -> list[str]:
     """Return an error for each declared policy module `semodule -l` lacks.
 
@@ -433,11 +453,15 @@ def main() -> int:
         if not unit_disabled(unit):
             errors.append(f"service must be disabled: {unit}")
 
-    decoders = contract.get("media", {}).get("decoders", [])
+    media = contract.get("media", {})
+    decoders = media.get("decoders", [])
     for element in decoders:
         error = decoder_load_error(element)
         if error:
             errors.append(error)
+    ffmpeg_decoders = media.get("ffmpeg_decoders", [])
+    if ffmpeg_decoders:
+        errors.extend(missing_ffmpeg_decoders(ffmpeg_decoders))
 
     # Malformed [selinux] entries are already in errors from validate_contract.
     selinux_modules = contract.get("selinux", {}).get("modules", [])
@@ -475,6 +499,7 @@ def main() -> int:
     disabled_count = len(services.get("disabled", []))
     disabled_msg = f", {disabled_count} disabled services" if disabled_count else ""
     decoder_msg = f", {len(decoders)} media decoders" if decoders else ""
+    ffmpeg_msg = f", {len(ffmpeg_decoders)} FFmpeg decoders" if ffmpeg_decoders else ""
     selinux_msg = f", {len(selinux_modules)} SELinux modules" if selinux_modules else ""
     gsettings_msg = (
         f", {resolved_overrides} GSettings override sections, {len(gsettings_values)} GSettings values"
@@ -485,7 +510,7 @@ def main() -> int:
         f"Utah desktop contract passed: {len(flatpak['apps'])} Flatpaks, "
         f"{len(services.get('enabled', []))} enabled services, "
         f"{len(services.get('user_enabled', []))} user services{masked_msg}{disabled_msg}{decoder_msg}"
-        f"{selinux_msg}{gsettings_msg}"
+        f"{ffmpeg_msg}{selinux_msg}{gsettings_msg}"
     )
     return 0
 

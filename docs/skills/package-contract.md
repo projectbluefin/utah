@@ -136,35 +136,36 @@ The four requested overrides and `gst-thumbnailers` are in `[factory].parity`;
 their installed releases must carry `.bfin` to prevent base substitution.
 Check new names with `just check-repos` and the image's `package-origins.txt`.
 
-The pinned factory (`ARG PACKAGE_IMAGE_SHA` in `Containerfile`) publishes `openh264` 2.7.0 and
-`gstreamer1-plugin-openh264` 1.28.6, plus `totem-pl-parser` and `uchardet`.
-Utah requests the plugin, real codec, and playlist parser by name and asserts
-their factory release identity. The plugin's library requirement alone is insufficient: older
-factory pins offered the `noopenh264` compatibility library instead of a
-working decoder. Recheck the digest-pinned repodata before carrying forward
-an older publication blocker.
+The pinned factory (`ARG PACKAGE_IMAGE_SHA` in `Containerfile`) publishes
+`totem-pl-parser` and `uchardet`; Utah requests the playlist parser by name and
+asserts its factory release identity. Recheck the digest-pinned repodata
+before carrying forward an older publication blocker.
 
 Utah also consumes libav, dav1d, bad-free and ugly-free GStreamer plugins,
 `gst-thumbnailers`, `gnome-epub-thumbnailer`, and the Papers thumbnailer.
 `gst-thumbnailers` replaced `ffmpegthumbnailer` (#1262), as on Dakota: both
 claim the same video MIME types, GNOME uses one thumbnailer per type, and
-only the GStreamer one can preview H.264 (through `openh264dec`).
+the GStreamer one previews H.264 through `avdec_h264`.
 Package installation does not prove codec functionality. On Intel hardware,
 run `vainfo` against the render device and confirm the iHD driver loads and
-advertises the expected decode profiles. Inspect `avdec_h264`, `openh264dec`,
-and `vah264dec` with `gst-inspect-1.0`, then test a known H.264 sample.
-The PR #919 decoder-load probe failed for H.264: the factory's `gstreamer1-plugin-libav` is built against `ffmpeg-free`, so `avdec_h264` never registers (#1116); `openh264dec` is the supported software H.264 path.
-`utah-verify-desktop-contract` loads each `[media].decoders` entry in `contracts/bluefin-desktop.toml` with `gst-inspect-1.0` and blocks the image build on failure; `avdec_h264` returns only when the factory ships full FFmpeg.
+advertises the expected decode profiles. Inspect `avdec_h264` and
+`vah264dec` with `gst-inspect-1.0`, then test a known H.264 sample.
 
-For #12, `[parity]` explicitly installs `ffmpeg-free` and its seven runtime
-libraries (`libav{codec,device,filter,format,util}-free`, `libswresample-free`,
-`libswscale-free`); `[factory].parity` rejects releases without `.bfin`.
-These names already appear in `baselines/utah/rpms.tsv`; making them explicit
-also puts each NEVRA and origin in the contract report. This protects source
-identity, not codec capability. The approved reversible path keeps the
-published FFmpeg build; do not remove OpenH264 or assert native H.264/HEVC,
-VC-1 or VVC until the factory actually enables and publishes those decoders.
-Keep #12 open for that remaining capability work and hardware/codec proof.
+For #12, the factory builds FFmpeg with every native encoder and decoder, as
+Dakota's `0002-ffmpeg-enable-all-native-codecs.patch` does
+(utah-packages#1448): no x264, x265, fdk-aac or OpenH264 is linked in. gst-libav
+registers one element per libavcodec decoder at load time, so `avdec_h264` and
+`avdec_h265` appear without rebuilding the plugin. Utah no longer requests
+`openh264` or `gstreamer1-plugin-openh264`; Dakota ships neither.
+`[parity]` explicitly installs `ffmpeg-free` and its seven runtime libraries
+(`libav{codec,device,filter,format,util}-free`, `libswresample-free`,
+`libswscale-free`; the factory keeps the `-free` names for now) and
+`[factory].parity` rejects releases without `.bfin`, so a Fedora allowlist
+build cannot take their place. `utah-verify-desktop-contract` loads each
+`[media].decoders` entry in `contracts/bluefin-desktop.toml` with
+`gst-inspect-1.0` and checks that `ffmpeg -hide_banner -decoders` lists every
+`[media].ffmpeg_decoders` entry (`h264`, `hevc`, `vc1`, `vvc`); either failure
+blocks the image build.
 
 ## Repository policy
 
@@ -412,7 +413,7 @@ describe the same image as its `surface.tsv`; after a refresh,
 [remove resolved triage entries](package-contract/references/factory-consumption.md#closing-baseline-gaps).
 
 Current counts, per the README "Parity with Dakota" section: 57 base manifest
-packages installed, 378 Utah additions (GNOME 51, base-image parity, device
+packages installed, 376 Utah additions (GNOME 51, base-image parity, device
 firmware, desktop services), 4 genuinely unavailable. After changing a manifest,
 run `python3 scripts/generate-site-data.py`, then
 `python3 scripts/check-doc-counts.py --write` to refresh both documents.

@@ -193,8 +193,10 @@ packages = [
     "ostree",
     "ostree-libs",
     # Explicitly install the published FFmpeg runtime closure and assert its
-    # factory identity below (#12). These are still the curated -free builds:
-    # keep OpenH264 until the factory publishes native H.264/HEVC decoders.
+    # factory identity below (#12). The factory builds it with every native
+    # encoder and decoder, as Dakota does (utah-packages#1448), so H.264 and
+    # HEVC decode natively through gst-libav and Utah no longer requests OpenH264.
+    # The packages keep their -free names until the factory renames them.
     "ffmpeg-free",
     "libavcodec-free",
     "libavdevice-free",
@@ -203,12 +205,8 @@ packages = [
     "libavutil-free",
     "libswresample-free",
     "libswscale-free",
-    # Playlist parsing and software H.264 decoding now have their dependency
-    # closures in the pinned factory (#383). Request the real codec explicitly
-    # so a noopenh264 compatibility library cannot satisfy the plugin alone.
+    # Playlist parsing has its dependency closure in the pinned factory (#383).
     "totem-pl-parser",
-    "gstreamer1-plugin-openh264",
-    "openh264",
     # Dakota runtime libraries intentionally skipped (#1264): c-ares is only a
     # build dependency of packages Utah does not ship, libbluray and libpaper
     # support is disabled in Utah's gvfs/FFmpeg and Ghostscript builds, and
@@ -659,7 +657,7 @@ packages = [
     # video/mp4, video/webm, video/x-matroska and most other video types, and
     # GNOME's thumbnail factory uses one thumbnailer per MIME type.
     # gst-video-thumbnailer decodes through GStreamer, so H.264 previews go
-    # through openh264dec; ffmpegthumbnailer's ffmpeg-free has no H.264 (#1116).
+    # through gst-libav's avdec_h264 over the factory FFmpeg (#12).
     "gst-thumbnailers",
     # Command-line, device and security tools Dakota ships (#1359), measured
     # by `just baselines` on 2026-11-20 (baselines/GAP.md). The monitoring
@@ -1109,8 +1107,6 @@ parity = [
     "libswscale-free",
     "gst-thumbnailers",
     "totem-pl-parser",
-    "gstreamer1-plugin-openh264",
-    "openh264",
     "ibus-typing-booster",
     "emoji-picker",
     # Bluefin tools consumed from the pinned factory (#263, #388, #392).
