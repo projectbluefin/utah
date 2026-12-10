@@ -214,9 +214,9 @@ ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807c
 # tests/test_ujust_overrides.py.
 # The kernel check, first thing once the scripts are in place: every flavor
 # builds FROM the kernel cache image, whose distribution kernel is Fedora's
-# rebuilt with the btrfs fs-verity fix (scripts/install-fedora-kernel.sh). A
-# build on the pristine Hummingbird base would ship a kernel that reports
-# intact composefs objects on btrfs as corrupt, so it fails here instead.
+# signed kernel with the btrfs fs-verity fix. A build on a base without that
+# fix would report intact composefs objects on btrfs as corrupt, so it fails
+# here instead.
 RUN --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
     cp -a /tmp/utah-inputs/usr/. /usr/ && \
     cp -a /tmp/utah-inputs/etc/. /etc/ && \
@@ -421,6 +421,11 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     --mount=type=bind,from=inputs,source=/tmp/utah-nvidia,target=/tmp/utah-nvidia,ro \
     --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopback,ro \
     --mount=type=bind,from=inputs,source=/tmp/utah-lockdown,target=/tmp/utah-lockdown,ro \
+    case "${KERNEL_LOCKDOWN}:${IMAGE_FLAVOR}" in \
+      true:main|false:main|false:nvidia|false:gaming|false:nvidia-gaming) ;; \
+      true:*) echo "KERNEL_LOCKDOWN=true is supported only for IMAGE_FLAVOR=main" >&2; exit 2 ;; \
+      *) echo "Invalid KERNEL_LOCKDOWN/IMAGE_FLAVOR combination" >&2; exit 2 ;; \
+    esac && \
     case "${IMAGE_FLAVOR}" in \
       gaming|nvidia-gaming) /usr/local/libexec/utah-install-ogc-kernel ;; \
       main|nvidia) ;; \
