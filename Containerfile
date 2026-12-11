@@ -117,12 +117,14 @@ COPY scripts/install-packages.py \
      iso/scripts/live-kernel.py \
      scripts/install-v4l2loopback.sh \
      scripts/secure-boot.sh \
+     scripts/verify-module-signatures.sh \
      /tmp/utah-scripts/
 COPY --from=common /system_files/shared /tmp/utah-common
 COPY --from=common /system_files/bluefin /tmp/utah-bluefin
 COPY --from=brew /system_files /tmp/utah-brew
 COPY --from=artwork /out/overlay /tmp/utah-artwork
 COPY system_files/shared /tmp/utah-local
+COPY system_files/lockdown /tmp/utah-lockdown
 COPY system_files/nvidia /tmp/utah-nvidia
 
 FROM ${BASE_IMAGE}
@@ -200,8 +202,6 @@ ARG GENERIC_LOGOS_URL=https://download.fedoraproject.org/pub/fedora/linux/releas
 ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807cacc50699e
 # Artwork's wallpapers and command-menu icon overlay Common's files, so they
 # win; the `artwork` stage above says why and what it checks.
-# The v4l2loopback stage's output is bind mounted rather than copied: it is two
-# files, and a COPY would be a layer of its own.
 # After Common's files are copied into place we rename its `00-entry.just` to
 # `00-common.just` so Utah's entry point (`system_files/.../00-entry.just`,
 # staged on the next line of this same RUN by `cp -a /tmp/utah-inputs/tmp/utah-local/. /`)
@@ -214,11 +214,10 @@ ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807c
 # tests/test_ujust_overrides.py.
 # The kernel check, first thing once the scripts are in place: every flavor
 # builds FROM the kernel cache image, whose distribution kernel is Fedora's
-# rebuilt with the btrfs fs-verity fix (scripts/install-fedora-kernel.sh). A
-# build on the pristine Hummingbird base would ship a kernel that reports
-# intact composefs objects on btrfs as corrupt, so it fails here instead.
-RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopback,ro \
-    --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
+# signed kernel with the btrfs fs-verity fix. A build on a base without that
+# fix would report intact composefs objects on btrfs as corrupt, so it fails
+# here instead.
+RUN --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
     cp -a /tmp/utah-inputs/usr/. /usr/ && \
     cp -a /tmp/utah-inputs/etc/. /etc/ && \
     for pair in install-packages.py:utah-install-packages \
@@ -238,7 +237,8 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 fix-home-labels.sh:utah-fix-home-labels \
                 regenerate-initramfs.sh:utah-regenerate-initramfs \
                 live-kernel.py:utah-live-kernel \
-                install-v4l2loopback.sh:utah-install-v4l2loopback; do \
+                install-v4l2loopback.sh:utah-install-v4l2loopback \
+                verify-module-signatures.sh:utah-verify-module-signatures; do \
       install -Dm 0755 "/tmp/utah-inputs/tmp/utah-scripts/${pair%%:*}" "/usr/local/libexec/${pair##*:}" || exit 1; \
     done && \
     install -Dm 0755 /tmp/utah-inputs/tmp/utah-scripts/secure-boot.sh /usr/libexec/utah-secure-boot && \
@@ -249,8 +249,7 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
     cp -a /tmp/utah-inputs/tmp/utah-artwork/. / && \
     mv /usr/share/ublue-os/just/00-entry.just /usr/share/ublue-os/just/00-common.just && \
     cp -a /tmp/utah-inputs/tmp/utah-local/. / && \
-    cp -a /tmp/utah-v4l2loopback/. / && \
-    rm -rf /tmp/utah-scripts /tmp/utah-common /tmp/utah-bluefin /tmp/utah-brew /tmp/utah-artwork /tmp/utah-local && \
+    rm -rf /tmp/utah-scripts /tmp/utah-common /tmp/utah-bluefin /tmp/utah-brew /tmp/utah-artwork /tmp/utah-local /tmp/utah-lockdown && \
     curl -fsSL --retry 5 --retry-all-errors "${GENERIC_LOGOS_URL}" -o /tmp/generic-logos.rpm && \
     echo "${GENERIC_LOGOS_SHA256}  /tmp/generic-logos.rpm" | sha256sum --check --strict && \
     /usr/local/libexec/utah-pin-build-mtimes
@@ -333,6 +332,8 @@ ARG IMAGE_NAME=utah
 # under. Always utah; never flavored.
 ARG IMAGE_ID=utah
 ARG IMAGE_FLAVOR=main
+# Opt-in until #1379 (Fedora-signed kernel) lands: lockdown on main also drops v4l2loopback.
+ARG KERNEL_LOCKDOWN=false
 ARG IMAGE_VENDOR=projectbluefin
 ARG VERSION=testing
 ARG SHA_HEAD_SHORT=unknown
@@ -404,16 +405,27 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
 # Dakota-compatible flavors: OGC is built and asserted before NVIDIA so the
 # NVIDIA path can bind its module to the exact kernel tree it will boot.
 # v4l2loopback comes last, after the NVIDIA installer, which may remove modules
-# it takes for an earlier driver's: the base module staged by the builder stage
-# is registered and asserted, and the gaming flavors compile one for OGC. Being
-# last also makes the OGC v4l2loopback run the point where the OGC build tree
-# under /usr/src is retired: install-v4l2loopback removes it once its module is
-# verified, in this same layer, so the ~286 MiB tree never ships (#684).
+# it takes for an earlier driver's. A main build with
+# KERNEL_LOCKDOWN=true omits it because its module is unsigned; every other
+# build registers the base module, and the gaming flavors compile one for OGC.
+# Being last also makes the OGC v4l2loopback run the point where the OGC build
+# tree under /usr/src is retired: install-v4l2loopback removes it once its
+# module is verified, in this same layer, so the ~286 MiB tree never ships
+# (#684).
 # system_files/nvidia overlays the NVIDIA flavors only, after utah-install-nvidia
 # has installed the packages whose units it adjusts; system_files/shared, staged
 # in the step that copies Common's files, reaches every flavor.
+# The v4l2loopback stage's output is bind mounted rather than copied: it is two
+# files, and a COPY would be a layer of its own.
 RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages,ro \
     --mount=type=bind,from=inputs,source=/tmp/utah-nvidia,target=/tmp/utah-nvidia,ro \
+    --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopback,ro \
+    --mount=type=bind,from=inputs,source=/tmp/utah-lockdown,target=/tmp/utah-lockdown,ro \
+    case "${KERNEL_LOCKDOWN}:${IMAGE_FLAVOR}" in \
+      true:main|false:main|false:nvidia|false:gaming|false:nvidia-gaming) ;; \
+      true:*) echo "KERNEL_LOCKDOWN=true is supported only for IMAGE_FLAVOR=main" >&2; exit 2 ;; \
+      *) echo "Invalid KERNEL_LOCKDOWN/IMAGE_FLAVOR combination" >&2; exit 2 ;; \
+    esac && \
     case "${IMAGE_FLAVOR}" in \
       gaming|nvidia-gaming) /usr/local/libexec/utah-install-ogc-kernel ;; \
       main|nvidia) ;; \
@@ -424,7 +436,21 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
         cp -a /tmp/utah-nvidia/. / ;; \
       main|gaming) ;; \
     esac && \
-    /usr/local/libexec/utah-install-v4l2loopback base && \
+    case "${IMAGE_FLAVOR}" in \
+      main) case "${KERNEL_LOCKDOWN}" in \
+        true|false) ;; \
+        *) echo "KERNEL_LOCKDOWN must be true or false, got: ${KERNEL_LOCKDOWN}" >&2; exit 2 ;; \
+      esac && if [ "${KERNEL_LOCKDOWN}" = true ]; then \
+          cp -a /tmp/utah-lockdown/. / && \
+          /usr/local/libexec/utah-verify-module-signatures; \
+        else \
+          cp -a /tmp/utah-v4l2loopback/. / && \
+          /usr/local/libexec/utah-install-v4l2loopback base; \
+        fi ;; \
+      nvidia|gaming|nvidia-gaming) cp -a /tmp/utah-v4l2loopback/. / && \
+        /usr/local/libexec/utah-install-v4l2loopback base ;; \
+      *) echo "Unknown Utah image flavor: ${IMAGE_FLAVOR}" >&2; exit 2 ;; \
+    esac && \
     case "${IMAGE_FLAVOR}" in \
       gaming|nvidia-gaming) /usr/local/libexec/utah-install-v4l2loopback ogc ;; \
       main|nvidia) ;; \
