@@ -59,15 +59,9 @@ grep -qx 'IPv6_rpfilter=loose' /etc/firewalld/firewalld.conf
 # Apply Dakota's runtime desktop integrations onto common's files. Each patch
 # is guarded: already-patched is a no-op, an unrecognized upstream file fails
 # the build loudly instead of silently shipping unpatched behavior.
-# Monthly wallpaper, as Dakota's effective image has it (#1266): both month
-# units keep their links current, but the default stays common's zz0 value.
-# Dakota's common.bst repoints zz0 from 12-bluefin.xml to
-# /var/lib/ublue-os/current-bluefin.xml, and common names another month, so
-# that sed matches nothing (projectbluefin/dakota#1902) and common's per-user,
-# hemisphere-aware bluefin-dynamic-wallpaper rotator stays in charge. Fail if
-# common ever names 12-bluefin.xml: Dakota's repoint would then take effect
-# there, and Utah has to follow it. The contract fails the build if common
-# drops the file.
+# Common's per-user, hemisphere-aware wallpaper rotator handles the default.
+# Dakota's repoint only applies if Common names 12-bluefin.xml; fail if that
+# changes so the resulting difference can be reviewed (dakota#1902).
 ZZ0_OVERRIDE=/usr/share/glib-2.0/schemas/zz0-bluefin-modifications.gschema.override
 if [ -f "${ZZ0_OVERRIDE}" ]; then
     if grep -qF 'file:///usr/share/backgrounds/bluefin/12-bluefin.xml' "${ZZ0_OVERRIDE}"; then
@@ -153,17 +147,6 @@ fi
 IMAGE_INFO_SH=/usr/bin/ublue-image-info.sh
 BOOTED_IMAGE_BIN=/usr/libexec/ublue-booted-image
 if [ -f "${IMAGE_INFO_SH}" ]; then
-    # Common's legacy lock glyph probes rpm-ostree, which Hummingbird does
-    # not ship. It is not a bootc signature check; omit the whole glyph block
-    # rather than hide its stderr or imply the image is unlocked (#931).
-    # Common ships it bare or wrapped in a `command -v rpm-ostree` guard;
-    # strip either form. Both deletions are safe to repeat.
-    sed -i -e '/^if command -v rpm-ostree >\/dev\/null 2>&1; then$/,/^fi$/d' \
-        -e '/^if \[\[ "$(rpm-ostree status --booted)" =~ "signed" \]\]; then$/,/^fi$/d' "${IMAGE_INFO_SH}"
-    if grep -v '^[[:space:]]*#' "${IMAGE_INFO_SH}" | grep -qF 'rpm-ostree'; then
-        echo "ERROR: ${IMAGE_INFO_SH} changed upstream -- re-fit the rpm-ostree removal" >&2
-        exit 1
-    fi
     if ! grep -qF "${BOOTED_IMAGE_BIN}" "${IMAGE_INFO_SH}" \
         || [ ! -x "${BOOTED_IMAGE_BIN}" ] \
         || ! grep -qF '/run/ublue-os/booted-image' "${BOOTED_IMAGE_BIN}"; then

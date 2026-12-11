@@ -99,7 +99,6 @@ class InventoryTests(unittest.TestCase):
             "iso/scripts/live-kernel.py",
             "iso/scripts/luks-unlock.py",
             "scripts/build-gnome-extensions.sh",
-            "system_files/shared/usr/libexec/bluefin-wallpaper-month-sync",
         ):
             self.assertIn(missed, covered)
 

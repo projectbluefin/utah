@@ -76,14 +76,12 @@ class ServiceMaskParityTests(unittest.TestCase):
         # projectbluefin/utah#99: an installed unit that never started. #19: the
         # first-boot Flatpak, setup, update and Tailscale units need an
         # enablement policy too. #675, #1265: Dakota's first-boot date and
-        # booted-image units. #1266: Dakota's monthly-wallpaper units.
+        # booted-image units.
         enabled = self.contract_services()["enabled"]
         for unit in (
             "gdm.service",
-            "ublue-wallpaper-month.service",
             "flatpak-preinstall.service",
             "ublue-system-setup.service",
-            "bluefin-wallpaper-month.service",
             "projectbluefin-countme.timer",
             "uupd.timer",
             "accounts-daemon.service",
