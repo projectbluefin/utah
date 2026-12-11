@@ -3,7 +3,7 @@
 # (#1231). Utah edits: file-issue, confirm and verify point at
 # projectbluefin/utah, which has no issue forms; toggle-user-motd and
 # check-local-overrides are Common's (projectbluefin/common 0033d4530aee).
-# Utah-specific behaviour lives in 60-custom.just, which overrides recipes here.
+# Utah-specific behaviour lives in 90-distro.just, which overrides recipes here.
 # These are convenience shortcuts, they should not be specific to a desktop, aimed to be rather generic things for both Aurora and Bluefin
 
 uid := `id -u`
