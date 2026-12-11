@@ -17,7 +17,7 @@ ARG BREW_IMAGE_SHA=sha256:24e334c634da33caac0b4e740780477195a1ef23651810edd89e3d
 # wait on a Common release. It is the multi-arch index digest: the contents are
 # architecture-independent. Renovate keeps it current like the pins above.
 ARG WALLPAPERS_IMAGE=ghcr.io/projectbluefin/bluefin-wallpapers-gnome
-ARG WALLPAPERS_IMAGE_SHA=sha256:71c7a339a6355bb7f8fe9a58a7c104ae9890578a94d5913440434c6d8ae9abc0
+ARG WALLPAPERS_IMAGE_SHA=sha256:d2318948caca9e381e7c2210f36b97d71b08622ece60c767605a8e76c6cfcff7
 # Generic shell for the throwaway artwork stage: Red Hat Hardened Images'
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key
