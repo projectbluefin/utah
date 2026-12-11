@@ -127,7 +127,6 @@ files = [
   "/etc/dconf/profile/user",
   "/etc/dconf/db/distro.d/01-bluefin-folders",
   "/etc/dconf/db/distro.d/02-bluefin-keybindings",
-  "/etc/dconf/db/distro.d/03-bluefin-ptyxis-palette",
   "/etc/dconf/db/distro.d/04-bluefin-custom-command-menu",
   # Dakota's extension defaults and keybindings (dakota-config-custom-command-menu-dconf).
   "/etc/dconf/db/distro.d/06-dakota-keybindings",
@@ -184,6 +183,10 @@ files = [
   # Common's countme unit carries the start limits (#741) Utah once added by
   # drop-in; file_contains below fails the build if Common drops them.
   "/usr/lib/systemd/system/projectbluefin-countme.service",
+  # Common's first-boot Flatpak unit, which Utah's drop-in extends. Its
+  # background ordering and idle I/O priority (common#1812) are asserted by
+  # file_contains below.
+  "/usr/lib/systemd/system/flatpak-preinstall.service",
   "/etc/skel/.config/ghostty/config.ghostty",
   # Dakota's key remapper and its uinput helper (#1222): kanata's opt-in unit
   # and preset, and ydotool's uinput udev rule and modules-load drop-in.
@@ -262,9 +265,6 @@ files = [
   # tests/test_upgrades_keep_home_paths_working.py.
   "/usr/libexec/bluefin-migrate-var-home-passwd",
   "/usr/lib/systemd/system/bluefin-migrate-var-home-passwd.service",
-  # Skips gpt-auto's ESP automount over ostree's /boot, which drops staged
-  # updates at shutdown (bootc-dev/bootc#2622); stopgap until ostree 2026.7.
-  "/usr/lib/systemd/system/boot.automount.d/40-utah-ostree.conf",
   "/usr/lib/systemd/system-preset/80-bluefin-migrate-var-home-passwd.preset",
   # Dakota's devmode helper behind `ujust setup-virtualization` (#1232).
   "/usr/libexec/dakota-devmode",
@@ -380,6 +380,10 @@ files = [
 "/usr/lib/systemd/system/projectbluefin-countme.service" = [
   "StartLimitBurst=20",
   "StartLimitIntervalSec=120",
+]
+"/usr/lib/systemd/system/flatpak-preinstall.service" = [
+  "DefaultDependencies=no",
+  "IOSchedulingClass=idle",
 ]
 "/etc/profile.d/bluefin-shell-defaults.sh" = [
   ": \"${BLUEFIN_SHELL_ENABLE_MOTD:=0}\"",
@@ -539,9 +543,6 @@ files = [
   "/usr/share/flatpak/preinstall.d/ghostty.preinstall",
   # Spacebar file previews in Files (Sushi), from Flathub (#1015).
   "/usr/share/flatpak/preinstall.d/nautilus-previewer.preinstall",
-  # BudsLink backs the default-enabled BudsLink-Companion extension
-  # (dakota-config-flatpak-apps: Dakota's files/oci/bluefin-flatpak/preinstall.d/).
-  "/usr/share/flatpak/preinstall.d/io.github.maniacx.BudsLink.preinstall",
   "/etc/flatpak/remotes.d/tuna-os.flatpakrepo",
   "/usr/share/ublue-os/privileged-setup.hooks.d/99-flatpaks.sh",
   "/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile",
@@ -576,7 +577,6 @@ apps = [
   "org.gnome.NautilusPreviewer",
   "org.gnome.Papers",
   "org.gnome.Showtime",
-  "org.gnome.SimpleScan",
   "org.gnome.Snapshot",
   "org.gnome.Decibels",
   "org.gnome.TextEditor",
@@ -587,9 +587,6 @@ apps = [
   "org.gtk.Gtk3theme.adw-gtk3",
   "org.gtk.Gtk3theme.adw-gtk3-dark",
   "org.mozilla.firefox",
-  # Not in common's Brewfile: configure-services.sh appends it, as Dakota does
-  # (projectbluefin/dakota elements/bluefin/common.bst).
-  "io.github.maniacx.BudsLink",
 ]
 
 # Software decoders that must load, not merely be installed (#1116). Utah's
@@ -604,10 +601,10 @@ decoders = ["openh264dec", "dav1ddec"]
 # Every [section] in schema_dir/*.gschema.override must name a schema some
 # *.gschema.xml there declares. glib-compile-schemas drops a section for a
 # missing schema without a message or a failing exit: common's
-# [org.gnome.shell.extensions.dash-to-dock] (disable-overview-on-startup=true)
-# and two blur-my-shell sections were lost that way while the extensions kept
-# their schemas in their own directories, so GNOME opened the Activities
-# overview at login. A second file declaring a schema id fails here too.
+# [org.gnome.shell.extensions.dash-to-dock] and two blur-my-shell sections
+# were lost that way, with no error, while the extensions kept their schemas
+# in their own directories. A second file declaring a schema id fails here
+# too.
 [gsettings]
 schema_dir = "/usr/share/glib-2.0/schemas"
 
@@ -625,14 +622,13 @@ schema_dir = "/usr/share/glib-2.0/schemas"
 
 # Effective values `gsettings get SCHEMA KEY` must print in the composed image.
 [gsettings.values]
-"org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup" = "true"
 # GTK3 reads gtk-theme, not color-scheme; ublue-gtk3-theme-sync.service keeps
 # it on the matching adw-gtk3 variant (#1342).
 "org.gnome.desktop.interface gtk-theme" = "'adw-gtk3'"
 # Default-enabled extensions are exactly Dakota's set, in Dakota's order
 # (projectbluefin/dakota elements/bluefin/shell-extensions/disable-ext-validator.bst).
 # Utah's other bundled extensions stay installed but opt-in.
-"org.gnome.shell enabled-extensions" = "['caffeine@patapon.info', 'appindicatorsupport@rgcjonas.gmail.com', 'bazaar-integration@kolunmi.github.io', 'blur-my-shell@aunetx', 'dash-to-dock@micxgx.gmail.com', 'fuzzy-application-search@mkhl.codeberg.page', 'gradia-integration@alexandervanhee.github.io', 'gsconnect@andyholmes.github.io', 'custom-command-list@storageb.github.com', 'BudsLink-Companion@maniacx.github.com', 'tilingshell@ferrarodomenico.com']"
+"org.gnome.shell enabled-extensions" = "['caffeine@patapon.info', 'appindicatorsupport@rgcjonas.gmail.com', 'bazaar-integration@kolunmi.github.io', 'blur-my-shell@aunetx', 'dash-to-dock@micxgx.gmail.com', 'fuzzy-application-search@mkhl.codeberg.page', 'gradia-integration@alexandervanhee.github.io', 'gsconnect@andyholmes.github.io', 'custom-command-list@storageb.github.com', 'tilingshell@ferrarodomenico.com']"
 
 # Policy modules the image build loads (Containerfile, semodule -n -i), checked
 # with `semodule -l`. The store is on read-only /usr once booted (#551), so a
@@ -835,14 +831,14 @@ disabled = [
   # iscsi.service is not listed: Fedora's [Install] section holds only
   # Also=iscsi-starter.service, so `systemctl is-enabled` reports it as
   # "indirect" whatever the preset says. iscsi-starter.service is the unit
-  # that starts it at boot, and it is asserted below.
+  # that starts it at boot, and it is asserted below. iscsiuio.service and
+  # .socket are not listed either: Fedora builds the -iscsiuio subpackage
+  # only below RHEL 11, so the factory no longer publishes it (#1946).
   "iscsi-init.service",
   "iscsi-starter.service",
   "iscsi-onboot.service",
   "iscsid.service",
   "iscsid.socket",
-  "iscsiuio.service",
-  "iscsiuio.socket",
   "isnsd.service",
   # Enable-by-default must not reach these (#1233): authselect-first-boot
   # would reset the build's authselect features on first boot, livesys is

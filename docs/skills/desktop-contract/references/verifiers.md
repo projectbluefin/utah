@@ -26,11 +26,21 @@ or a CI artifact can be checked after the fact (recipe comment, `Justfile`,
 - **Off-image** — `verify-desktop-contract.py --check` validates the contract
   TOML itself in source-only CI and is part of `just check`; it asserts
   nothing about any image.
+- **Preflight (`just check-repos`)** — `verify-desktop-contract.py
+  --compare-flatpaks BREWFILE contracts/bluefin-desktop.toml` runs the same
+  strict ordered equality against Common's
+  `/system_files/bluefin/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile`
+  (copied out of the pinned `COMMON_IMAGE_REF` with `podman create` +
+  `podman cp`) after applying Utah's `configure-services.sh` appends
+  (`UTAH_FLATPAK_APPENDS`, empty since BudsLink was dropped in #1950). A Common digest bump whose app list differs
+  from `[flatpak].apps` fails here with the exact `missing:` / `extra:` diff
+  before any flavor build starts (#1921).
 
 ## Verification
 
 ```bash
 python3 scripts/verify-desktop-contract.py --check contracts/bluefin-desktop.toml
+python3 scripts/verify-desktop-contract.py --compare-flatpaks <common-brewfile> contracts/bluefin-desktop.toml
 python3 scripts/verify-gnome-extensions.py --source
 just check-desktop-contract localhost/utah:testing  # requires a locally built image
 ```

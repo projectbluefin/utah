@@ -118,11 +118,11 @@ that has QEMU. The offline tests are
 
 CI runs it as the `upgrade-lifecycle` job of `post-testing-e2e.yml`: A is the
 digest `:testing` points at, B the digest under test, evidence uploaded as the
-`upgrade-lifecycle` artifact. It is evidence only (the step is
-`continue-on-error`, so a red result never disables the infra auto-rerun of
-the real gates) and not in `promote-to-testing`'s needs: a `:testing` that still drops staged updates
-fails every A -> B, which would freeze promotion. Make it a gate once
-`:testing` carries the `/boot` fix, dropping `continue-on-error` in the same change.
+`upgrade-lifecycle` artifact. It gates promotion (`promote-to-testing` needs
+it) since `:testing` carried the `/boot` fix. When it goes red, read the
+evidence's failed stage: `staged-deployment-lost` and `home-paths` are image
+regressions, `infra` is the runner or QEMU. A re-run after promotion has
+already moved `:testing` to B passes with a warning and no evidence.
 
 ## Composing with local packages
 
@@ -197,10 +197,5 @@ gnome-initial-setup, `bootc switch` and `rollback`), its installed-system
 checks (`iso/scripts/e2e-services.sh` and the others it runs in the guest:
 [installed-system checks](local-testing/references/image-installer.md#installed-system-checks-ported-from-the-fisherman-harness))
 and gotchas: [image-installer](local-testing/references/image-installer.md).
-When the installer test cannot read the startup overview state, its log
-includes the last 100 lines of the user session journal. Check those lines
-and `evidence/overview-<phase>.txt` to distinguish a slow runner from a
-desktop or extension stall; the 20-second poll does not diagnose the cause.
-
 A candidate in CI: dispatch `build.yml` with `contract_only` and `review_vm`
 ([review VM](local-testing/references/iso-review.md)).

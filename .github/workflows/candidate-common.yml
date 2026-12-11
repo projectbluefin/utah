@@ -15,7 +15,7 @@ jobs:
     if: github.repository == 'projectbluefin/utah' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
-    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@77f7875f1b510aa8b1c8c9e1df3ed2fa4cb41153 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@6f33e16bf3ba4e35d152b869777b5cea96951e2c # v1
     with:
       mode: fail
 
@@ -107,6 +107,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # The candidate image is published to ghcr for the install test and the
+      # testsuite to pull, so it carries a keyless signature like every other
+      # published digest here (#1726).
+      id-token: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.source.outputs.matrix) }}
@@ -117,6 +121,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: common-local-layer
@@ -246,6 +252,11 @@ jobs:
           trap 'rm -rf "$auth"' EXIT
           export REGISTRY_AUTH_FILE="$auth/auth.json"
           echo "$GH_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # cosign reads the Docker keychain, not podman's REGISTRY_AUTH_FILE.
+          # The formats are identical, so one login serves both tools; without
+          # this the image pushes and cosign sign fails UNAUTHORIZED.
+          export DOCKER_CONFIG="$auth"
+          cp "$REGISTRY_AUTH_FILE" "$DOCKER_CONFIG/config.json"
           ref=$(cat evidence/publish-ref.txt)
           skopeo list-tags "docker://${ref%:*}" > evidence/registry-tags.json
           jq -e --arg tag "${ref##*:}" '.Tags | index($tag) == null' evidence/registry-tags.json
@@ -255,6 +266,10 @@ jobs:
           test "$digest" = "sha256:$(cut -d ' ' -f1 evidence/payload-manifest.sha256)"
           exact="${ref%:*}@$digest"
           test "$(skopeo inspect --format '{{.Digest}}' "docker://$exact")" = "$digest"
+          cosign sign --yes "$exact"
+          cosign verify "$exact" \
+            --certificate-identity "https://github.com/projectbluefin/utah/.github/workflows/candidate-common.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
           jq -n --arg flavor "$FLAVOR" --arg digest "$digest" --arg ref "$exact" '{flavor:$flavor,digest:$digest,ref:$ref}' > evidence/candidate-image.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -317,10 +332,10 @@ jobs:
     # The reviewed testsuite v1 commit, the one post-testing-e2e.yml runs: this
     # job holds packages: write, so it must never call unmerged testsuite code.
     # Renovate moves the uses: digest and test_ref together.
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@ce39832d49b0324c9b8bb0b0a3cb5d2a5905c0bc # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@169ee2df131f9fbb551709b00b5885b665172a2e # v1
     with:
       image: ${{ matrix.ref }}
       compose_image: false
       suites: ${{ matrix.suites }}
       test_repository: projectbluefin/testsuite
-      test_ref: ce39832d49b0324c9b8bb0b0a3cb5d2a5905c0bc # v1
+      test_ref: 169ee2df131f9fbb551709b00b5885b665172a2e # v1

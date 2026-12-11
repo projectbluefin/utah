@@ -5,7 +5,8 @@ The GNOME OS-style install path of
 path since the fisherman live ISO was removed (#1569). Post-Testing E2E's
 `gnome-setup` job runs this workflow on every tested digest and
 `promote-to-testing` needs it; `publish-installer.yml` publishes the medium
-without the CI debug kargs. Tracking issue: #1403. History: spike #1399.
+without the CI debug kargs and signs the digest it pushes (#1726). Tracking
+issue: #1403. History: spike #1399.
 
 ## What it builds
 
@@ -94,8 +95,7 @@ medium only, artifact `image-installer-<image>-unencrypted`); the
 Post-Testing gate (`workflow_call`) runs only the encrypted leg.
 
 The GUI harness waits up to 300 seconds for any recognized setup page before
-sending Esc (the live session must not start in the overview:
-`check_no_startup_overview`), settling for three seconds, and maximizing
+sending Esc (to leave the Activities overview GNOME opens at login), settling for three seconds, and maximizing
 the installer window. Keep this startup budget separate from the page loop's
 shorter unknown-page timeout: an empty accessibility snapshot during slow
 application startup must not trigger clicks against fallback window offsets.
@@ -362,7 +362,7 @@ goes):
 | Unprivileged user namespaces (Flatpak sandboxes), `gnome-rounded-blur` installed and `-devel` absent | `unshare` as the user; `rounded_blur_problems` | yes | |
 | CountMe: timer enabled and active, a mocked report names `utah/<flavor>:`, the opt-out marker stops the service | `iso/scripts/verify-countme-runtime.sh` in the guest | yes | |
 | GNOME extensions (`EXTENSIONS`, gsconnect) reach ACTIVE within two minutes | `iso/scripts/extension-state.sh` | yes | |
-| fastfetch in a terminal, read back by tesseract, and that frame differs from the clean desktop's. The shell left open afterwards is `bash --norc`: Bluefin's uwelcome banner otherwise scrolls fastfetch's kernel/desktop/shell lines out of the window and the OCR gate fails on a correct desktop (run 45858480299) | `vte_term.py` + `iso/scripts/fastfetch-ocr-match.sh` | yes | |
+| fastfetch in a terminal, read back by tesseract, and that frame differs from the clean desktop's. The shell left open afterwards is `bash --norc`: Bluefin's uwelcome banner otherwise scrolls fastfetch's kernel/desktop/shell lines out of the window and the OCR gate fails on a correct desktop (run 45858480299). Each shot is read in three page segmentation modes (`FASTFETCH_OCR_MODES`: default, `--psm 6`, `--psm 11`) before the next: the default read left the `UTAH-E2E-FASTFETCH` line under fastfetch's colour blocks out entirely on screenshots that showed it (run 48075493839, #1979), and `--psm 6` read it | `vte_term.py` + `iso/scripts/fastfetch-ocr-match.sh` | yes | |
 | System Flathub remote configured | `flathub_configured` | yes | yes |
 | Setup units ran, every `[services]` unit of the installed contract still enabled and not failed | `iso/scripts/e2e-services.sh` `verify_setup_state` + `scripts/verify-desktop-contract.py`, in the guest as the user | yes | yes |
 
@@ -444,6 +444,41 @@ sudo bash iso/raw/build-hybrid-iso.sh output/medium.raw output/medium.iso
 
 Without `UTAH_RAW_LIVE_KARGS=utah.live.debug` the live user has no
 password and there is no sshd. The ISO needs Secure Boot off.
+
+### Publishing and verifying
+
+`publish-installer.yml` (weekly Monday 09:41 UTC, dispatch from `main`)
+publishes the same medium to `ghcr.io/projectbluefin/<image>-installer` as an
+OCI artifact: `medium.zst` compressed `zstd -19 --long=31` plus
+`medium.zst.sha256`, pushed by oras to a `staging` tag. It signs the digest
+oras reported with keyless `cosign sign` (the job holds `packages: write` and
+`id-token: write`) and verifies the signature against
+`publish-installer.yml@refs/heads/main`. Only after that verification passes
+does it move the documented `testing` and `testing-YYYYMMDD` tags to the same
+digest, so a failed sign or verify leaves neither tag pointing at an unsigned
+medium (#1726). The run refuses any ref but `refs/heads/main`: that identity
+is what the README's verify command checks, so publishing from another branch
+would produce a medium no documented command can vouch for.
+
+A consumer verifies before pulling, because the checksum travels inside the
+artifact it is meant to vouch for:
+
+```bash
+# Resolve the tag once; verify and pull that digest, so a tag moved between the
+# two commands cannot swap the artifact after the signature was checked.
+ref=ghcr.io/projectbluefin/utah-installer@$(oras resolve ghcr.io/projectbluefin/utah-installer:testing)
+cosign verify "$ref" \
+  --certificate-identity https://github.com/projectbluefin/utah/.github/workflows/publish-installer.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+oras pull "$ref"
+sha256sum -c medium.zst.sha256
+zstd -dc --long=31 medium.zst | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+`scripts/check-signed-publish.py` in `just check` fails a workflow job that
+publishes without granting `id-token: write` and signing in that same job, so
+the next publishing step cannot land unsigned
+(`.github/signed-publish-allowlist.txt` holds the exceptions, with reasons).
 
 ### Try it in a VM
 

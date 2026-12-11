@@ -32,7 +32,7 @@ jobs:
 
   promote:
     needs: variants
-    uses: projectbluefin/actions/.github/workflows/reusable-promote-squash.yml@77f7875f1b510aa8b1c8c9e1df3ed2fa4cb41153 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-promote-squash.yml@6f33e16bf3ba4e35d152b869777b5cea96951e2c # v1
     with:
       registry: ghcr.io/${{ github.repository_owner }}
       variants: ${{ needs.variants.outputs.list }}

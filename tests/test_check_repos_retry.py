@@ -24,9 +24,12 @@ does rather than about the text of the recipe.
 
 from __future__ import annotations
 
+import re
 import subprocess
+import sys
 import tempfile
 import textwrap
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -36,10 +39,45 @@ RECIPE = "check-repos"
 
 STUB_PYTHON3 = """#!/usr/bin/env bash
 if [ "$1" = "scripts/check-retag-names.py" ]; then exit 0; fi
+if [ "$1" = "scripts/verify-desktop-contract.py" ]; then
+  if [ "${REAL_COMPARE:-0}" = "1" ]; then
+    exec "$REAL_PYTHON3" "$@"
+  fi
+  exit "${COMPARE_CODE:-0}"
+fi
 printf '%s\\n' "$*" >> "$CALLS"
 attempt=$(wc -l < "$CALLS")
 code=$(sed -n "${attempt}p" "$CODES")
 exit "${code:-0}"
+"""
+
+STUB_PODMAN = """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$PODMAN_CALLS"
+case "$1" in
+  create)
+    count=$(grep -c '^create ' "$PODMAN_CALLS")
+    code=$(sed -n "${count}p" "$PODMAN_CREATE_CODES")
+    code="${code:-0}"
+    if [ "$code" -eq 0 ]; then
+      echo "fake-common-cid"
+    fi
+    exit "$code"
+    ;;
+  cp)
+    code="${PODMAN_CP_CODE:-0}"
+    if [ "$code" -eq 0 ]; then
+      cp "$FIXTURE_BREWFILE" "$3"
+    fi
+    exit "$code"
+    ;;
+  rm)
+    exit 0
+    ;;
+  *)
+    echo "unexpected podman subcommand: $*" >&2
+    exit 99
+    ;;
+esac
 """
 
 STUB_SLEEP = """#!/usr/bin/env bash
@@ -74,27 +112,42 @@ def recipe_body(name: str) -> str:
     return text
 
 
-class CheckReposRetry(unittest.TestCase):
-    def run_recipe(self, exit_codes: list[int]) -> tuple[int, list[str], int]:
-        """Run the recipe with `python3` yielding `exit_codes` in order.
-
-        Returns (recipe exit status, python3 argument lines, sleep invocations).
-        """
+class CheckReposBase(unittest.TestCase):
+    def execute_recipe(
+        self,
+        exit_codes: list[int],
+        *,
+        brewfile_text: str = "",
+        real_compare: bool = False,
+        podman_create_codes: list[int] | None = None,
+        podman_cp_code: int = 0,
+    ) -> tuple[subprocess.CompletedProcess[str], list[str], list[str], int]:
+        """Run the recipe with `python3`, `podman` and `sleep` stubbed."""
         with tempfile.TemporaryDirectory(prefix="utah-check-repos-") as tmp:
             scratch = Path(tmp)
             stub_dir = scratch / "bin"
             stub_dir.mkdir()
-            for name, source in (("python3", STUB_PYTHON3), ("sleep", STUB_SLEEP)):
+            for name, source in (
+                ("python3", STUB_PYTHON3),
+                ("podman", STUB_PODMAN),
+                ("sleep", STUB_SLEEP),
+            ):
                 stub = stub_dir / name
                 stub.write_text(source)
                 stub.chmod(0o755)
 
             calls = scratch / "calls"
+            podman_calls = scratch / "podman_calls"
             sleeps = scratch / "sleeps"
             codes = scratch / "codes"
+            create_codes = scratch / "podman_create_codes"
+            fixture_brewfile = scratch / "fixture.Brewfile"
             calls.touch()
+            podman_calls.touch()
             sleeps.touch()
             codes.write_text("".join(f"{code}\n" for code in exit_codes))
+            create_codes.write_text("".join(f"{code}\n" for code in (podman_create_codes or [0])))
+            fixture_brewfile.write_text(brewfile_text)
 
             script = scratch / "recipe.sh"
             script.write_text(recipe_body(RECIPE))
@@ -107,11 +160,18 @@ class CheckReposRetry(unittest.TestCase):
                 env={
                     "PATH": f"{stub_dir}:/usr/bin:/bin",
                     "CALLS": str(calls),
+                    "PODMAN_CALLS": str(podman_calls),
                     "SLEEPS": str(sleeps),
                     "CODES": str(codes),
+                    "PODMAN_CREATE_CODES": str(create_codes),
+                    "PODMAN_CP_CODE": str(podman_cp_code),
+                    "FIXTURE_BREWFILE": str(fixture_brewfile),
+                    "REAL_COMPARE": "1" if real_compare else "0",
+                    "REAL_PYTHON3": sys.executable,
                 },
             )
             invoked = calls.read_text().splitlines()
+            podman_invoked = podman_calls.read_text().splitlines()
             naps = len(sleeps.read_text().splitlines())
 
         for line in invoked:
@@ -119,6 +179,16 @@ class CheckReposRetry(unittest.TestCase):
                 "scripts/check-repo-availability.py", line,
                 "the recipe must retry the availability gate itself",
             )
+        return result, invoked, podman_invoked, naps
+
+
+class CheckReposRetry(CheckReposBase):
+    def run_recipe(self, exit_codes: list[int]) -> tuple[int, list[str], int]:
+        """Run the recipe with `python3` yielding `exit_codes` in order.
+
+        Returns (recipe exit status, python3 argument lines, sleep invocations).
+        """
+        result, invoked, _, naps = self.execute_recipe(exit_codes)
         return result.returncode, invoked, naps
 
     def test_success_runs_each_gate_exactly_once(self):
@@ -179,6 +249,94 @@ class CheckReposRetry(unittest.TestCase):
         status, calls, _ = self.run_recipe([125, 3])
         self.assertEqual(status, 3)
         self.assertEqual(len(calls), 2)
+
+
+class CheckReposCommonFlatpaks(CheckReposBase):
+    """`just check-repos` compares the pinned Common image's Brewfile against
+    contracts/bluefin-desktop.toml before any flavor build runs (#1921).
+    """
+
+    def pinned_common_ref(self) -> str:
+        args = dict(
+            re.findall(r"^ARG ([A-Z_]+)=(\S+)$", (ROOT / "Containerfile").read_text(), re.M)
+        )
+        return f"{args['COMMON_IMAGE']}@{args['COMMON_IMAGE_SHA']}"
+
+    def matching_common_apps(self) -> list[str]:
+        apps = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())["flatpak"]["apps"]
+        return list(apps)
+
+    def test_extracts_pinned_common_brewfile_and_cleans_up_container(self):
+        brewfile = "".join(f'flatpak "{app}"\n' for app in self.matching_common_apps())
+        result, calls, podman_calls, naps = self.execute_recipe(
+            [0], brewfile_text=brewfile, real_compare=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(naps, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(podman_calls[0], f"create {self.pinned_common_ref()} true")
+        self.assertIn(
+            "fake-common-cid:/system_files/bluefin/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile",
+            podman_calls[1],
+        )
+        self.assertEqual(podman_calls[2], "rm -f fake-common-cid")
+
+    def test_common_brewfile_drop_fails_before_repo_availability(self):
+        apps = self.matching_common_apps()
+        dropped = apps[-1]
+        brewfile = "".join(f'flatpak "{app}"\n' for app in apps[:-1])
+        result, calls, podman_calls, naps = self.execute_recipe(
+            [0], brewfile_text=brewfile, real_compare=True
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"missing: {dropped}; extra: none", result.stderr)
+        self.assertEqual(naps, 0)
+        self.assertEqual(calls, [], "a Common Flatpak mismatch must stop before dnf resolution")
+        self.assertIn("rm -f fake-common-cid", podman_calls)
+
+    def test_common_brewfile_addition_fails_before_repo_availability(self):
+        apps = self.matching_common_apps()
+        extra = "org.gnome.SimpleScan"
+        brewfile = "".join(f'flatpak "{app}"\n' for app in apps + [extra])
+        result, calls, podman_calls, naps = self.execute_recipe(
+            [0], brewfile_text=brewfile, real_compare=True
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"missing: none; extra: {extra}", result.stderr)
+        self.assertEqual(naps, 0)
+        self.assertEqual(calls, [], "a Common Flatpak mismatch must stop before dnf resolution")
+        self.assertIn("rm -f fake-common-cid", podman_calls)
+
+    def test_common_podman_create_engine_failure_is_retried(self):
+        brewfile = "".join(f'flatpak "{app}"\n' for app in self.matching_common_apps())
+        result, calls, podman_calls, naps = self.execute_recipe(
+            [0],
+            brewfile_text=brewfile,
+            real_compare=True,
+            podman_create_codes=[125, 0],
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(naps, 1)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(sum(1 for c in podman_calls if c.startswith("create ")), 2)
+
+    def test_common_podman_create_gives_up_after_three_attempts(self):
+        result, calls, podman_calls, naps = self.execute_recipe(
+            [0], podman_create_codes=[125, 125, 125]
+        )
+        self.assertEqual(result.returncode, 125)
+        self.assertEqual(naps, 2)
+        self.assertEqual(calls, [])
+        self.assertEqual(sum(1 for c in podman_calls if c.startswith("create ")), 3)
+
+    def test_common_podman_cp_failure_cleans_up_and_is_not_retried(self):
+        result, calls, podman_calls, naps = self.execute_recipe(
+            [0], podman_cp_code=125
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(naps, 0)
+        self.assertEqual(calls, [])
+        self.assertIn("rm -f fake-common-cid", podman_calls)
 
 
 if __name__ == "__main__":

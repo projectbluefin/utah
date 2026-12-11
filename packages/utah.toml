@@ -188,6 +188,10 @@ packages = [
     "intel-mediasdk",
     "intel-vpl-gpu-rt",
     "libvpl",
+    # ostree 2026.7 carries the /boot finalize fix (ostreedev/ostree#3690,
+    # bootc-dev/bootc#2622); Hummingbird still ships 2026.4 (#1853).
+    "ostree",
+    "ostree-libs",
     # Explicitly install the published FFmpeg runtime closure and assert its
     # factory identity below (#12). These are still the curated -free builds:
     # keep OpenH264 until the factory publishes native H.264/HEVC decoders.
@@ -217,13 +221,14 @@ packages = [
     # Mozc and Unikey engines: removing them would drop existing language support.
     # The pinned factory supplies Anthy's dictionary tool (kasumi-unicode),
     # Typing Booster's emoji data (cldr-emoji-annotation), and its separate
-    # emoji-picker subpackage.
-    # Rime still needs brise; see [unavailable].
+    # emoji-picker subpackage. Rime's brise dependency resolves on the pinned
+    # inputs since the 086e0f8 factory digest.
     "anthy-unicode",
     "ibus-anthy",
     "fcitx5-gtk",
     "ibus-hangul",
     "ibus-libpinyin",
+    "ibus-rime",
     "ibus-typing-booster",
     "emoji-picker",
     "libhangul",
@@ -449,7 +454,6 @@ packages = [
     "dakota-config-composefs-loop-udisks-ignore",
     "dakota-config-custom-command-menu-dconf",
     "dakota-config-firstboot-date",
-    "dakota-config-flatpak-apps",
     "dakota-config-kexec-disable",
     "dakota-config-network",
     "dakota-config-ntsync-modules-load",
@@ -923,10 +927,10 @@ packages = [
 #   Tracked by #35 and utah-packages#112.
 #
 # anaconda-live, slitherer
-#   Utah's ISO uses bootc-installer. Both alternative installer packages need
-#   anaconda-webui, which the factory excludes because Cockpit authentication
-#   needs a working GHmac backend in Hummingbird's GLib. Slitherer also lacks
-#   its Qt WebEngine dependency closure. Match the factory's installer policy
+#   Utah installs with gnome-setup (#1569). Both alternative installer
+#   packages need anaconda-webui, which the factory excludes because Cockpit
+#   authentication needs a working GHmac backend in Hummingbird's GLib.
+#   Slitherer also lacks its Qt WebEngine dependency closure. Match the factory's installer policy
 #   until that path is supported; tracked by #83.
 #
 # grub2-efi-x64-cdboot
@@ -938,19 +942,12 @@ packages = [
 #   it (it is Bluefin parity). Returns when utah-packages#238 publishes a grub2
 #   built with efi_vendor=fedora. Tracked by #253.
 #
-# ibus-rime
-#   The factory builds Dakota's Rime engine, but it requires brise, which
-#   neither enabled repository provides. Move it into [parity] once the
-#   pinned repositories can resolve it.
-#   Tracked by #1256.
-#
 # pipewire-libs-extra is supplied by the pinned September 10 factory candidate
 # and returns to the install contract (#35).
 packages = [
     "grub2-efi-x64-cdboot",
     "anaconda-live",
     "firefox",
-    "ibus-rime",
     "slitherer",
 ]
 
@@ -1098,6 +1095,9 @@ parity = [
     "libva-intel-media-driver",
     "intel-mediasdk",
     "intel-vpl-gpu-rt",
+    # ostree 2026.7 from the factory, so staged updates survive shutdown (#1853).
+    "ostree",
+    "ostree-libs",
     # The command and all seven FFmpeg libraries must remain factory builds.
     "ffmpeg-free",
     "libavcodec-free",
@@ -1123,7 +1123,6 @@ parity = [
     "dakota-config-composefs-loop-udisks-ignore",
     "dakota-config-custom-command-menu-dconf",
     "dakota-config-firstboot-date",
-    "dakota-config-flatpak-apps",
     "dakota-config-kexec-disable",
     "dakota-config-network",
     "dakota-config-ntsync-modules-load",

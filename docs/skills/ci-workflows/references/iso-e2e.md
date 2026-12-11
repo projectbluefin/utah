@@ -70,12 +70,13 @@ gnome-setup), and the applications the accessibility bus lists. The whole
 boot's journal is still saved as `journal-failure.txt`.
 
 `promote-to-testing` needs `gnome-setup` and `testsuite` for every flavor
-(#1329, #1569): a red or skipped leg skips it, so nothing is recorded and no
-tag moves. Then it runs the ratchet described next. The job switches to an
-earlier digest rather than upgrading from the previous `:testing`. The
-`upgrade-lifecycle` job covers that direction (`:testing` -> tested digest,
-then rollback) as evidence only: its step is `continue-on-error` and it is not
-in `promote-to-testing`'s needs.
+(#1329, #1569) and `upgrade-lifecycle`: a red or skipped leg skips it, so
+nothing is recorded and no tag moves. Then it runs the ratchet described next.
+The ratchet switches to an earlier digest rather than upgrading from the
+previous `:testing`; `upgrade-lifecycle` covers that direction (`:testing` ->
+tested digest, then rollback). A lifecycle failure matches no
+`scripts/e2e-infra-rerun.py` signature, so it is never retried automatically;
+add one only with a run that shows the flake.
 
 Every network step in the workflow (checkout, apt, GHCR login and pulls)
 carries its own `timeout-minutes`, so a wedged mirror or registry fails as a
@@ -189,8 +190,10 @@ the main flavor's `image-installer-utah` artifact (every stage's screenshot and
 evidence), writes `provenance.json` (source commit, E2E run, image) and
 force-pushes it as the single commit of the orphan `verification` branch, so
 screenshots never accumulate in `main`'s history. It then proposes a README
-PR (`scripts/update-e2e-readme.py`) whose evidence block shows
-`14-first-boot-desktop.png`, pinned to that commit. The job token only pushes
+PR (`scripts/update-e2e-readme.py`) whose evidence block shows the first
+boot's `14-first-boot-fastfetch.png`, pinned to that commit and served from
+`raw.githubusercontent.com` (`github.com/<repo>/raw/<sha>` answers 504 for the
+orphan record commit, so the README image never loaded). The job token only pushes
 the `verification` branch; trusted `main` alone mints a repository-scoped
 Mergeraptor App token to open the PR, so its pull_request checks run. A
 missing App secret fails this job visibly without deleting test artifacts.

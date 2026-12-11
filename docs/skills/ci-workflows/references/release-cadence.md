@@ -44,9 +44,12 @@ The cadence is RFC'd in #336. What runs today:
   with no `:stable` (a first release, or a new flavor) counts as stale and
   releases. If `:testing` equals `:stable` everywhere, nothing is new and
   nothing is released. Otherwise it releases only when `:stable` last moved
-  more than seven days ago, and every outcome is a `::notice` saying which rule
-  held it back. Whether `:testing` passes is still decided by the gates below,
-  not here. "Last moved" is the completion of the reusable release's `Promote
+  more than seven days ago. Before any scheduled release, the check reads
+  published rollback audits and skips the release when one records a current
+  `:testing` digest as rolled back for its flavor since the last retag. An
+  unreadable audit history fails the check. Each skip has a `::notice`.
+  The gates below still decide whether `:testing` passes.
+  "Last moved" is the completion of the reusable release's `Promote
   digests to target tags` step in the newest `execute-release.yml` run that
   ran it successfully, read in one GraphQL query per 100 runs (`checkType:
   ALL`, so a rerun cannot hide an earlier attempt that retagged). It is not the
@@ -77,8 +80,17 @@ The cadence is RFC'd in #336. What runs today:
   candidate digests, with no scenarios excluded. `gate_test_ref` pins the
   gate to the testsuite commit `post-testing-e2e.yml` validated (`test_ref`,
   #773), which is the same commit as the pinned testsuite
-  `e2e.yml` workflow (#946); Renovate bumps all three together and a test
-  enforces it. If a scenario group goes red
+  `e2e.yml` workflow (#946). Renovate tracks both the `uses:` digest and the
+  `(gate_)?test_ref` lines under one `custom.regex` (`git-refs`) manager and
+  disables `github-actions` for `projectbluefin/testsuite` so every pin comes
+  from a single `v1` lookup instead of two managers that can drift (#1738).
+  Both match strings capture a literal `v1`, so Renovate never proposes a
+  testsuite major: bump majors by hand on every `uses:` and `(gate_)test_ref`
+  pin together, then update that capture, the `# v1$` sed patterns that
+  read `testsuite_sha` in `candidate-common.yml`, and the `currentValue`
+  assertion in `tests/test_iso_ci.py` (#1740);
+  `tests/test_iso_ci.py` enforces both the matching pins and the single-manager
+  config. If a scenario group goes red
   for a reason outside this repo, scope it with `gate_extra_tags`
   (actions#655) plus the matching `extra-tags` in `post-testing-e2e.yml` and a
   tracking issue; never switch the whole gate off. A stale `:stable` whose

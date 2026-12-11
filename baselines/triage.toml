@@ -69,12 +69,22 @@ gnupg = { status = "waived", area = "auth-security", reason = "gpg-wks-client an
 
 # Published since factory pin c288398 (#1347); tracked on #1360.
 NetworkManager = { status = "planned", area = "networking", issue = "#1360", reason = "nmtui from NetworkManager-tui, installed in [parity]; the initrd and nm-cloud-setup units stay out" }
-open-iscsi = { status = "planned", area = "network-fs", issue = "#1360", reason = "iscsi-initiator-utils, installed in [parity] with every unit off, as Dakota's 50-iscsi.preset" }
+open-iscsi = { status = "planned", area = "network-fs", issue = "#1360", reason = "iscsi-initiator-utils, installed in [parity] with every unit off, as Dakota's 50-iscsi.preset. iscsiuio (the iSCSI-offload NIC helper, with brcm_iscsiuio and its units) is not published: Fedora's recipe builds it only below RHEL 11 (#1946)" }
 open-isns = { status = "planned", area = "network-fs", issue = "#1360", reason = "isns-utils, installed in [parity]; isnsd stays off, as Dakota's 50-iscsi.preset" }
 
 # Decided on #1361 under Flatpak-first (#1270): background daemons native, apps
 # from Flathub.
 sysprof = { status = "planned", area = "desktop-apps", issue = "#1361", reason = "sysprof-cli (sysprofd, D-Bus-activated sysprof3.service) installed in [parity]; the app is org.gnome.Sysprof from Flathub (dakota-dev-flatpaks.Brewfile)" }
+
+# --- New in the 2026-12-07 re-measurement, not decided yet -------------------
+# Recorded as untriaged so the weekly baseline refresh can land; each needs a
+# planned or waived decision.
+
+"/usr/bin/nfs-fh-verify" = { status = "untriaged", area = "system-daemons", reason = "nfs-utils helper script Dakota's newer nfs-utils ships; Utah installs nfs-utils and nfs-python-utils from Fedora" }
+"/usr/bin/nfsd-iomode-advisor" = { status = "untriaged", area = "system-daemons", reason = "nfs-utils NFS server helper script Dakota's newer nfs-utils ships; Utah installs nfs-utils and nfs-python-utils from Fedora" }
+incus = { status = "untriaged", area = "virt-dev", reason = "System container and VM manager new in Dakota's image" }
+lxcfs = { status = "untriaged", area = "virt-dev", reason = "FUSE filesystem for container resource views; arrives with incus on Dakota" }
+swtpm = { status = "untriaged", area = "virt-dev", reason = "Software TPM emulator; arrives with incus on Dakota" }
 
 # --- Deliberate differences -------------------------------------------------
 

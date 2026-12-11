@@ -11,7 +11,6 @@ schema the extension actually ships.
 The headers here use the short schema path, never the UUID folder:
 
 - `org/gnome/shell/extensions/tilingshell` (folder `tmp/tilingshell@ferrarodomenico.com`)
-- `org/gnome/shell/extensions/BudsLink-Companion` (folder `BudsLink-Companion@maniacx.github.com`)
 - `org/gnome/shell/extensions/syncthing-toggle` (schema inside `tmp/bluefin-bling`)
 - `org/gnome/shell/extensions/blur-my-shell/popup` (a sub-path in `blur-my-shell@aunetx`)
 

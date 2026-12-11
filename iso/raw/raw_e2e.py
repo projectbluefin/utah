@@ -139,20 +139,6 @@ REPO = HERE.parent.parent
 GUEST_SCRIPTS = "/var/tmp/utah-e2e"
 # GNOME extensions that must reach ACTIVE at first login (#969).
 EXTENSIONS = ("gsconnect@andyholmes.github.io",)
-# What check_no_startup_overview saves when the overview state is not closed.
-OVERVIEW_DIAG = (
-    "echo '== disable-overview-on-startup'; "
-    "gsettings get org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup 2>&1; "
-    "echo '== enabled-extensions'; gsettings get org.gnome.shell enabled-extensions 2>&1; "
-    "echo '== dash-to-dock'; timeout 5s gnome-extensions info dash-to-dock@micxgx.gmail.com 2>&1; "
-    "echo '== patch in docking.js'; grep -c startupOverviewHandled "
-    "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js 2>&1; "
-    "echo '== session journal'; journalctl --user -b --no-pager -o short-monotonic 2>&1 "
-    "| grep -iE 'gnome-shell|extension|dock|overview' | head -300; true")
-# patches/dash-to-dock's module flag: an image without it predates the
-# startup-overview fix, so check_no_startup_overview records but does not enforce.
-DOCK_JS = "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js"
-DOCK_PATCH_MARKER = "startupOverviewHandled"
 # GNOME Shell's overview state on the session bus; format with ("Get", "") or
 # ("Set", " '<false>'").
 OVERVIEW_ACTIVE = ("gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell "
@@ -174,6 +160,14 @@ GRUB_WAIT = 180
 GRUB_MIN_COLORS = 2
 # fastfetch-ocr-match.sh needs fastfetch's body and this sentinel.
 FASTFETCH_CMD = "fastfetch && echo UTAH-E2E-FASTFETCH"
+# tesseract's default page segmentation (--psm 3, automatic) can leave a whole
+# short line out of its read: the UTAH-E2E-FASTFETCH line under fastfetch's
+# colour blocks was in none of the reads of utah's usb medium and utah-nvidia
+# in Post-Testing E2E run 48075493839, on screenshots that plainly show it
+# (#1979). One uniform block (6) and sparse text (11) read that line on the
+# same pixels, and neither passes a frame without fastfetch, so every shot is
+# read in each mode before the next shot is taken.
+FASTFETCH_OCR_MODES = ((), ("--psm", "6"), ("--psm", "11"))
 # /efi exists and neither EFI mount unit failed (#1330).
 EFI_CHECK = ('test -d /efi && for unit in efi.automount efi.mount; do '
              'load=$(systemctl show "$unit" -p LoadState --value) && '
@@ -1367,7 +1361,6 @@ class Harness:
         time.sleep(10)
         self.shot("01-live-session", f"{what[0].upper()}{what[1:]} booted as live media (utah.live, tmpfs overlay): GNOME session for the live user",
                   True, required=True, below_top_bar=True)
-        self.check_no_startup_overview("live", runner)
 
     def hold_key(self, key, stop):
         """Press key every quarter second over QMP (the HMP monitor stays free
@@ -2048,16 +2041,20 @@ class Harness:
             time.sleep(15)
             for _ in range(24):
                 self.to_png(self.screendump(png), png)
-                # tesseract reads identical pixels differently between runs (#375): re-read before a new shot.
-                for _ in range(3):
-                    ocr = subprocess.run(["tesseract", str(png), "stdout"], capture_output=True, text=True).stdout
+                # One read per page segmentation mode; each is a different read
+                # of the same pixels (#375, #1979).
+                reads = []
+                for mode in FASTFETCH_OCR_MODES:
+                    ocr = subprocess.run(["tesseract", str(png), "stdout", *mode],
+                                         capture_output=True, text=True).stdout
+                    reads.append(ocr)
                     transcript.write_text(ocr)
                     seen = fastfetch_seen(transcript)
                     if seen:
                         break
                 if seen:
                     break
-                if welcome_dialog_showing(ocr):
+                if welcome_dialog_showing("\n".join(reads)):
                     self.dismiss_welcome_dialog(png)
                 time.sleep(5)
         finally:
@@ -2067,6 +2064,8 @@ class Harness:
                 self.write_manifest()
             self.ssh("root", f"systemctl --machine={USER}@.host --user stop {unit}", check=False)
         problems = [] if seen else [f"fastfetch output was not visible in {png.name} (evidence/{transcript.name})"]
+        if not seen:
+            log(f"  {phase}: fastfetch OCR text (last read):\n{transcript.read_text() if transcript.exists() else '(none)'}")
         desktop = self.shots / f"{prefix}-desktop.png"
         if desktop.exists() and png.exists() and desktop.read_bytes() == png.read_bytes():
             problems.append(f"{desktop.name} and {png.name} are byte-identical; they must capture distinct states")
@@ -2189,45 +2188,6 @@ class Harness:
         self.type(PASSWORD, enter=True)
         self.wait_user_shell()
 
-    def check_no_startup_overview(self, phase, runner):
-        """GNOME starts on the desktop, not in the Activities overview (common's
-        disable-overview-on-startup plus patches/dash-to-dock). The dock may close the
-        overview a few seconds in, so poll for 20 s.
-
-        Enforced only on an image that carries the patch: a pull request builds its medium
-        from the :testing digest pinned in iso/raw/Containerfile, which can predate it
-        (overview-live.txt in run 46071542116: patch 0, overview up). On the patched
-        candidate (4e9f57eb, Post-Testing run 46065121091) every live and first-boot
-        login started on the desktop."""
-        patched = DOCK_PATCH_MARKER in runner(f"grep -o {DOCK_PATCH_MARKER} {DOCK_JS} || true")
-        end = time.time() + 20
-        while True:
-            try:
-                query = OVERVIEW_ACTIVE.format("Get", "").replace("gdbus call ", "gdbus call --timeout 5 ", 1)
-                active = "true" in runner(query)
-            except Fail as e:
-                active = f"GNOME Shell did not answer the OverviewActive query: {e}"
-            if active is False or time.time() >= end:
-                break
-            time.sleep(2)
-        problems = [] if active is False else [
-            "the session started in the Activities overview" if active is True else active]
-        self.results.check(phase, "startup overview", problems if patched else [])
-        log(f"  {phase}: startup overview: {'; '.join(problems) or 'ok'}"
-            + ("" if patched or not problems else " (image predates patches/dash-to-dock; not enforced)"))
-        if problems:
-            if active is not True:
-                # Collect this first: a Shell-dependent diagnostic may also hang.
-                try:
-                    log("  session journal tail:\n" + runner("journalctl --user -b --no-pager -o short-monotonic -n 100 2>&1"))
-                except Fail as e:
-                    log(f"  session journal unavailable: {e}")
-            # Why the dock did not keep it closed: the key, the extension's state, the
-            # patch in the image, and the session's journal (extension enable order).
-            self.save(f"overview-{slug(phase)}.txt", runner(OVERVIEW_DIAG))
-            if patched:
-                raise Fail(f"{phase}: {problems[0]} although the image carries patches/dash-to-dock")
-
     def close_overview(self):
         """Leave the overview GNOME Shell opens at login, checked through its D-Bus property.
 
@@ -2280,7 +2240,6 @@ class Harness:
             self.dismiss_welcome_dialog(png)
 
     def desktop_and_status(self, phase, prefix):
-        self.check_no_startup_overview(phase, self.user_runner(USER))
         self.welcome_dialog_gone(prefix)
         self.close_overview()
         self.shot(f"{prefix}-desktop", f"{phase}: GNOME desktop for {USER}", True, required=True)

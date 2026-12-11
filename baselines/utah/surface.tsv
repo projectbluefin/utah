@@ -41,7 +41,7 @@
 (unowned)	/usr/lib/systemd/user/bazaar.service
 (unowned)	/usr/lib/systemd/user/bluefin-dynamic-wallpaper.service
 (unowned)	/usr/lib/systemd/user/brew-preinstall.service
-(unowned)	/usr/lib/systemd/user/compass.service
+(unowned)	/usr/lib/systemd/user/chairlift-setup.service
 (unowned)	/usr/lib/systemd/user/ublue-gtk3-theme-sync.service
 (unowned)	/usr/lib/systemd/user/ublue-user-setup.service
 (unowned)	/usr/sbin/brew-preinstall
@@ -1278,6 +1278,9 @@ efibootmgr	/usr/sbin/efibootdump
 efibootmgr	/usr/sbin/efibootmgr
 elfutils-debuginfod-client	/usr/bin/debuginfod-find
 elfutils-debuginfod-client	/usr/sbin/debuginfod-find
+emoji-picker	/usr/bin/emoji-picker
+emoji-picker	/usr/sbin/emoji-picker
+emoji-picker	/usr/share/applications/emoji-picker.desktop
 enchant2	/usr/bin/enchant-2
 enchant2	/usr/bin/enchant-lsmod-2
 enchant2	/usr/sbin/enchant-2
@@ -2524,10 +2527,6 @@ iscsi-initiator-utils	/usr/sbin/iscsi-iname
 iscsi-initiator-utils	/usr/sbin/iscsiadm
 iscsi-initiator-utils	/usr/sbin/iscsid
 iscsi-initiator-utils	/usr/sbin/iscsistart
-iscsi-initiator-utils-iscsiuio	/usr/bin/iscsiuio
-iscsi-initiator-utils-iscsiuio	/usr/lib/systemd/system/iscsiuio.service
-iscsi-initiator-utils-iscsiuio	/usr/lib/systemd/system/iscsiuio.socket
-iscsi-initiator-utils-iscsiuio	/usr/sbin/iscsiuio
 isns-utils	/usr/bin/isnsadm
 isns-utils	/usr/bin/isnsd
 isns-utils	/usr/bin/isnsdd
@@ -3747,9 +3746,9 @@ perl-Pod-Perldoc	/usr/sbin/perldoc
 perl-Pod-Usage	/usr/bin/pod2usage
 perl-Pod-Usage	/usr/sbin/pod2usage
 perl-interpreter	/usr/bin/perl
-perl-interpreter	/usr/bin/perl5.42.2
+perl-interpreter	/usr/bin/perl5.44.0
 perl-interpreter	/usr/sbin/perl
-perl-interpreter	/usr/sbin/perl5.42.2
+perl-interpreter	/usr/sbin/perl5.44.0
 perl-podlators	/usr/bin/pod2man
 perl-podlators	/usr/bin/pod2text
 perl-podlators	/usr/sbin/pod2man

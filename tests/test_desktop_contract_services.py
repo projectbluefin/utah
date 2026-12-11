@@ -174,8 +174,6 @@ class ServiceMaskParityTests(unittest.TestCase):
             "iscsi-onboot.service",
             "iscsid.service",
             "iscsid.socket",
-            "iscsiuio.service",
-            "iscsiuio.socket",
             "isnsd.service",
         ):
             with self.subTest(unit=unit):
@@ -187,6 +185,14 @@ class ServiceMaskParityTests(unittest.TestCase):
                     self.assertNotIn(unit, disabled)
                 else:
                     self.assertIn(unit, disabled)
+        # The factory builds iscsi-initiator-utils without -iscsiuio (Fedora
+        # drops it from RHEL 11), so its units are absent: the preset keeps
+        # Dakota's lines verbatim, but the contract must not assert them.
+        self.assertNotIn("iscsi-initiator-utils-iscsiuio", installed)
+        for unit in ("iscsiuio.service", "iscsiuio.socket"):
+            with self.subTest(unit=unit):
+                self.assertEqual(preset_verdict(unit), ("disable", "85-utah-desktop.preset"))
+                self.assertNotIn(unit, disabled)
         # clean-stage strips /var; tmpfiles recreates the node database.
         tmpfiles = (ROOT / "system_files/shared/usr/lib/tmpfiles.d/utah-iscsi.conf").read_text()
         for path in ("/var/lib/iscsi/nodes", "/var/lib/iscsi/send_targets", "/var/lib/isns"):
@@ -320,11 +326,15 @@ class ServiceMaskParityTests(unittest.TestCase):
         for rel in (
             "usr/lib/systemd/system/projectbluefin-countme.service.d/10-utah-burst-tolerance.conf",
             "usr/share/ublue-os/just/flutter.just",
+            "usr/share/ublue-os/homebrew/dakota-fonts.Brewfile",
         ):
             with self.subTest(path=rel):
                 self.assertFalse((shared / rel).exists())
         script = (ROOT / "scripts/configure-services.sh").read_text()
         self.assertNotIn("UWELCOME_SH", script)
+        system_just = (shared / "usr/share/ublue-os/just/system.just").read_text()
+        self.assertNotIn("dakota-fonts.Brewfile", system_just)
+        self.assertIn("homebrew/fonts.Brewfile", system_just)
 
     def test_every_file_contains_path_is_a_required_file(self):
         # The in-image verifier skips a file_contains check when the file is

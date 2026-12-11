@@ -73,10 +73,10 @@ In summary:
   pass the package transaction and cache-stamp equality checks.
 - External executable release assets (such as `uupd`) are pinned by version
   and verified with explicit sha256 checksums (`UUPD_SHA256`) before
-  extraction. `UUPD_VERSION` follows Dakota's `elements/bluefin/uupd.bst`;
-  the unit digests (`UUPD_SERVICE_SHA256`, `UUPD_TIMER_SHA256`) cover the
-  raw files at that tag and may be unchanged across releases (v1.4.0 and
-  v1.5.5 serve identical units).
+  extraction. `UUPD_VERSION` follows Dakota's `elements/bluefin/uupd.bst`
+  and is bumped by hand with `UUPD_SHA256` (no Renovate manager tracks it).
+  The units come from the factory's `dakota-config-uupd` package, not from
+  the release; see `docs/skills/desktop-contract/references/uupd.md`.
 - `COMMON_IMAGE_SHA` follows Common's latest published image: Renovate's regex
   manager extracts the digest directly from the ARG, and each bump passes the
   desktop contract before it lands. The built-in Dockerfile manager cannot
@@ -335,13 +335,17 @@ ISO test checks the directory and that `efi.automount` has not failed; a GRUB
 
 With `/boot` empty, gpt-auto chooses `/boot` (not `/efi`) for the ESP when
 nothing claims it at generator time, and on the ostree backend that stacks
-its automount over ostree's `/sysroot/boot` bind. After the 120 s idle timeout
-`ostree-finalize-staged` cannot remount it and drops the staged deployment
-(bootc-dev/bootc#2622). `boot.automount.d/40-utah-ostree.conf` skips the
-automount when the `ostree=` karg is present; composefs boots keep it. Delete
-the drop-in once Hummingbird ships ostree >= 2026.7 (ostreedev/ostree#3690,
-redhat/hummingbird/rpms!5983). `just upgrade-lifecycle` from #1821 (150 s idle
-before the switch) is the reproducer.
+its automount over ostree's `/sysroot/boot` bind. Before ostree 2026.7, after
+the 120 s idle timeout `ostree-finalize-staged` could not remount it and
+dropped the staged deployment (bootc-dev/bootc#2622). ostreedev/ostree#3690
+(2026.7) finalizes through the boot fd instead, and Utah takes ostree and
+ostree-libs from the factory (`[parity]`, `[factory].parity`) until
+Hummingbird ships 2026.7. The `boot.automount.d` stopgap from #1823 is gone:
+`just upgrade-lifecycle` with the 150 s idle passed on an image with ostree
+2026.7 and no drop-in (#1853). Do not reintroduce a mask or condition on
+`boot.automount` in the installed image; composefs boots mount the ESP there.
+The live ISO's `iso/raw/src/usr/lib/systemd/system/boot.automount.d/50-utah-live.conf`
+is separate and stays; `tests/test_image_installer.py` requires it.
 
 ## Flavor-only files
 
@@ -366,10 +370,9 @@ is in place by the time the entry point runs.
 
 Utah's local files also replace Common's `default.just` and `system.just`
 with Dakota's (`files/just-overrides/` at `bf271777`, #1231),
-plus the two Brewfiles `system.just` reads from
-`/usr/share/ublue-os/homebrew/`. Common's entry still imports them by name;
-`changelog.just`, `update.just`, `flutter.just` (identical to the
-copy Utah used to carry) and the other Common files stay Common's. The
+plus the dev-flatpaks Brewfile `system.just` reads from
+`/usr/share/ublue-os/homebrew/` (fonts come from Common's `fonts.Brewfile`). Common's entry still imports them by name;
+`changelog.just`, `update.just`, `flutter.just` and the other Common files stay Common's. The
 headers list Utah's edits: issue links and `rebase-helper` target Utah, and
 recipes that need Dakota's signed systemd-boot chain (#1225) or nethogs mount
 exit with an explanation. Overrides of those recipes go in `60-custom.just`;

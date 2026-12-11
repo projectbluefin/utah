@@ -1,7 +1,7 @@
 ---
 name: ci-workflows
-version: "1.5"
-last_updated: "2026-11-27"
+version: "1.6"
+last_updated: "2026-11-29"
 id: ci-workflows
 one_line_purpose: Navigate Utah's build, promote, and sync workflow topology.
 entry_point: docs/skills/ci-workflows.md
@@ -41,7 +41,10 @@ post-build verification workflows, not the complete workflow inventory:
   real local candidate through the gnome-setup install medium (`iso/raw`:
   build, GUI install into LUKS2, first boot, initial setup, `bootc switch`
   and rollback; #1569). Publication follows
-  these gates and rejects digest changes or existing candidate tags. The
+  these gates and rejects digest changes or existing candidate tags, then signs
+  the pushed digest with keyless `cosign sign` and verifies it as
+  `candidate-common.yml@refs/heads/main` (#1726), so a candidate image is
+  published the way every other digest here is. The
   `candidate-manifest/candidate-manifest.json` artifact binds source commits,
   Common layer and native image digests; full configured testsuite suites use
   those digests. The testsuite call is pinned to the reviewed `# v1` commit
@@ -183,29 +186,66 @@ post-build verification workflows, not the complete workflow inventory:
   post-testing-e2e.yml: say "the installer E2E" instead. Details:
   [image-installer](local-testing/references/image-installer.md).
 - `.github/workflows/publish-installer.yml` -- weekly Monday 09:41 UTC and
-  manual dispatch. Ships the experimental
+  manual dispatch, from `main` only (the signing identity is bound to that
+  ref). Ships the experimental
   image-based installer's live medium to ghcr so people outside CI can try it
   (docs/adr/0001-image-based-installer.md): per flavor it builds the same
   live-capable layer and raw medium on the exact `:testing` digest as the
   E2E track, but with no debug kargs, bakes the Flatpaks into the medium's
   stateful /var, shrinks it, compresses the finished medium with
-  `zstd -19 --long=31`, writes a SHA-256 checksum, and pushes both with oras
-  (v1.4.0) as an OCI artifact to `ghcr.io/projectbluefin/<image>-installer`,
-  tags `testing` and `testing-YYYYMMDD`. Like the E2E track it is deliberately
-  non-blocking: not a required check, not in `promote-to-testing`'s needs, no
-  OS image tag moves. Top-level `permissions: {}`; only the publish job gets
-  `packages: write`. `tests/test_image_installer.py` holds that.
+  `zstd -19 --long=31`, writes a SHA-256 checksum, pushes both with oras
+  (v1.4.0) as an OCI artifact to the `staging` tag of
+  `ghcr.io/projectbluefin/<image>-installer`, signs the digest the registry
+  accepted with keyless `cosign sign` and verifies it against
+  `publish-installer.yml@refs/heads/main` -- the identity the README's
+  `cosign verify` names (#1726) -- and only then moves `testing` and
+  `testing-YYYYMMDD` to that digest. The checksum inside the artifact cannot
+  vouch for it: whoever replaces the artifact replaces the checksum too.
+  Like the E2E track it is deliberately non-blocking: not a required check,
+  not in `promote-to-testing`'s needs, no OS image tag moves. Top-level
+  `permissions: {}`; only the publish job gets `packages: write` and
+  `id-token: write`. `tests/test_image_installer.py` holds that.
 - `.github/workflows/execute-release.yml` -- promotion pushes to `main`,
   manual dispatch and a daily 06:00 UTC check retag `:stable`. The daily run
   releases only when `:stable` last moved over seven days ago (or is missing)
-  and `:testing` points at a different digest, and otherwise posts a
-  `::notice` saying why not. `scripts/release-trigger.py` dates `:stable` by
-  the retag step of past runs, never by image metadata
+  and `:testing` points at a different digest that has not been rolled back
+  since the last release. A skip posts a `::notice` explaining why.
+  `scripts/release-trigger.py` dates `:stable` by the retag step of past runs
   ([release-cadence](ci-workflows/references/release-cadence.md)). Its
   `e2e-evidence` job gates every release on
   the E2E evidence recorded for the exact digests `:testing` points at, not on
   the `testing` branch tip, then hands the reusable release the
   commit-addressed source tags it verified.
+- `.github/workflows/rollback-stable.yml` -- manual dispatch from trusted
+  `main` only. Leave `dry_run=true` to preview every active flavor's current
+  stable digest and proposed target. Supply a previous `testing-<yyyymmdd>-<sha>`
+  tag and a non-empty reason; a `sha256` digest is also accepted, but is applied
+  to every flavor, so normally use the shared dated tag. The read-only preflight
+  resolves each target once, verifies cosign with the same anchored reusable-build
+  identity as execute-release, and requires both trusted per-digest post-testing
+  and testsuite statuses through `promotion-ratchet.py`'s shared `require_status`.
+  Older images lacking either status are refused; no override is provided.
+  It does not require the dated tag still to name an old digest when given a
+  digest directly. Only explicitly disabling dry-run enables the write job.
+  All flavors must verify before any copy; copies use `--preserve-digests --all`
+  and the verified digest, never the input tag. Only the live write job shares
+  `utah-stable-release` concurrency with execute-release, so previews do not
+  queue behind releases or displace pending ones. Under that lock, the write
+  job checks that stable has not changed since preflight, then publishes a
+  non-latest audit prerelease with actor, reason, run link, build commits and
+  planned before/after digests before any copies. If publication fails, no
+  stable tag moves. It then copies and checks every destination. Registry
+  updates are not atomic: a failed copy or post-check may leave a partial set.
+  The audit records intent, not success; inspect the linked run and current
+  digests before retrying. It remains a conservative hold even if no copy
+  succeeds. Before a scheduled release, the daily check reads published rollback
+  prereleases. If any flavor's current `:testing` digest matches a `From`
+  digest for that flavor in an audit published after the last execute-release
+  retag, the check skips the release and links to the audit. An unreadable
+  audit history fails the check. A new digest can release on the normal
+  weekly schedule. Manual dispatch and promotion releases can still move
+  stable forward through the usual release gates. Tests live in
+  `tests/test_rollback_stable.py` and `tests/test_release_trigger.py`.
 - `.github/workflows/graduation-check.yml` -- weekly and manual
   measurement of advisory gates. `scripts/graduation-check.py` grades only
   completed runs with a gate-job conclusion: missing jobs, cancelled runs,
@@ -333,6 +373,22 @@ fake API client without using live credentials.
 - [Testsuite triage runbook](ci-workflows/references/testsuite-triage.md)
 
 ## Verification
+
+Every published artifact carries a keyless signature made by the job that
+published it, and `scripts/check-signed-publish.py` (inside `just check`)
+enforces that for new publishing steps: a workflow job whose `run:` block
+pushes to a registry (`oras push`, `podman push`, `skopeo copy` to a
+`docker://` destination) or to a release/bucket (`gh release`, `goreleaser`,
+`rclone`, `aws s3`) must grant `id-token: write` and run `cosign sign`,
+`cosign sign-blob` or `actions/attest-build-provenance` in that same job.
+Exceptions go in `.github/signed-publish-allowlist.txt` with the reason, like
+the pinned-fetches allowlist; today there are two, both retags: the `:testing`
+promotion and the `:stable` rollback, each copying an already-signed digest
+(`--preserve-digests`) so the signature travels with it (the rollback's
+`gh release` is an audit note with no assets). A checksum pushed beside an
+artifact is not a signature -- whoever can
+replace the artifact replaces the checksum -- which is how the weekly installer
+medium shipped unsigned until #1726.
 
 Python packages installed by CI must use exact `==` versions, directly or
 through a pinned requirements file. `just check` enforces this for workflow

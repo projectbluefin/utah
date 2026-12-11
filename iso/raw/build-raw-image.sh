@@ -9,8 +9,9 @@
 #      btrfs root. The installer encrypts only the root, so GRUB keeps reading
 #      an unencrypted /boot (it cannot unlock systemd-repart's LUKS2/argon2id;
 #      `bootc install to-disk --filesystem btrfs` puts /boot inside the root).
-#      This is what fisherman does at install time today, done once at build
-#      time. UTAH_RAW_BACKEND picks bootc's backend: auto (default) takes
+#      This is what fisherman, the previous installer (#1569), did at
+#      install time, done once at build time. UTAH_RAW_BACKEND picks bootc's
+#      backend: auto (default) takes
 #      composefs (`--composefs-backend`: repository in /composefs, deployment
 #      state in /state, fs-verity on every object) when the image's kernel has
 #      the btrfs fs-verity fix and ostree (/ostree) otherwise

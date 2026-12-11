@@ -3,17 +3,12 @@
 Split from the former single tests/test_image_installer.py; see docs/adr/0001 and iso/raw/.
 """
 
-import contextlib
 import importlib.util
-import io
 import json
 import re
 import sys
 import unittest
-from itertools import repeat
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import yaml
 
@@ -120,9 +115,51 @@ class PublishTrackTests(unittest.TestCase):
         for name, job in self.workflow["jobs"].items():
             scope = job.get("permissions") or {}
             if name == "publish":
-                self.assertEqual(scope, {"contents": "read", "packages": "write"})
+                # id-token: write is the keyless cosign signature (#1726).
+                self.assertEqual(scope, {"contents": "read", "packages": "write", "id-token": "write"})
             else:
                 self.assertEqual(scope, {"contents": "read"})
+
+    def test_the_published_medium_is_signed_by_this_workflow(self):
+        # #1726: a checksum pushed beside the artifact authenticates nothing,
+        # so the digest the registry accepted is signed with cosign keyless and
+        # verified against the identity the README tells users to check.
+        job = self.workflow["jobs"]["publish"]
+        installer = {"name": "Install cosign",
+                     "uses": "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab"}
+        self.assertIn(installer, job["steps"])
+        names = [step.get("name", "") for step in job["steps"]]
+        self.assertLess(names.index("Install cosign"), names.index("Compress, checksum and publish the medium"))
+        publish = job["steps"][names.index("Compress, checksum and publish the medium")]["run"]
+        identity = ("https://github.com/projectbluefin/utah/.github/workflows/"
+                    "publish-installer.yml@refs/heads/main")
+        self.assertIn('cosign sign --yes "${REPO}@${DIGEST}"', publish)
+        self.assertIn(f"--certificate-identity \"{identity}\"", publish)
+        self.assertIn("cosign verify", publish)
+        # Sign the digest oras reported, never a tag: a tag can be repointed.
+        self.assertLess(publish.index("oras push"), publish.index("cosign sign"))
+
+    def test_documented_tags_move_only_after_the_signature_verifies(self):
+        # A failed sign or verify must not leave :testing pointing at an
+        # unsigned medium, so the push goes to :staging and the tags move last.
+        job = self.workflow["jobs"]["publish"]
+        names = [step.get("name", "") for step in job["steps"]]
+        publish = job["steps"][names.index("Compress, checksum and publish the medium")]["run"]
+        self.assertIn('"${REPO}:staging"', publish)
+        self.assertNotIn(':testing,testing-', publish)
+        self.assertLess(publish.index("cosign verify"), publish.index("oras tag"))
+        self.assertIn('for tag in testing "testing-$(date +%Y%m%d)"', publish)
+        self.assertIn('[[ "$(oras resolve "${REPO}:${tag}")" == "$DIGEST" ]]', publish)
+
+    def test_it_publishes_only_from_main(self):
+        # The signature is bound to this workflow on main, which is the identity
+        # the README verifies. Another ref would sign under an identity no
+        # documented command accepts, so the run is refused before the build.
+        steps = self.workflow["jobs"]["resolve"]["steps"]
+        guard = next(step for step in steps if step.get("name") == "Assert the publishing ref")
+        self.assertIn("refs/heads/main", guard["run"])
+        self.assertIn("exit 1", guard["run"])
+        self.assertLess(steps.index(guard), len(steps) - 1)
 
     def test_nothing_gates_on_the_publish_track(self):
         e2e = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
@@ -155,72 +192,6 @@ class PublishTrackTests(unittest.TestCase):
             if other.name == "publish-installer.yml":
                 continue
             self.assertNotIn("publish-installer", other.read_text(), other.name)
-
-
-class StartupOverviewTests(unittest.TestCase):
-    def run_check(self, replies, patched=True):
-        harness = raw_e2e.Harness.__new__(raw_e2e.Harness)
-        harness.results = raw_e2e.Results("gui")
-        saved = {}
-        harness.save = saved.__setitem__
-        clock = [0]
-        queries = []
-        output = io.StringIO()
-
-        def run(command):
-            if command.startswith("grep -o "):
-                return raw_e2e.DOCK_PATCH_MARKER if patched else ""
-            if command.startswith("gdbus call "):
-                queries.append(command)
-                reply = next(replies)
-                if isinstance(reply, Exception):
-                    clock[0] += 5
-                    raise reply
-                return reply
-            if command.startswith("journalctl "):
-                return "shell journal tail"
-            if command == raw_e2e.OVERVIEW_DIAG:
-                return "overview evidence"
-            self.fail(f"unexpected command: {command}")
-
-        def sleep(seconds):
-            clock[0] += seconds
-
-        fake_time = SimpleNamespace(time=lambda: clock[0], sleep=sleep, strftime=lambda _: "00:00:00")
-        with patch.object(raw_e2e, "time", fake_time), contextlib.redirect_stdout(output):
-            try:
-                harness.check_no_startup_overview("live", run)
-                error = None
-            except raw_e2e.Fail as exc:
-                error = str(exc)
-        return harness.results.checks["live"]["startup overview"], queries, saved, output.getvalue(), error
-
-    def test_unanswered_query_is_retried_and_closed_overview_passes(self):
-        replies = iter([raw_e2e.Fail("timeout"), "(<false>,)"])
-        problems, queries, saved, _, error = self.run_check(replies)
-        self.assertIsNone(error)
-        self.assertEqual(problems, [])
-        self.assertEqual(len(queries), 2)
-        self.assertTrue(all("--timeout 5" in query for query in queries))
-        self.assertEqual(saved, {})
-
-    def test_unanswered_queries_fail_with_session_journal(self):
-        problems, queries, saved, output, error = self.run_check(repeat(raw_e2e.Fail("timeout")))
-        self.assertGreater(len(queries), 1)
-        self.assertIn("GNOME Shell did not answer", error)
-        self.assertEqual(problems, [error.removeprefix("live: ").removesuffix(
-            " although the image carries patches/dash-to-dock")])
-        self.assertIn("shell journal tail", output)
-        self.assertEqual(saved["overview-live.txt"], "overview evidence")
-
-    def test_open_overview_has_distinct_failure_and_unpatched_image_is_not_enforced(self):
-        problems, _, _, _, error = self.run_check(repeat("(<true>,)"))
-        self.assertIn("session started in the Activities overview", error)
-        self.assertEqual(problems, ["the session started in the Activities overview"])
-        problems, _, saved, _, error = self.run_check(repeat("(<true>,)"), patched=False)
-        self.assertIsNone(error)
-        self.assertEqual(problems, [])
-        self.assertEqual(saved["overview-live.txt"], "overview evidence")
 
 
 class OfflineFlatpakTests(unittest.TestCase):

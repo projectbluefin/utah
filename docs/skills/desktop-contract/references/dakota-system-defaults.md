@@ -12,8 +12,8 @@ copies in `system_files`, and asserts the files it relies on in
 - `dakota-config-kexec-disable`: `60-kexec-disable.conf` sets
   `kernel.kexec_load_disabled = 1`; bootc upgrades and soft-reboot do not use
   kexec, and Easy Anti-Cheat requires it off.
-- `dakota-config-udev-groups`, `-firstboot-date`, `-uupd`, `-flatpak-apps`
-  (BudsLink preinstall), `-custom-command-menu-dconf`
+- `dakota-config-udev-groups`, `-firstboot-date`, `-uupd`,
+  `-custom-command-menu-dconf`
   (`08-dakota-extension-defaults`), and the rest of the adopted list in
   `packages/utah.toml` `[parity]`. `dakota-config-firstboot-date`'s
   `ublue-firstboot-date.path` waits for systemd-timesyncd's sync flag, so the
