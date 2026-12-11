@@ -40,7 +40,10 @@ HOME_ROOT="${UTAH_HOME_ROOT:-/var/home}"
 OSTREE_BOOTED="${UTAH_OSTREE_BOOTED:-/run/ostree-booted}"
 
 BOOLEAN=virt_use_samba
-FCONTEXT_DIR=/srv/utah-e2e
+# The real path: on bootc /srv is a symlink to var/srv, restorecon labels the
+# resolved path, and no file_contexts.subs entry maps /var/srv to /srv, so a
+# rule written for /srv/... never matches.
+FCONTEXT_DIR=/var/srv/utah-e2e
 FCONTEXT_RULE="${FCONTEXT_DIR}(/.*)?"
 FCONTEXT_TYPE=httpd_sys_content_t
 PORT=18081
@@ -118,7 +121,9 @@ require_home_labels() {
 # per line; without an argument, of the running policy. The sample module
 # only declares its type, so dropping that type leaves the image's own part.
 policy_types() {
-    seinfo "$@" -t | tail -n +2 | sed 's/^ *//' | { grep -vx -- "$MODULE_TYPE" || true; } | LC_ALL=C sort
+    # Only the indented type names: seinfo starts with a blank line and a
+    # "Types: N" header whose count includes the sample module's type.
+    seinfo "$@" -t | sed -n 's/^ \{1,\}//p' | { grep -vx -- "$MODULE_TYPE" || true; } | LC_ALL=C sort
 }
 
 policy_rules() {
