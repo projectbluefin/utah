@@ -81,7 +81,9 @@ needs Kasumi, `ibus-typing-booster` needs `cldr-emoji-annotation`, and
 `ibus-rime` needs `brise` and the OpenCC library through `librime`.
 The pinned factory provides Kasumi, `cldr-emoji-annotation` and, since the
 `086e0f8` package image, Rime's `brise`, so Anthy, Typing Booster and Rime are
-all in the install contract (#1256).
+all in the install contract (#1256). The package-contract regression test keeps
+all five Dakota engines, the separate `emoji-picker` package, and Utah's
+existing Mozc and Unikey engines in the resolved install set.
 
 ## Wi-Fi documentation currency
 

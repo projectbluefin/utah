@@ -238,7 +238,10 @@ app stays removed. The E2E proves
 both: every installed boot checks the baked list (`flatpak-apps.txt`), and an
 app removed after first boot (`--remove-flatpak`, default
 `org.gnome.Calculator`) must still be absent after switch and rollback, once
-flatpak-preinstall.service has run with the network up.
+flatpak-preinstall.service has run with the network up. The one exception: an
+app the baseline image lists in `preinstall.d` and a later booted image no
+longer does is uninstalled by flatpak-preinstall.service (BudsLink after
+#1950), so the E2E reads each boot's `preinstall.d` and lets such an app go.
 
 Each run also measures the same medium without Flatpaks (`size-2-no-flatpaks.json`)
 so the comparison shows what the offline set costs in download size.
