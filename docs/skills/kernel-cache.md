@@ -100,7 +100,10 @@ tree), so everything built `FROM` the cache -- the Containerfile's
 v4l2loopback stage included -- sees it as the base kernel. `kernel-devel`
 stays in `/utah-cache/fedora-kernel/`, where `install-v4l2loopback.sh` and
 `install-nvidia.sh` take it. `install-v4l2loopback.sh` falls back to Koji's
-signed path; `install-nvidia.sh` has no Koji fallback and fails if the cache
+unsigned `<arch>/<rpm>` plus its `data/sigcache/<key id>/<arch>/<rpm>.sig`
+signature header (spliced and checked with `rpmkeys --checksig` against the
+committed Fedora 44 key, because Koji prunes `data/signed/` for superseded
+kernels); `install-nvidia.sh` has no Koji fallback and fails if the cache
 lacks it. The Containerfile runs `utah-install-fedora-kernel check` first, so
 a build on the pristine Hummingbird base fails instead of shipping the bug.
 

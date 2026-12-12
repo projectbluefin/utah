@@ -45,6 +45,11 @@ stage="${2:-}"
 root="${UTAH_V4L2LOOPBACK_ROOT:-}"
 dest="${stage:-$root}"
 DNF="$(command -v dnf5 || command -v dnf)"
+_kdevel_tmpdir=""
+cleanup_tmpdir() {
+  [ -z "${_kdevel_tmpdir:-}" ] || rm -rf "$_kdevel_tmpdir"
+}
+trap cleanup_tmpdir EXIT
 
 # Upstream's own release tag and the SHA-256 of GitHub's archive of it. Fedora
 # 44 (and therefore Bluefin) ships 0.15.4 as well. Both move together.
@@ -54,13 +59,15 @@ V4L2LOOPBACK_SHA256="${UTAH_V4L2LOOPBACK_SHA256:-21a17702648aa6a937b88a93bd71ef9
 # kernel-devel is not in Hummingbird's repository at all, and Fedora's updates
 # repository only carries the newest kernel, which a digest-pinned base stops
 # matching within days (7.2.5 is pinned, updates had already moved to 7.2.7
-# when this was written). Koji keeps every build, and keeps a copy signed with
-# the release key beside it. Taking that copy and checking its signature
-# against the Fedora 44 key committed in packages/ trusts the same key the
-# fedora-44 repository does, and unlike a recorded hash it does not go stale
-# when BASE_IMAGE moves. The key is per Fedora release: a base on fc45 needs
-# the fc45 key and its ID here.
-FEDORA_KEY="/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary"
+# when this was written). Koji keeps every build, though it prunes
+# data/signed/ for superseded kernels and retains the unsigned RPM alongside
+# its signature header under data/sigcache/. Splicing that signature header
+# onto the unsigned RPM reconstructs the signed copy, and checking its
+# signature against the Fedora 44 key committed in packages/ trusts the same
+# key the fedora-44 repository does; unlike a recorded hash it does not go
+# stale when BASE_IMAGE moves. The key is per Fedora release: a base on fc45
+# needs the fc45 key and its ID here.
+FEDORA_KEY="${root}/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary"
 FEDORA_KEY_ID="6d9f90a6"
 
 ogc_release=""
@@ -93,8 +100,24 @@ fi
 module="usr/lib/modules/${release}/extra/v4l2loopback/v4l2loopback.ko"
 tree="${root}/usr/lib/modules/${release}/build"
 
+# Write RPM $1 with its signature header replaced by the header in file $2 to
+# $3. An RPM is a 96-byte lead, the signature header (a 16-byte preamble whose
+# last 8 bytes are the index entry count and data size, 16 bytes per entry, the
+# data, padded to 8 bytes), then the main header and payload, which the
+# signature covers and which stay as they are. Koji writes its signed copies
+# the same way.
+splice_signature() {
+  local hex size
+  if ! hex="$(od -An -tx1 -j104 -N8 "$1" 2>/dev/null | tr -d ' \n')" || [ "${#hex}" -ne 16 ]; then
+    echo "Malformed RPM header in $1" >&2
+    return 1
+  fi
+  size=$(( (16 + 16 * 16#${hex:0:8} + 16#${hex:8:8} + 7) / 8 * 8 ))
+  { head -c 96 "$1"; cat "$2"; tail -c +$((96 + size + 1)) "$1"; } >"$3"
+}
+
 provide_kernel_devel() {
-  local arch nv ver rel rpmfile url sig cached
+  local arch nv ver rel rpmfile koji sig cached
   arch="${release##*.}"; nv="${release%.*}"; ver="${nv%%-*}"; rel="${nv#*-}"
   rpmfile="kernel-devel-${ver}-${rel}.${arch}.rpm"
   # The base kernel is Utah's patched rebuild of Fedora's (install-fedora-kernel.sh),
@@ -106,18 +129,31 @@ provide_kernel_devel() {
     "$DNF" -y install "$cached"
     return
   fi
-  url="https://kojipkgs.fedoraproject.org/packages/kernel/${ver}/${rel}/data/signed/${FEDORA_KEY_ID}/${arch}/${rpmfile}"
-  echo "Taking kernel-devel for ${release} from ${url}"
-  curl --retry 3 --retry-all-errors -fsSLo "/tmp/${rpmfile}" "$url"
+  koji="https://kojipkgs.fedoraproject.org/packages/kernel/${ver}/${rel}"
+  # Koji prunes the signed copy (data/signed/) once a newer kernel supersedes
+  # this one, but keeps the unsigned RPM and the signature header it cut the
+  # signed copy from (data/sigcache/). Splicing the two rebuilds the signed
+  # copy byte for byte, so the signature check below still gates it against
+  # the committed Fedora 44 key.
+  echo "Taking kernel-devel for ${release} from ${koji}/${arch}/ with its ${FEDORA_KEY_ID} signature from data/sigcache/"
+  _kdevel_tmpdir="$(mktemp -d)"
+  curl --retry 3 --retry-all-errors -fsSLo "${_kdevel_tmpdir}/${rpmfile}.unsigned" \
+    "${koji}/${arch}/${rpmfile}"
+  curl --retry 3 --retry-all-errors -fsSLo "${_kdevel_tmpdir}/${rpmfile}.sig" \
+    "${koji}/data/sigcache/${FEDORA_KEY_ID}/${arch}/${rpmfile}.sig"
+  splice_signature "${_kdevel_tmpdir}/${rpmfile}.unsigned" "${_kdevel_tmpdir}/${rpmfile}.sig" \
+    "${_kdevel_tmpdir}/${rpmfile}"
+  rm -f "${_kdevel_tmpdir}/${rpmfile}.unsigned" "${_kdevel_tmpdir}/${rpmfile}.sig"
   rpmkeys --import "$FEDORA_KEY"
   # rpmkeys exits 0 for an unsigned package ("digests OK"), so the word
   # "signatures" has to be in the verdict, not just a zero status.
-  if ! sig="$(rpmkeys --checksig "/tmp/${rpmfile}")" || [[ "$sig" != *"signatures OK"* ]]; then
+  if ! sig="$(rpmkeys --checksig "${_kdevel_tmpdir}/${rpmfile}")" || [[ "$sig" != *"signatures OK"* ]]; then
     echo "kernel-devel signature check failed: ${sig:-no output}" >&2
     exit 1
   fi
-  "$DNF" -y install "/tmp/${rpmfile}"
-  rm -f "/tmp/${rpmfile}"
+  "$DNF" -y install "${_kdevel_tmpdir}/${rpmfile}"
+  rm -rf "$_kdevel_tmpdir"
+  _kdevel_tmpdir=""
 }
 
 added_toolchain=()
