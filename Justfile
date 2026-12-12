@@ -367,10 +367,10 @@ build-ghcr base_name stream flavor kernel_pin="":
       export DOCKER_CONFIG="$auth_dir" REGISTRY_AUTH_FILE="$auth_dir/config.json"
       echo "${GITHUB_TOKEN}" | podman login ghcr.io -u "${GITHUB_ACTOR:-x}" --password-stdin
     fi
-    # Every flavor takes the kernel cache image as its base: its distribution
-    # kernel is Fedora's rebuilt with the btrfs fs-verity fix, which main needs
-    # as much as the rest (scripts/install-fedora-kernel.sh).  The OGC and
-    # NVIDIA flavors also find /utah-cache there and unpack rather than compile.
+    # Every flavor takes the kernel cache image as its base: it carries the
+    # base kernel's kernel-devel, which main's v4l2loopback build needs as much
+    # as the rest (docs/skills/kernel-cache.md).  The OGC and NVIDIA flavors
+    # also find their archives in /utah-cache and unpack rather than compile.
     # BASE_IMAGE overrides it with a local `just build-kernel-cache` result, as
     # unsigned development input -- for a change to the cache's own inputs,
     # whose tag is not published yet. CI never takes the override.

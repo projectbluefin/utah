@@ -1,12 +1,12 @@
 """utah-secure-boot reports this machine's Secure Boot chain, and nothing else.
 
 Utah ships no signing key of its own (2026-11-20 owner decision, projectbluefin/utah#1225):
-shim and GRUB are Fedora's, and the kernel, signed systemd-boot and module
-signing are taken upstream (#1379, #1380, #1381). The `ujust` commands that
-wore Dakota's key names were placeholders that told users to enroll a key Utah
-does not have. They now read firmware and boot state instead, and the report
-must stay readable and exit 0 on the machine Utah ships today: Secure Boot off,
-Fedora's GRUB, an unsigned rebuilt kernel, no out-of-tree modules signed.
+shim and GRUB are Fedora's, main and nvidia use Fedora's signed kernel, and
+systemd-boot and module signing are taken upstream (#1380, #1381). The `ujust`
+commands that wore Dakota's key names were placeholders that told users to enroll
+a key Utah does not have. They now read firmware and boot state instead, and the
+report must stay readable and exit 0 with Secure Boot off, Fedora's GRUB, an
+unsigned kernel, and no out-of-tree modules signed.
 
 These tests drive the real script. Every absolute path it reads is under
 UTAH_ROOT, so a fixture tree stands in for /sys, /boot and /proc, and the
@@ -155,7 +155,7 @@ class SecureBootTests(unittest.TestCase):
     # --- status ------------------------------------------------------------
 
     def test_status_on_a_secure_boot_off_machine(self):
-        """The machine Utah installs today: Secure Boot off, GRUB, unsigned kernel."""
+        """Reports a Secure Boot off machine with GRUB and an unsigned kernel."""
         self.write_loader_info("GRUB 2.12")
         self.write_kernel(signed=False)
 

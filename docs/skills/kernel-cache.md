@@ -1,9 +1,9 @@
 ---
 name: kernel-cache
 version: "1.0"
-last_updated: "2026-11-29"
+last_updated: "2026-12-10"
 id: kernel-cache
-one_line_purpose: Understand and rebuild the kernel cache image (patched Fedora kernel, OGC kernel, NVIDIA module).
+one_line_purpose: Understand and rebuild the kernel cache image (base kernel-devel, OGC kernel, NVIDIA module).
 entry_point: docs/skills/kernel-cache.md
 category: image-build
 mcp_compliance_level: partial
@@ -13,7 +13,7 @@ dependencies: []
 tags: [kernel, nvidia, ogc, cache, btrfs, fsverity, secure-boot]
 description: >-
   The kernel cache image, its content-hash tag, and unpack-or-compile
-  behavior. Use when touching install-fedora-kernel.sh, kernel-patches,
+  behavior. Use when touching the base kernel or its btrfs fs-verity fix,
   install-ogc-kernel.sh, install-nvidia.sh, Containerfile.kernel,
   flavored builds, or Secure Boot status.
 metadata:
@@ -23,20 +23,17 @@ metadata:
 # Kernel Cache
 
 Every flavor builds on the kernel cache image. It carries three things no
-repository ships for this base:
+repository the image enables ships for this base:
 
-- **The distribution kernel, patched.** Hummingbird takes its kernel from
-  Fedora 44 (`fedora-44-updates`), and every kernel from 7.2 on -- 7.3.x and
-  7.4-rc1 included -- reports intact btrfs fs-verity data as corrupt. See
-  [The patched Fedora kernel](#the-patched-fedora-kernel). `main` needs this as
-  much as the rest.
+- **`kernel-devel` for the base kernel**, which the v4l2loopback and NVIDIA
+  module builds compile against. See [The Fedora kernel](#the-fedora-kernel).
+  `main` needs this as much as the rest.
 - **The OGC kernel** for `gaming` and `nvidia-gaming`.
 - **NVIDIA's open module** for `nvidia` and `nvidia-gaming`.
 
-That is about an hour for the Fedora kernel rebuild, half an hour for the OGC
-kernel and several minutes for the module, and none of it depends on what the
-image build does -- only on the pinned base image, the patches in
-`packages/kernel-patches/` and the three install scripts.
+That is about half an hour for the OGC kernel and several minutes for the
+module, and none of it depends on what the image build does -- only on the
+pinned base image and the two install scripts.
 
 So it is paid once, in a separate image built from `Containerfile.kernel` and
 tagged with a hash of exactly those inputs:
@@ -56,10 +53,10 @@ that immutable digest with the same identity regexp, and passes only those
 verified bytes as `BASE_IMAGE`. A missing verifier is an error, not a skip.
 A fork pull request cannot publish the cache, so no flavor is built for it.
 
-## The patched Fedora kernel
+## The Fedora kernel
 
-`btrfs_verify_folio()` asks fs-verity to verify the whole folio when a read
-completes only part of it. Since 7.2 btrfs uses large data folios by default,
+`btrfs_verify_folio()` asked fs-verity to verify the whole folio when a read
+completed only part of it. Since 7.2 btrfs uses large data folios by default,
 so the partial read is common: verification hashes blocks that have not
 arrived, the kernel logs `fs-verity (dm-0, inode N): FILE CORRUPTED!` with
 `real_hash` equal to the hash of a zero block, and the read is retried --
@@ -68,75 +65,36 @@ nothing but fs-verity objects, so a composefs install on btrfs (`bootc install
 --composefs-backend`, or bootc-migrate's OSTree to composefs conversion) reads
 its own system files through the bug. The fix ("btrfs: fix the fsverity
 callback where unexpected range is verified") is mainline `254e15591ee4`, first
-in v7.4-rc2. The patch file carries its linux-next id, `dcf8811f63af`. It has
-no `Cc: stable`, so no 7.3.y release and no Fedora 44 kernel carries it yet
-(bootc-dev/bootc#2471). The stable and kernel-ark `fedora-7.3` backports are
-tracked in [Secure Boot](kernel-cache/references/secure-boot.md).
+in v7.4-rc2 (linux-next `dcf8811f63af`), and stable v7.3.8. Fedora's
+`kernel-7.3.8-200.fc44` names it in its changelog.
 
-`scripts/install-fedora-kernel.sh build` rebuilds Fedora's own source RPM for
-the base image's kernel (Koji's copy signed with the Fedora 44 key, also
-checked against a recorded SHA-256) with `packages/kernel-patches/*.patch`
-concatenated into the spec's `linux-kernel-test.patch` hook. Base variant only:
-no debug kernels, debuginfo, UKI, tools or headers. The release gains
-`.1.utah1` (`7.3.5-200.1.utah1.fc44`), which sorts above Fedora's build and
-below any later one.
-
-Koji deletes the signed copy (`data/signed/`) once a newer kernel supersedes
-it (7.3.3's was gone by 2026-11-24, 7.3.5's by 2026-12-03, #1835), but keeps
-the unsigned source RPM and the signature header it cut the signed copy from
-(`data/sigcache/<key id>/src/<srpm>.sig`). So `build` downloads those two and
-splices the header in place of the unsigned one, as Koji does when it writes a
-signed copy: the result is the signed SRPM byte for byte, still checked against
-the recorded SHA-256 and with `rpmkeys --checksig`. A Renovate `BASE_IMAGE`
-bump that changes the kernel still cannot pass by itself. Move
-`FEDORA_KERNEL_VERSION`, `FEDORA_KERNEL_RELEASE` and the SRPM SHA-256 (of the
-spliced file, after `rpmkeys --checksig` against the committed key) in the
-same pull request.
-
-The builder installs the result, with its `kernel-devel`, before the NVIDIA
-step, so the module is built for the kernel the images boot. The final stage
-installs it into the base image itself (`install`, which also removes Fedora's
-tree), so everything built `FROM` the cache -- the Containerfile's
-v4l2loopback stage included -- sees it as the base kernel. `kernel-devel`
-stays in `/utah-cache/fedora-kernel/`, where `install-v4l2loopback.sh` and
-`install-nvidia.sh` take it. `install-v4l2loopback.sh` falls back to Koji's
-unsigned `<arch>/<rpm>` plus its `data/sigcache/<key id>/<arch>/<rpm>.sig`
-signature header (spliced and checked with `rpmkeys --checksig` against the
-committed Fedora 44 key, because Koji prunes `data/signed/` for superseded
-kernels); `install-nvidia.sh` has no Koji fallback and fails if the cache
-lacks it. The Containerfile runs `utah-install-fedora-kernel check` first, so
-a build on the pristine Hummingbird base fails instead of shipping the bug.
-
-A/B evidence for the patch (2026-11-07, VM, 6700 fs-verity files on btrfs, 10
+Until then the cache rebuilt Fedora's own source RPM with the patch and
+installed it in place of the base kernel (`7.3.5-200.1.utah1.fc44`). A/B
+evidence for the patch (2026-11-07, VM, 6700 fs-verity files on btrfs, 10
 cold-read passes each): Fedora `7.2.15-200.fc44` logged 18 `FILE CORRUPTED`
-reports, at least one on every pass; the rebuild logged none.
+reports, at least one on every pass; the rebuild logged none. Once the base
+image moved to 7.3.8 the patch no longer applied (`%prep`: `patch does not
+apply` at `fs/btrfs/extent_io.c`), so the rebuild was retired (#2026): every
+flavor boots the base image's Fedora-signed kernel, with Fedora's
+`CONFIG_DEBUG_INFO_BTF` and sched_ext.
+
+The builder installs that kernel's `kernel-devel` from `fedora-44-updates`
+(`gpgcheck=1` against the Fedora 44 key) before the NVIDIA step, so the module
+is built for the kernel the images boot, and keeps the verified package
+(`keepcache`) in `/utah-cache/fedora-kernel/`, where `install-v4l2loopback.sh`
+and `install-nvidia.sh` take it. The Fedora mirrors drop the package once a
+newer kernel supersedes it, so a cache build is only possible while the base
+kernel is current: an edit that changes the cache tag long after a
+`BASE_IMAGE` move fails to resolve `kernel-devel-<kver>`. Move `BASE_IMAGE`
+(Renovate does) and the cache rebuilds against the current kernel.
 
 The image-based installer builds a composefs medium only on a kernel with the
 fix and falls back to ostree on any other (`scripts/kernel_verity.py`: the
-`.utah1` release marker, the fix in the package changelog, 7.4 or newer, or
-older than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL`). Dropping this rebuild for
-a Fedora kernel without the fix therefore moves that medium back to ostree
+fix in the package changelog, 7.4 or newer, older than 7.2 without
+`CONFIG_BTRFS_EXPERIMENTAL`, or the former rebuild's `.utah1` release marker).
+A base kernel without the fix therefore moves that medium back to ostree
 instead of breaking it; teach the selector the new kernel's marker if Fedora
-carries the backport under another name.
-
-Remove it when the fix is in the base image's kernel: delete the patch (and the
-script, its `COPY`s, the `check` in the Containerfile and the
-`/utah-cache/fedora-kernel` lookups), and `main` can return to the pristine
-base. Moving `BASE_IMAGE` to a new kernel before then means moving
-`FEDORA_KERNEL_VERSION`, `FEDORA_KERNEL_RELEASE` and
-`FEDORA_KERNEL_SRPM_SHA256` in the same transaction. Otherwise the builder
-compiles the old kernel successfully, then `rpm -U` rejects replacing the
-newer base kernel. Never use `--oldpackage` to hide a stale source pin; rebuild
-the base's exact Fedora version and retain source signature and digest checks.
-The `check` also rejects a cache with the wrong module tree.
-
-Two costs of the rebuild go away with it. First, it is signed with pesign's
-Red Hat Test Certificate, not Fedora's key, so with Secure Boot enforcing, shim
-refuses it just as it refuses the OGC kernel. Second, `--without debuginfo`
-drops `CONFIG_DEBUG_INFO_BTF` and with it `CONFIG_SCHED_CLASS_EXT`, so `main`
-and `nvidia` lack the sched_ext that Fedora's own kernel has. Getting the fix
-into a Fedora-signed kernel, rather than signing Utah's rebuild, is the plan:
-[Secure Boot](kernel-cache/references/secure-boot.md).
+carries a backport under another name.
 
 ## What the tag hashes
 
@@ -152,17 +110,14 @@ and not otherwise, so it is a hash of exactly those inputs (header comment,
   any of that invisible to the key, and since CI builds the cache image only
   when its tag is not already published, every flavor would silently take an
   image built from the previous recipe.
-- `scripts/install-fedora-kernel.sh`, `scripts/install-ogc-kernel.sh` and
-  `scripts/install-nvidia.sh`, whole files, comments included -- the scripts
-  that do the building. The Fedora kernel's version, release and source RPM
-  digest are pinned in the first.
-- `packages/kernel-patches/*.patch` -- what the Fedora kernel is rebuilt with.
+- `scripts/install-ogc-kernel.sh` and `scripts/install-nvidia.sh`, whole
+  files, comments included -- the scripts that do the building.
 - `packages/hummingbird.repo` and `packages/fedora-44.repo` -- the repositories
   the toolchain comes from (Fedora 44 is builder-only); a different compiler
   produces a different kernel.
 - `packages/RPM-GPG-KEY-redhat-release-2` and
   `packages/RPM-GPG-KEY-fedora-44-primary` -- the keys the builder verifies
-  Hummingbird's RPMs and the Fedora kernel source RPM with.
+  Hummingbird's RPMs and the base kernel's `kernel-devel` with.
 
 Editing any of them changes the hash and forces a rebuild, comment-only
 edits included. That is deliberate: the key can only ever rebuild something
@@ -172,8 +127,8 @@ configured or how the module is linked (header comment,
 `scripts/kernel-cache-tag.sh`).
 
 `tests/test_kernel_cache_tag.py` holds the key to that contract: it asserts
-that mutating a non-`ARG` line of `Containerfile.kernel`, or any of the four
-other hashed files, moves the tag.
+that mutating a non-`ARG` line of `Containerfile.kernel`, or any of the other
+hashed files, moves the tag.
 
 The `BASE_IMAGE` in `Containerfile.kernel` must match the one in
 `Containerfile`, or the prebuilt NVIDIA module would be linked against a

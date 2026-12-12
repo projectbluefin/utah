@@ -81,8 +81,8 @@ class KernelCacheSigningTests(unittest.TestCase):
         self.assertNotIn("BASE_IMAGE=ghcr.io/projectbluefin/utah-kernel-cache:", builds)
 
     def test_main_also_builds_on_the_verified_cache(self):
-        # main's distribution kernel is the cache image's patched Fedora build;
-        # the pristine Hummingbird base would ship the btrfs fs-verity bug.
+        # main takes its base kernel's kernel-devel (for v4l2loopback) from the
+        # cache image, like every other flavor.
         result, builds, verification = self.run_recipe(flavor="main")
         self.assertEqual(result.returncode, 0, result.stderr)
         accepted = "ghcr.io/projectbluefin/utah-kernel-cache@sha256:accepted"

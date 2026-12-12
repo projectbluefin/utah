@@ -3,10 +3,10 @@
 # TPM2 keyslot when the firmware's policy moves.
 #
 # Utah ships no signing key of its own (owner decision 2026-11-20, #1225). The
-# chain is Fedora's: shim and GRUB come from `fedora-44-updates`, and signing
-# for the kernel, systemd-boot and modules is being taken upstream in Fedora
-# and Hummingbird (#1379, #1380, #1381). So there is no Utah key to install or
-# enroll, and these commands only read firmware and boot state:
+# chain is Fedora's: shim and GRUB come from `fedora-44-updates`, and main and
+# nvidia use Fedora's signed kernel. Signing systemd-boot and out-of-tree
+# modules is being taken upstream in Hummingbird (#1380, #1381). Utah has no
+# key to enroll, and these commands only read firmware and boot state:
 #
 #   utah-secure-boot status      the chain as booted  (ujust secure-boot-status)
 #   utah-secure-boot anticheat   Easy Anti-Cheat v2's two checks (ujust check-anticheat)
@@ -268,9 +268,9 @@ status() {
     done
     echo
     echo "Utah has no Secure Boot key of its own, so there is nothing here to enroll:"
-    echo "shim and GRUB are Fedora's, and the signature on the kernel, systemd-boot"
-    echo "and out-of-tree modules is being taken upstream in Fedora and Hummingbird"
-    echo "(projectbluefin/utah#1379, #1380, #1381)."
+    echo "shim and GRUB are Fedora's, and main and nvidia use Fedora's signed kernel."
+    echo "Signing systemd-boot and out-of-tree modules is being taken upstream in"
+    echo "Hummingbird (projectbluefin/utah#1380, #1381)."
 }
 
 anticheat() {
@@ -287,7 +287,7 @@ anticheat() {
 
     if [[ "$sb_state" != "enabled" ]]; then
         if [[ "$sb_state" == "disabled" ]]; then
-            missing+=("Secure Boot is off. No Utah flavor boots with it on yet: the kernel Utah boots is not Fedora-signed (projectbluefin/utah#1379).")
+            missing+=("Secure Boot is off. No Utah flavor is tested with it on yet: main and nvidia boot Fedora's signed kernel, but the gaming flavors' OGC kernel and the NVIDIA and v4l2loopback modules are unsigned (projectbluefin/utah#1225, #1381).")
         else
             missing+=("Secure Boot state could not be read, so it cannot be counted as on.")
         fi

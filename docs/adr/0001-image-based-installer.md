@@ -200,14 +200,12 @@ an unfixed kernel fails the build. ostree stays a dispatch option
 
 Since 7.2, btrfs reads data through large folios, and without mainline
 `254e15591ee4` ("btrfs: fix the fsverity callback where unexpected range is
-verified", first in v7.4-rc2, no `Cc: stable`) fs-verity reports intact
+verified", first in v7.4-rc2, stable v7.3.8) fs-verity reports intact
 files as `FILE CORRUPTED` and sometimes returns `EIO`. A composefs root is
-nothing but fs-verity objects. Utah's kernel is Fedora's rebuilt with the
-patch (`7.3.5-200.1.utah1.fc44`, `docs/skills/kernel-cache.md`); the
-Fedora-signed kernel `os-minimal` ships lacks it. The
-upstream route is the kernel-ark `fedora-7.3` backport,
-[kernel-ark!4899](https://gitlab.com/cki-project/kernel-ark/-/merge_requests/4899),
-tracked in #1379. Moving Utah to a signed kernel without the fix therefore
+nothing but fs-verity objects. Utah first rebuilt Fedora's kernel with the
+patch (`7.3.5-200.1.utah1.fc44`); since the base image moved to Fedora's
+signed `7.3.8-200.fc44`, which carries the fix, it boots that kernel
+(#2026, `docs/skills/kernel-cache.md`). Moving Utah to a signed kernel without the fix therefore
 moves the medium back to ostree instead of breaking it; the selector accepts
 the `.utah` marker, the fix in the package changelog, 7.4 or newer, and
 kernels older than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL` (the gaming
@@ -422,9 +420,9 @@ was made.
    state (origin, `state/deploy`, fs-verity) after install, who does the
    post-copy fix-ups, Utah's missing Varlink socket, and packaging
    gnome-setup.
-7. **composefs on a signed kernel** (#1379): today only Utah's rebuilt
-   kernel carries the btrfs fs-verity fix, so `backend=auto` falls back to
-   ostree on any flavor or base without it.
+7. **composefs on a signed kernel** (#1379): Fedora's signed kernel carries
+   the btrfs fs-verity fix from 7.3.8 on, and Utah boots it (#2026);
+   `backend=auto` still falls back to ostree on any flavor or base without it.
 
 ## Alternatives considered
 
