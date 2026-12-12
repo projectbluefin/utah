@@ -1,0 +1,25 @@
+BootCurrent: 0002
+Timeout: 0 seconds
+BootOrder: 0004,0002,0000,0001,0003
+Boot0000* BootManagerMenuApp	FvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(eec25bdc-67f2-4d95-b1d5-f81b2039d11d)
+      dp: 04 07 14 00 c9 bd b8 7c eb f8 34 4f aa ea 3e e4 af 65 16 a1 / 04 06 14 00 dc 5b c2 ee f2 67 95 4d b1 d5 f8 1b 20 39 d1 1d / 7f ff 04 00
+Boot0001* EFI Firmware Setup	FvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(462caa21-7614-4503-836e-8ab6f4662331)
+      dp: 04 07 14 00 c9 bd b8 7c eb f8 34 4f aa ea 3e e4 af 65 16 a1 / 04 06 14 00 21 aa 2c 46 14 76 03 45 83 6e 8a b6 f4 66 23 31 / 7f ff 04 00
+Boot0002* UEFI Misc Device	PciRoot(0x0)/Pci(0x4,0x0){auto_created_boot_option}
+      dp: 02 01 0c 00 d0 41 03 0a 00 00 00 00 / 01 01 06 00 00 04 / 7f ff 04 00
+    data: 4e ac 08 81 11 9f 59 4d 85 0e e2 1a 52 2c 59 b2
+Boot0003* EFI Internal Shell	FvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(7c04a583-9e3e-4f1c-ad65-e05268d0b4d1)
+      dp: 04 07 14 00 c9 bd b8 7c eb f8 34 4f aa ea 3e e4 af 65 16 a1 / 04 06 14 00 83 a5 04 7c 3e 9e 1c 4f ad 65 e0 52 68 d0 b4 d1 / 7f ff 04 00
+Boot0004* Utah	HD(1,GPT,d1eefa25-0d5d-42f3-bc70-ba50a8c82eec,0x800,0x100000)/\EFI\fedora\shimx64.efi
+      dp: 04 01 2a 00 01 00 00 00 00 08 00 00 00 00 00 00 00 00 10 00 00 00 00 00 25 fa ee d1 5d 0d f3 42 bc 70 ba 50 a8 c8 2e ec 02 02 / 04 04 34 00 5c 00 45 00 46 00 49 00 5c 00 66 00 65 00 64 00 6f 00 72 00 61 00 5c 00 73 00 68 00 69 00 6d 00 78 00 36 00 34 00 2e 00 65 00 66 00 69 00 00 00 / 7f ff 04 00
+NAME    SIZE TYPE FSTYPE      UUID                                 PARTLABEL
+sr0    1024M rom                                                   
+vda     8.8G disk                                                  
+├─vda1    1M part                                                  BIOS-BOOT
+├─vda2  512M part vfat        262D-8AAC                            EFI-SYSTEM
+├─vda3    1G part ext4        429ba333-b9a4-403c-b8eb-f9b3d6c0eee4 boot
+└─vda4  7.3G part btrfs       82c81f9d-d7fa-4fd4-8c41-35a4f87a9487 root
+vdb      48G disk                                                  
+├─vdb1  512M part vfat        B26E-23F3                            EFI-SYSTEM
+├─vdb2    1G part ext4        1173c6a1-fb5a-4754-9a37-060ba0114534 boot
+└─vdb3 46.5G part crypto_LUKS 95c80da9-0c24-4c46-ae35-f786fb720a41 root

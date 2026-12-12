@@ -1,0 +1,59 @@
+apiVersion: org.containers.bootc/v1
+kind: BootcHost
+metadata:
+  name: host
+spec:
+  image:
+    image: ghcr.io/projectbluefin/utah:testing
+    transport: registry
+  bootOrder: default
+status:
+  staged: null
+  booted:
+    image:
+      image:
+        image: ghcr.io/projectbluefin/utah:testing
+        transport: registry
+      version: testing-20261212-7fcf711
+      timestamp: 2026-12-12T13:55:30.692468192Z
+      imageDigest: sha256:39ad0e3e2fd72fef2324e73ecc9637f89cba1e58af13cd0ce76df0bc41bb0331
+      architecture: amd64
+    cachedUpdate: null
+    incompatible: false
+    pinned: false
+    softRebootCapable: false
+    downloadOnly: false
+    store: null
+    ostree: null
+    composefs:
+      verity: 6dd1fce8eb5674f1064e9c102a5d9327b7c28676fa9f99f560031dc01b5d491d007a02e9fdfe6f92e9e9017bb5191c9bf63cbf972be26a28db183771a61a7cf6
+      bootType: Bls
+      bootloader: grub
+      bootDigest: 09fdc473d0f17f703fa961f542fa9db03c490b385b33791e68e2b552060b1ffd
+      missingVerityAllowed: false
+  rollback:
+    image:
+      image:
+        image: ghcr.io/projectbluefin/utah@sha256:bf1207509ce5fb3b0665234f4b4c1b0dd95c87ed9ea2a5cac24836516649b931
+        transport: registry
+      version: testing-20261212-e517035
+      timestamp: 2026-12-11T18:45:49Z
+      imageDigest: sha256:bf1207509ce5fb3b0665234f4b4c1b0dd95c87ed9ea2a5cac24836516649b931
+      architecture: amd64
+    cachedUpdate: null
+    incompatible: false
+    pinned: false
+    softRebootCapable: false
+    downloadOnly: false
+    store: null
+    ostree: null
+    composefs:
+      verity: 339548c0b1c030be95ceee2fe6e74e34afa79367faf4dcc4bee8c20b5a1888dd0d620d5e9e1168915c1da78ba038ce941fbebf140e4b1ef9584e9ebc6f4fc0df
+      bootType: Bls
+      bootloader: grub
+      bootDigest: f91c39ac59bb12100d7f84b555e2dd47dae4c968a3564bb65aabc2e93b8d5243
+      missingVerityAllowed: false
+  rollbackQueued: false
+  type: null
+  usrOverlay: null
+  readOnly: false
