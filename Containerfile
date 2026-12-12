@@ -3,12 +3,12 @@ ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:f203d2d726
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:086e0f89c9aa0a0b881ee52f5e6c2b52d54b6059a9fb6ece41b65276b6b4dcc5
+ARG PACKAGE_IMAGE_SHA=sha256:f3f299bc844594d0e712923fcb1d16b719ebc41d07ad076b6493d886df22010e
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:c13be4bbf4831718a1f763dc58e751cd31dda55cf8a7b16a93cc55782e0edf7a
+ARG COMMON_IMAGE_SHA=sha256:b30498cf98e3dcdca67b6522c7c06f037a9c3c5e7e29cbef5ee0c7d162795b0b
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
 ARG BREW_IMAGE_SHA=sha256:24e334c634da33caac0b4e740780477195a1ef23651810edd89e3da3a519cd75
@@ -17,7 +17,7 @@ ARG BREW_IMAGE_SHA=sha256:24e334c634da33caac0b4e740780477195a1ef23651810edd89e3d
 # wait on a Common release. It is the multi-arch index digest: the contents are
 # architecture-independent. Renovate keeps it current like the pins above.
 ARG WALLPAPERS_IMAGE=ghcr.io/projectbluefin/bluefin-wallpapers-gnome
-ARG WALLPAPERS_IMAGE_SHA=sha256:d2318948caca9e381e7c2210f36b97d71b08622ece60c767605a8e76c6cfcff7
+ARG WALLPAPERS_IMAGE_SHA=sha256:e8cf0f17d734099cf1381e8108518273493e258f11936831faadc924cd46b5b5
 # Generic shell for the throwaway artwork stage: Red Hat Hardened Images'
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key

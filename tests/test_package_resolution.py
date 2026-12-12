@@ -490,7 +490,7 @@ class ParityContractTests(unittest.TestCase):
         expected = {
             "anthy-unicode", "fcitx5-gtk",
             "ibus-anthy", "ibus-hangul", "ibus-libpinyin",
-            "ibus-typing-booster",
+            "ibus-rime", "ibus-typing-booster", "emoji-picker",
             "libhangul", "libpinyin", "m17n-db", "m17n-lib",
             "ibus-mozc", "ibus-unikey",
         }
