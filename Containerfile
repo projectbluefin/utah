@@ -11,7 +11,7 @@ ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
 ARG COMMON_IMAGE_SHA=sha256:b30498cf98e3dcdca67b6522c7c06f037a9c3c5e7e29cbef5ee0c7d162795b0b
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
-ARG BREW_IMAGE_SHA=sha256:24e334c634da33caac0b4e740780477195a1ef23651810edd89e3da3a519cd75
+ARG BREW_IMAGE_SHA=sha256:76e03a8e391b7a333fa9a857ba930e9b8d95c674418db3d09888ce972382db88
 # Bluefin wallpapers, taken straight from the artwork repository's own image
 # rather than only through Common's pin of it, so wallpaper freshness does not
 # wait on a Common release. It is the multi-arch index digest: the contents are
