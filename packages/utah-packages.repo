@@ -1,7 +1,7 @@
 # Digest-pinned OCI repository copied from projectbluefin/utah-packages.
 # RPMs are authenticated by the pinned package image and its OCI provenance;
 # the repository itself does not carry an RPM GPG key.
-# factory-pin: sha256:3d68dc4d084bd2cf3edc3a6410bb228ed5f3b2b0eb07d1960367301756bd6ada
+# factory-pin: sha256:ed698f59bf1bc226deb125108b6845f1d0e6e62749a241ff16b25526fe9eb0f1
 # The stamp above mirrors ARG PACKAGE_IMAGE_SHA in the Containerfile, and a pin
 # bump must move both together (a test enforces it). The ARG alone does not
 # invalidate the package transaction's registry layer cache on CI's buildah:
