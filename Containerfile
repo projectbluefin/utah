@@ -454,6 +454,9 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
       /etc/yum.repos.d/utah-packages.repo \
       && grep -q '^enabled=0$' /etc/yum.repos.d/utah-packages.repo \
       && grep -q '^# Disabled by the image build:' /etc/yum.repos.d/utah-packages.repo && \
+    # The main flavor only registers the staged v4l2loopback module here, so
+    # it keeps the RPM database's offset-2 timestamp. The other flavors change
+    # installed RPMs and need a new timestamp for the layer diff to see it.
     case "${IMAGE_FLAVOR}" in \
       main) /usr/local/libexec/utah-pin-build-mtimes ;; \
       *) UTAH_RPMDB_EPOCH_OFFSET=3 /usr/local/libexec/utah-pin-build-mtimes ;; \
