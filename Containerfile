@@ -283,6 +283,8 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
 # day of the repository's repomd <revision> (a publish timestamp), so the
 # transaction picks up new Hummingbird packages once a day and same-day builds
 # still share the cached layer. Local builds leave it unset.
+# Each layer that changes the RPM database gives it a different timestamp
+# below SOURCE_DATE_EPOCH; otherwise same-size SQLite changes can be lost.
 ARG HUMMINGBIRD_REPO_DAY=unset
 RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages,ro \
     echo "Hummingbird repository day: ${HUMMINGBIRD_REPO_DAY}" && \
@@ -311,7 +313,7 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
           /var/cache/swcatalog/cache/C-local-metainfo.xb && \
     : > /etc/machine-id && \
     rm -f /var/lib/systemd/random-seed && \
-    /usr/local/libexec/utah-pin-build-mtimes
+    UTAH_RPMDB_EPOCH_OFFSET=1 /usr/local/libexec/utah-pin-build-mtimes
 
 # Per-image arguments. Nothing above this line may read them; see the note on
 # layer discipline at the top.
@@ -398,7 +400,7 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
           /var/log/dnf5.log* /var/cache/ibus/bus/registry \
           /var/cache/ldconfig/aux-cache \
           /var/cache/swcatalog/cache/C-local-metainfo.xb && \
-    /usr/local/libexec/utah-pin-build-mtimes
+    UTAH_RPMDB_EPOCH_OFFSET=2 /usr/local/libexec/utah-pin-build-mtimes
 
 # Dakota-compatible flavors: OGC is built and asserted before NVIDIA so the
 # NVIDIA path can bind its module to the exact kernel tree it will boot.
@@ -452,7 +454,10 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
       /etc/yum.repos.d/utah-packages.repo \
       && grep -q '^enabled=0$' /etc/yum.repos.d/utah-packages.repo \
       && grep -q '^# Disabled by the image build:' /etc/yum.repos.d/utah-packages.repo && \
-    /usr/local/libexec/utah-pin-build-mtimes
+    case "${IMAGE_FLAVOR}" in \
+      main) /usr/local/libexec/utah-pin-build-mtimes ;; \
+      *) UTAH_RPMDB_EPOCH_OFFSET=3 /usr/local/libexec/utah-pin-build-mtimes ;; \
+    esac
 
 # Everything above writes build-time residue that bootc lint rejects: dnf logs
 # under /var/log, cockpit and dnf state under /run, ~45 /var directories
