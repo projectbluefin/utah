@@ -293,8 +293,7 @@ separate and still needs boot testing.
   `GjsPrivate.DBusImplementation` subclassing that had stopped its daemon at
   login; the build scans all sources for regressions. Upstream declares GNOME 51.
 - **Dash to Dock** tracks v110 on `master` (no EGO branch past v106); v106's
-  removed `pointerWatcher.js` import was replaced by `Meta.CursorTracker` on
-  Wayland; X11 keeps a guarded dynamic `PointerWatcher` import.
+  removed `pointerWatcher.js` import was replaced by `Meta.CursorTracker`.
 
 `tests/test_gnome_extensions.py` checks the GSConnect and Dash to Dock pinned
 sources. On a booted VM, copy the changed tree under `bootc usr-overlay`,
