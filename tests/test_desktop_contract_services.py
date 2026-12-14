@@ -377,8 +377,6 @@ class ServiceMaskParityTests(unittest.TestCase):
     def test_dakota_uupd_files_come_from_the_factory_and_are_required(self):
         # Dakota's elements/bluefin/uupd.bst ships these beside the binary;
         # dakota-config-uupd packages them (#1265), so Utah keeps no copy.
-        # Exception: the polkit rule is required at Common's /usr/share path
-        # (#2061), so the contract survives dakota#2102 dropping the /etc copy.
         contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
         files = contract["configuration"]["files"]
         file_contains = contract["configuration"]["file_contains"]
@@ -386,7 +384,7 @@ class ServiceMaskParityTests(unittest.TestCase):
         self.assertIn("dakota-config-uupd", manifest)
         for path in (
             "/usr/lib/systemd/system/uupd-manual.service",
-            "/usr/share/polkit-1/rules.d/uupd.rules",
+            "/etc/polkit-1/rules.d/uupd.rules",
             "/etc/uupd/config.json",
         ):
             with self.subTest(path=path):
