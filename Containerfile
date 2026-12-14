@@ -110,6 +110,7 @@ COPY scripts/install-packages.py \
      scripts/configure-branding.sh \
      scripts/verify-desktop-contract.py \
      scripts/verify-gnome-extensions.py \
+     scripts/verify-no-build-toolchain.sh \
      scripts/mirror-shim.sh \
      scripts/verify-efi-chain.sh \
      scripts/fix-home-labels.sh \
@@ -233,6 +234,7 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 configure-branding.sh:utah-configure-branding \
                 verify-desktop-contract.py:utah-verify-desktop-contract \
                 verify-gnome-extensions.py:utah-verify-gnome-extensions \
+                verify-no-build-toolchain.sh:utah-verify-no-build-toolchain \
                 mirror-shim.sh:utah-mirror-shim \
                 verify-efi-chain.sh:utah-verify-efi-chain \
                 fix-home-labels.sh:utah-fix-home-labels \
@@ -471,6 +473,11 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
 # nonempty-boot included: a /boot/loader/entries file in the image is a Type #1
 # entry to the composefs backend, which then refuses to install (#1129).
 # The home-label check runs first: clean-stage removes the utah-* helpers.
+# The build-toolchain check runs beside it, for the same reason and at the
+# same point -- after the flavor step, the last step that installs anything,
+# and regenerate-initramfs, before clean-stage removes the helpers -- so a
+# package reinstalled after configure-services.sh removed it (#2104) fails
+# this layer instead of shipping.
 #
 # /var/home is created after clean-stage (which strips all of /var except
 # cache) but before lint, so lint still proves the directory is covered by a
@@ -492,6 +499,7 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
 # tests/test_upgrades_keep_home_paths_working.py holds the rule.
 RUN --mount=type=bind,from=inputs,source=/tmp/utah-scripts,target=/utah-build-tools,ro \
     /usr/local/libexec/utah-fix-home-labels --check && \
+    /usr/local/libexec/utah-verify-no-build-toolchain && \
     /usr/local/libexec/utah-clean-stage && \
     mkdir -p /var/home /efi && \
     if [ ! -L /home ]; then rmdir /home && ln -s var/home /home; fi && \
