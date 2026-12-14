@@ -39,7 +39,7 @@ COPY packages/RPM-GPG-KEY-fedora-44-primary /etc/pki/rpm-gpg/
 COPY packages/fedora-44.repo /etc/yum.repos.d/fedora-44.repo
 RUN mkdir -p /usr/local/libexec
 COPY scripts/install-fedora-kernel.sh /usr/local/libexec/utah-install-fedora-kernel
-COPY packages/kernel-patches/0001-btrfs-fix-the-fsverity-callback-where-unexpected-range-is-verified.patch /usr/share/utah/kernel-patches/
+# No kernel patches: 7.3.8 already carries the btrfs fs-verity fix upstream.
 COPY scripts/install-ogc-kernel.sh /usr/local/libexec/utah-install-ogc-kernel
 COPY scripts/install-nvidia.sh /usr/local/libexec/utah-install-nvidia
 

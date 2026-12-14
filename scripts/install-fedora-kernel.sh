@@ -32,12 +32,12 @@
 set -euo pipefail
 shopt -s nullglob
 
-FEDORA_KERNEL_VERSION="${UTAH_FEDORA_KERNEL_VERSION:-7.3.5}"
+FEDORA_KERNEL_VERSION="${UTAH_FEDORA_KERNEL_VERSION:-7.3.8}"
 FEDORA_KERNEL_RELEASE="${UTAH_FEDORA_KERNEL_RELEASE:-200.fc44}"
 # The Koji copy signed with the Fedora 44 release key, checked against the key
 # committed in packages/ and against this digest. Version, release and digest
 # move together, with BASE_IMAGE.
-FEDORA_KERNEL_SRPM_SHA256="${UTAH_FEDORA_KERNEL_SRPM_SHA256:-28e0bbdb5d8b05206e18a764cc22d4737cfb0656e6af9d8d1a5fe4955b62187b}"
+FEDORA_KERNEL_SRPM_SHA256="${UTAH_FEDORA_KERNEL_SRPM_SHA256:-b124ae51729c6c0b1490891c764ac6ddd5ae0de5e9ca5a8e290be08fde6c3b67}"
 UTAH_BUILDID=".1.utah1"
 FEDORA_KEY="/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary"
 FEDORA_KEY_ID="6d9f90a6"
@@ -103,8 +103,11 @@ build() {
   local nvr="${FEDORA_KERNEL_VERSION}-${FEDORA_KERNEL_RELEASE}"
   patches=("${PATCH_DIR}"/*.patch)
   if [ "${#patches[@]}" -eq 0 ]; then
-    echo "No kernel patches in ${PATCH_DIR}; there is nothing to rebuild for" >&2
-    exit 1
+    # 7.3.8 already carries the btrfs fs-verity fix (fsverity_verify_blocks in
+    # fs/btrfs/extent_io.c), so the patch is gone; the rebuild then reproduces
+    # the stock kernel under the .1.utah1 release. Dropping this script
+    # wholesale is the header's stated end state, left to a maintainer call.
+    echo "No kernel patches in ${PATCH_DIR}; rebuilding the stock ${FEDORA_KERNEL_VERSION} SRPM unpatched" >&2
   fi
   "$DNF" -y install rpm-build 'dnf5-command(builddep)'
   srpm="kernel-${nvr}.src.rpm"
@@ -132,7 +135,11 @@ build() {
   rm -f "/tmp/${srpm}"
   # The spec applies linux-kernel-test.patch last and fails %prep if it does
   # not apply, so a patch that no longer fits stops the build here.
-  cat "${patches[@]}" >"${topdir}/SOURCES/linux-kernel-test.patch"
+  if [ "${#patches[@]}" -gt 0 ]; then
+    cat "${patches[@]}" >"${topdir}/SOURCES/linux-kernel-test.patch"
+  else
+    : >"${topdir}/SOURCES/linux-kernel-test.patch"
+  fi
   "$DNF" -y builddep --define "_topdir ${topdir}" "${topdir}/SPECS/kernel.spec"
   # Only what an image installs: no debug variants, debuginfo, UKI, tools,
   # perf, selftests, headers or documentation. dist is pinned because the

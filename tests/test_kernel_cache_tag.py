@@ -29,7 +29,8 @@ HASHED_INPUTS = (
     "scripts/install-fedora-kernel.sh",
     "scripts/install-ogc-kernel.sh",
     "scripts/install-nvidia.sh",
-    "packages/kernel-patches/0001-btrfs-fix-the-fsverity-callback-where-unexpected-range-is-verified.patch",
+    # No kernel-patches entry: 7.3.8 carries the btrfs fix upstream, so the
+    # patch was deleted; add future patches here when they return.
     "packages/hummingbird.repo",
     "packages/fedora-44.repo",
     "packages/RPM-GPG-KEY-redhat-release-2",

@@ -25,8 +25,14 @@ cd "$(dirname "$0")/.."
   cat Containerfile.kernel
   cat scripts/install-fedora-kernel.sh scripts/install-ogc-kernel.sh scripts/install-nvidia.sh
   # The patches rebuilt into the Fedora kernel, in the order the build applies
-  # them (glob order, which is sorted).
-  cat packages/kernel-patches/*.patch
+  # them (glob order, which is sorted). Empty since 7.3.8 carries the btrfs
+  # fix upstream; hash nothing until a patch returns.
+  shopt -s nullglob
+  kernel_patches=(packages/kernel-patches/*.patch)
+  shopt -u nullglob
+  if [ "${#kernel_patches[@]}" -gt 0 ]; then
+    cat "${kernel_patches[@]}"
+  fi
   cat packages/hummingbird.repo packages/fedora-44.repo
   # The builder imports these keys to verify Hummingbird's RPMs and the Fedora
   # kernel source RPM, so a rotated key is a different build root
