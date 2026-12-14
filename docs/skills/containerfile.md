@@ -448,6 +448,13 @@ added bytes go missing (`tests/test_package_resolution.py`). Apply the same
 rule to any future `sed -i` on a file an earlier layer already committed:
 add or remove bytes, or do the edit in the layer that first writes the file.
 
+The RPM database has the same problem when SQLite deletes rows but keeps its
+allocated pages. In the build behind #2104 the desktop layer recorded
+whiteouts for `meson` and `sassc` but omitted the updated `rpmdb.sqlite`, so
+the published image still reported the removed tools as installed. Give each
+RPM-changing layer its own `UTAH_RPMDB_EPOCH_OFFSET` below the build epoch.
+Layers that do not change the database retain its timestamp.
+
 ### Image provenance
 
 Canonical build recipes pass the full Utah commit and extension provenance
