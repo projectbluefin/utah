@@ -90,7 +90,7 @@ swtpm = { status = "untriaged", area = "virt-dev", reason = "Software TPM emulat
 
 "/usr/bin/nvme-discoverd" = { status = "planned", area = "system-daemons", issue = "#1271", reason = "Dakota's newer nvme-cli replaced the nvmf-autoconnect/nvmf-connect units Utah ships with the nvme-discoverd discovery daemon" }
 "/usr/lib/systemd/system/nvme-discoverd.service" = { status = "planned", area = "system-daemons", issue = "#1271", reason = "Unit for nvme-discoverd; see /usr/bin/nvme-discoverd" }
-xdg-native-messaging-proxy = { status = "untriaged", area = "desktop-apps", reason = "User unit for the browser native-messaging portal proxy; not yet decided whether Utah ships it" }
+xdg-native-messaging-proxy = { status = "planned", area = "desktop-apps", issue = "#1271", reason = "User unit for the browser native-messaging portal proxy; not yet decided whether Utah ships it" }
 
 # --- Deliberate differences -------------------------------------------------
 
