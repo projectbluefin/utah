@@ -8,7 +8,7 @@
 # hanthor/systemd). utah.live.installer=gnome-setup on the live entry starts it.
 # The layers sit on top of a published Utah digest; the published image is
 # unchanged.
-ARG SOURCE_IMAGE=ghcr.io/projectbluefin/utah:testing@sha256:07bf2ee3258c3f7f7f538d4f45b3c7d890789e1fe2a443fcdaa34baf8bc3206e
+ARG SOURCE_IMAGE=ghcr.io/projectbluefin/utah:testing@sha256:59322f22fc81e913bc6deb68aa196db730e3e96f585158bae0eea4394d23dbb1
 ARG BUILDER_IMAGE=registry.fedoraproject.org/fedora:44@sha256:7f7b2df12baab964cb77e53fda086264f8c7ad815cc61998667c336731d03625
 
 # systemd-sysinstall's Varlink API (io.systemd.SysInstall, which gnome-setup
