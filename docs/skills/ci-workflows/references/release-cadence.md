@@ -30,9 +30,11 @@ The cadence is RFC'd in #336. What runs today:
   `:testing` backwards. `promote-testing-to-main.yml` is the daily 04:00 UTC
   heartbeat that refreshes the squash PR from the `testing` branch; it is not
   what moves image tags.
-- `:stable` is released when it is over a week old and `:testing` has moved
-  on: the owner's rule is "if the :stable tag is over a week old and :testing
-  passes, we promote it". `execute-release.yml` checks daily at 06:00 UTC, after
+- `:stable` is released whenever `:testing` has moved on and passes. Releases
+  wait on nobody: the owner's rule is "automate all releases, don't have them
+  wait on me", which replaced the earlier seven-day minimum age, so a
+  `:testing` that goes green overnight ships that morning.
+  `execute-release.yml` checks daily at 06:00 UTC, after
   the nightly cycle (22:20 sync, the testing build it dispatches, then
   `post-testing-e2e`, usually done by about 02:30) and the 04:00 promotion-PR
   heartbeat. It also runs on a promotion push to `main` or a manual dispatch,
@@ -41,15 +43,16 @@ The cadence is RFC'd in #336. What runs today:
   history instead: for every flavor of `scripts/flavors.py releases` it reads
   the `:stable` and `:testing` digests (`skopeo inspect --no-tags`; without
   `--no-tags` skopeo lists every tag, over half a minute per image). A flavor
-  with no `:stable` (a first release, or a new flavor) counts as stale and
-  releases. If `:testing` equals `:stable` everywhere, nothing is new and
-  nothing is released. Otherwise it releases only when `:stable` last moved
-  more than seven days ago. Before any scheduled release, the check reads
+  with no `:stable` (a first release, or a new flavor) releases. If
+  `:testing` equals `:stable` everywhere, nothing is new and nothing is
+  released. Otherwise it releases, however recently `:stable` moved. Before
+  any scheduled release, the check reads
   published rollback audits and skips the release when one records a current
   `:testing` digest as rolled back for its flavor since the last retag. An
   unreadable audit history fails the check. Each skip has a `::notice`.
   The gates below still decide whether `:testing` passes.
-  "Last moved" is the completion of the reusable release's `Promote
+  "Since the last retag" is measured from the completion of the reusable
+  release's `Promote
   digests to target tags` step in the newest `execute-release.yml` run that
   ran it successfully, read in one GraphQL query per 100 runs (`checkType:
   ALL`, so a rerun cannot hide an earlier attempt that retagged). It is not the
@@ -57,10 +60,10 @@ The cadence is RFC'd in #336. What runs today:
   `--preserve-digests` copy cannot carry a release time) and not the
   `testing-<yyyymmdd>-<sha7>` version label, which dates the build that was
   later released, per flavor and to the day. The retag step moves every flavor
-  or fails, so one time dates them all; a failed step does not count, which
-  keeps the oldest flavor's age in force. A scheduled release finishes some
-  minutes after 06:00, so seven days later the check sees it as just under a
-  week old: a chain of scheduled releases settles on an eight-day rhythm.
+  or fails, so one time dates them all; a failed step does not count, so the
+  last full retag stays in force. The scan looks back eight days
+  (`RETAG_WINDOW` plus a day of slack) and widens only when a matching
+  rollback audit is older than that.
   An unreadable registry or Actions API fails `check-trigger` rather than
   guessing. A run is serialized by the `utah-stable-release` concurrency group.
   `just check-repos` fetches the reusable workflow at the caller's pinned
