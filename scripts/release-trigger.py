@@ -395,7 +395,7 @@ def decide(
         f"This push is not a promotion: its subject does not start with "
         f"'{prefix}' and it did not come from {branch}. No :stable tag was "
         "moved. This is the expected outcome for an ordinary merge to main. To "
-        "cut a release, merge the promotion pull request or run this workflow "
+        "cut a release now rather than at the daily check, run this workflow "
         "manually."
     ]
 

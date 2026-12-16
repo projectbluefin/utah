@@ -1,8 +1,8 @@
 name: Sync main to testing
 
 on:
-  # Every push to main syncs testing, so the nightly promotion PR can never be
-  # squashed from a testing tree that is behind main. The build job decides
+  # Every push to main syncs testing, so testing never builds from a tree that
+  # is behind main. The build job decides
   # whether to rebuild: only a push that touches an image input does. Each
   # testing build promotes a new :testing digest, Renovate then repins that
   # digest in iso/raw/Containerfile (#1547, #1553, #1556), and the E2E

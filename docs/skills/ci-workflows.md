@@ -107,10 +107,6 @@ post-build verification workflows, not the complete workflow inventory:
   `testing`. `tests/test_merge_queue.py` holds the name, the trigger, the
   read-only permissions, and the absence of any push, sign, attest, issue or
   dispatch step.
-- `.github/workflows/promote-testing-to-main.yml` -- pushes to `testing`, a
-  nightly cron, and manual dispatch. Maintains the `testing` -> `main` squash
-  PR; it never moves image tags and keeps `run_e2e: false` (the pinned reusable
-  gate keys E2E status to the branch tip; see release-cadence).
 - `.github/workflows/sync-main-to-testing.yml` -- source pushes to `main`,
   nightly cron, and manual dispatch; syncs `testing` on every push and then
   explicitly dispatches the testing build when the synced commits touch an
@@ -307,8 +303,8 @@ queue:
 | Automation | How it merges | Under a required merge queue |
 | --- | --- | --- |
 | `prow.yml` (tide, `cncf/prow-github-actions` v3.5.0 run through `projectbluefin/.project`'s `prow-run.yml`; `tide.merge_queue: auto`, `merge_method: squash` in `projectbluefin/.project/prow.yaml`) | On `lgtm` + `approved`, enqueues with `enqueuePullRequest` on a mergeraptor App installation token, as `mergeraptor[bot]` | Works: App events start `merge_group` runs (chairlift#792 was queued this way on 2026-11-15, and its group checks started 18 s later). If the App token can't be created, `prow-run.yml` falls back to the job's `GITHUB_TOKEN`; a group enqueued that way gets no `merge_group` runs and times out, so a maintainer clicks "Merge when ready" |
-| Renovate (`renovate.json`, `local>projectbluefin/renovate-config` = `config:recommended`, plus the org-wide `org-inherited-config.json` that every repository inherits) | Automerges digest, pin, patch and minor updates once checks pass (`automergeType: pr`, squash); a major update never automerges and waits for a person. `renovate.json` turns automerge off for the `utah-packages` digest group and for the 11 human-merge-path workflows | Works: Renovate's own merge enqueues the pull request as `mergeraptor[bot]` (for example #1556 and #1563), and Hive enqueues Renovate pull requests too (#1669, #1671). On the human-merge paths Hive merges only a pin-only update; anything else there waits for a maintainer |
-| `update-gnome-extensions.yml`, `image-baselines.yml`, `promote-testing-to-main.yml` | Open or maintain pull requests only | A maintainer (or prow) enqueues |
+| Renovate (`renovate.json`, `local>projectbluefin/renovate-config` = `config:recommended`, plus the org-wide `org-inherited-config.json` that every repository inherits) | Automerges digest, pin, patch and minor updates once checks pass (`automergeType: pr`, squash); a major update never automerges and waits for a person. `renovate.json` turns automerge off for the `utah-packages` digest group and for the 10 human-merge-path workflows | Works: Renovate's own merge enqueues the pull request as `mergeraptor[bot]` (for example #1556 and #1563), and Hive enqueues Renovate pull requests too (#1669, #1671). On the human-merge paths Hive merges only a pin-only update; anything else there waits for a maintainer |
+| `update-gnome-extensions.yml`, `image-baselines.yml` | Open or maintain pull requests only | A maintainer (or prow) enqueues |
 | `sync-main-to-testing.yml` | Pushes `testing`, not `main` | Unaffected |
 
 Prow's App token asks for contents, issues, pull requests, commit statuses and
