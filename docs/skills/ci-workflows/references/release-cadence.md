@@ -27,18 +27,18 @@ The cadence is RFC'd in #336. What runs today:
   (`scripts/promotion-ratchet.py`; see `iso-e2e.md`). Merges to `main` while an
   E2E runs are safe and never block it: contribution is never paused to
   promote. An out-of-order older run is refused with a warning and cannot move
-  `:testing` backwards. `promote-testing-to-main.yml` is the daily 04:00 UTC
-  heartbeat that refreshes the squash PR from the `testing` branch; it is not
-  what moves image tags.
+  `:testing` backwards. There is no `testing` -> `main` promotion pull request:
+  `promote-testing-to-main.yml`, which kept one open daily, was removed
+  because releases never waited on it (the owner asked that releases not wait
+  on them).
 - `:stable` is released whenever `:testing` has moved on and passes. Releases
   wait on nobody: the owner's rule is "automate all releases, don't have them
   wait on me", which replaced the earlier seven-day minimum age, so a
   `:testing` that goes green overnight ships that morning.
-  `execute-release.yml` checks daily at 06:00 UTC, after
-  the nightly cycle (22:20 sync, the testing build it dispatches, then
-  `post-testing-e2e`, usually done by about 02:30) and the 04:00 promotion-PR
-  heartbeat. It also runs on a promotion push to `main` or a manual dispatch,
-  which release as before. A scheduled run has no head commit, so
+  `execute-release.yml` checks daily at 06:00 UTC, after the nightly cycle
+  (22:20 sync, the testing build it dispatches, then `post-testing-e2e`,
+  usually done by about 02:30). It also runs on a manual dispatch, which
+  always releases, and still recognises a promotion push to `main`. A scheduled run has no head commit, so
   `scripts/release-trigger.py` decides it from the registry and the release
   history instead: for every flavor of `scripts/flavors.py releases` it reads
   the `:stable` and `:testing` digests (`skopeo inspect --no-tags`; without
@@ -100,12 +100,6 @@ The cadence is RFC'd in #336. What runs today:
   `:testing` has no recorded E2E evidence for its digests fails the gate, so
   the scheduled release fails closed instead of skipping silently, and the
   next day's check tries again.
-  The promotion PR's own gate (`promote-testing-to-main.yml`) keeps
-  `run_e2e: false` on purpose: the pinned `reusable-promote-squash.yml` keys the
-  E2E status to the `testing` branch tip, the tip-equality assumption this
-  design removes. Turning it on needs the reusable workflow to accept the
-  promoted commit as `head_sha` (projectbluefin/actions); until then the
-  E2E requirement is enforced at release time by `e2e-evidence`.
 
 `ARG PACKAGE_IMAGE_SHA` is the digest of `ghcr.io/projectbluefin/utah-packages`,
 the RPM repository every image installs from. The built-in Dockerfile manager

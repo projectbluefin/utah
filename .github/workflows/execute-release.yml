@@ -9,7 +9,7 @@ on:
   # and no newer rollback removed it; otherwise it says why. 06:00 UTC
   # follows the nightly cycle: sync-main-to-testing at 22:20, the testing build
   # it dispatches (about two hours), post-testing-e2e moving :testing (one to
-  # two hours more) and the 04:00 promotion-PR heartbeat. A release goes
+  # two hours more). A release goes
   # through the same e2e-evidence gate and release gate as a manual run, so a
   # :testing with no recorded E2E evidence still releases nothing.
   schedule:
