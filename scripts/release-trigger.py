@@ -21,12 +21,12 @@ So the message is no longer the only signal. A commit that arrived from the
 promotion branch is a promotion whatever its subject says, and a push that is
 not a promotion says so out loud instead of leaving a bare skipped job.
 
-The daily schedule follows the owner's policy instead: "if the :stable tag is
-over a week old and :testing passes, we promote it". A scheduled run releases
-only when :stable is more than STALE_AFTER old (or missing) and :testing points
-at a digest :stable does not. It skips any candidate rolled back since the
-last execute-release retag. The e2e-evidence gate and the release gate that
-follow judge every release alike.
+The daily schedule releases whenever :testing has moved on: the owner's rule
+is "automate all releases, don't have them wait on me", so there is no minimum
+age. A scheduled run releases when any flavor's :testing points at a digest
+its :stable does not (or has no :stable yet). It skips any candidate rolled
+back since the last execute-release retag. The e2e-evidence gate and the
+release gate that follow judge every release alike.
 """
 
 from __future__ import annotations
@@ -70,8 +70,11 @@ def registry_digest(ref: str, *, runner=subprocess.run) -> str | None:
     raise ReleaseCheckError(f"{ref}: cannot read manifest: {(result.stderr or '').strip()}")
 
 
-# "Over a week old" is measured from the completion of the reusable release's
-# retag step in an execute-release.yml run. Rollbacks do not reset this clock.
+# When :stable last moved is the completion of the reusable release's retag
+# step in an execute-release.yml run. It does not hold a release back (there
+# is no minimum age); it decides whether a rollback audit is newer than the
+# last release, so a rolled-back digest is not re-released. Rollbacks do not
+# count as a move.
 #
 # Not the image config `created`: that is SOURCE_DATE_EPOCH, the date of the
 # last build-input commit (scripts/podman-epoch-args.sh), and the retag is a
@@ -80,23 +83,24 @@ def registry_digest(ref: str, *, runner=subprocess.run) -> str | None:
 #
 # Not the `org.opencontainers.image.version` label (`testing-YYYYMMDD-<sha>`)
 # either. It dates the build that was later released, not the release: a build
-# released five days after it ran reads five days old on its release day, so
-# the next scheduled release would follow two days later instead of a week. It
+# released five days after it ran reads five days old on its release day. It
 # is also per-flavor and day-granular: the four flavors of one commit carried
 # 20261106 and 20261107 because their builds straddled midnight.
 #
 # The retag step copies every flavor and fails if any one fails,
 # so a successful step means all flavors moved by its completion; a partial
-# failure does not count, which keeps the oldest flavor's age in force. The
+# failure does not count, so the last full retag stays in force. The
 # run's conclusion is not used: a release can retag and then fail a later step.
-STALE_AFTER = dt.timedelta(days=7)
+# How far back the run scan looks for the last retag. Only the rollback check
+# reads it; older releases are found by a wider scan when an audit needs one.
+RETAG_WINDOW = dt.timedelta(days=7)
 RELEASE_WORKFLOW = "execute-release.yml"
 # The caller job id ("execute") and the job and step names of
 # projectbluefin/actions reusable-execute-release.yml at the pinned commit.
 # scripts/check-retag-names.py checks both names against that pin on every PR.
 RETAG_JOB = "execute / Promote release"
 RETAG_STEP = "Promote digests to target tags"
-# Runs are scanned back to (STALE_AFTER + RUN_SLACK): a release created before
+# Runs are scanned back to (RETAG_WINDOW + RUN_SLACK): a release created before
 # the window that retagged inside it still counts. The release gate plus a run
 # queued behind another in the utah-stable-release group fit inside a day.
 RUN_SLACK = dt.timedelta(days=1)
@@ -243,14 +247,14 @@ def scheduled_release(
     *,
     find_rollback,
 ) -> tuple[bool, list[str]]:
-    """Whether the daily schedule releases: :stable over a week old, :testing new.
+    """Whether the daily schedule releases: :testing has something :stable lacks.
 
     Every flavor is checked. A flavor without :stable (a first release, or a
-    flavor added since the last one) makes :stable stale. `digest` reads a tag
-    (see registry_digest). `last_release` is called only when the registry alone
-    cannot decide, and returns (when, run) for the last retag in the given
-    window (see last_stable_release). Before releasing, find_rollback checks
-    all changed candidates against newer rollback audits.
+    flavor added since the last one) releases too; there is no minimum age.
+    `digest` reads a tag (see registry_digest). `last_release` returns (when,
+    run) for the last retag in the given window (see last_stable_release), and
+    is read only when something is new. Before releasing, find_rollback checks
+    all changed candidates against rollback audits newer than that retag.
     """
     if not variants:
         raise ReleaseCheckError("no release variants")
@@ -273,22 +277,14 @@ def scheduled_release(
             "No :stable tag was moved."
         ]
 
-    week = f"{STALE_AFTER.days} days"
     new = f":testing has new digests for {', '.join(changed)}"
-    since = now - STALE_AFTER - RUN_SLACK
+    since = now - RETAG_WINDOW - RUN_SLACK
     when, run = last_release(since)
-    if not missing and when is not None and now - when <= STALE_AFTER:
-        return False, [
-            f"::notice title=no stable release:::stable is {_days(now - when)} old, not over {week}: it last "
-            f"moved {when:%Y-%m-%d %H:%M} UTC in {run['html_url']}. {new}. The daily schedule can release "
-            f"them once :stable is over {week} old ({when + STALE_AFTER:%Y-%m-%d %H:%M} UTC). "
-            "No :stable tag was moved. To release sooner, run this workflow manually."
-        ]
 
     rollback = find_rollback(changed, when)
     if rollback:
         published, url, image = rollback
-        # A matching audit can outlive the age scan. Check for an intervening
+        # A matching audit can outlive the retag scan. Check for an intervening
         # retag before applying an old rollback to today's candidate.
         latest_retag = when
         if when is None and published - RUN_SLACK < since:
@@ -303,17 +299,16 @@ def scheduled_release(
     if missing:
         return True, [
             "::notice title=stable release::Scheduled release: "
-            f"{', '.join(missing)} has no :stable tag yet, so :stable counts as stale. {gates}"
+            f"{', '.join(missing)} has no :stable tag yet. {gates}"
         ]
     if when is None:
         return True, [
             "::notice title=stable release::Scheduled release: no execute-release run retagged "
-            f":stable in the last {_days(STALE_AFTER + RUN_SLACK)}, so it is over {week} old, "
-            f"and {new}. {gates}"
+            f":stable in the last {_days(RETAG_WINDOW + RUN_SLACK)}, and {new}. {gates}"
         ]
     return True, [
         "::notice title=stable release::Scheduled release: :stable last moved "
-        f"{when:%Y-%m-%d %H:%M} UTC ({_days(now - when)} ago, in {run['html_url']}), over {week}, "
+        f"{when:%Y-%m-%d %H:%M} UTC ({_days(now - when)} ago, in {run['html_url']}), "
         f"and {new}. {gates}"
     ]
 

@@ -20,9 +20,10 @@ promotion whatever its subject, and every outcome annotates itself. They also
 pin the trust boundary: head.ref is attacker-chosen on a fork pull request, so
 only branches in this repository count as the promotion branch.
 
-The daily schedule follows the owner's rule instead -- release when :stable is
-over a week old and :testing has something new -- and ScheduledReleaseTests
-drive it against a fake registry and a fake Actions API.
+The daily schedule releases whenever :testing has something :stable lacks, with
+no minimum age and no human step, unless a rollback newer than the last release
+removed that digest. ScheduledReleaseTests drive it against a fake registry and
+a fake Actions API.
 """
 import contextlib
 import datetime as dt
@@ -322,8 +323,8 @@ def run_main(world: FakeWorld, event: str = "schedule", message: str = "", run_i
 
 
 class ScheduledReleaseTests(unittest.TestCase):
-    """The daily schedule releases only when :stable is over a week old and
-    :testing points at something new; every other day it says why not."""
+    """The daily schedule releases whenever :testing points at something new,
+    however recently :stable moved; every other day it says why not."""
 
     def test_the_release_set_is_the_four_flavors(self):
         self.assertEqual(len(FLAVORS), 4)
@@ -339,24 +340,19 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertIn("7.0 days ago", stdout)
         self.assertIn("actions/runs/101", stdout)
 
-    def test_fresh_stable_releases_nothing_and_says_why(self):
-        world = FakeWorld()
-        world.all_flavors(testing="b", stable="a")
-        world.release(101, NOW - dt.timedelta(days=2))
-        rc, stdout, written = run_main(world)
-        self.assertEqual(rc, 0)
-        self.assertIn("is-promotion=false", written)
-        self.assertIn("::notice title=no stable release::", stdout)
-        self.assertIn(":stable is 2.0 days old, not over 7 days", stdout)
-        self.assertIn("2026-11-14 06:02 UTC", stdout, "the notice says when it will release")
-        self.assertIn("No :stable tag was moved", stdout)
-
-    def test_exactly_a_week_is_not_over_a_week(self):
-        world = FakeWorld()
-        world.all_flavors(testing="b", stable="a")
-        world.release(101, NOW - dt.timedelta(days=7))
-        _, _, written = run_main(world)
-        self.assertIn("is-promotion=false", written)
+    def test_a_fresh_stable_does_not_hold_back_new_testing(self):
+        """No minimum age: releases wait on nobody."""
+        for age in (dt.timedelta(days=2), dt.timedelta(hours=1)):
+            with self.subTest(age=age):
+                world = FakeWorld()
+                world.all_flavors(testing="b", stable="a")
+                world.release(101, NOW - age)
+                rc, stdout, written = run_main(world)
+                self.assertEqual(rc, 0)
+                self.assertIn("is-promotion=true", written)
+                self.assertIn("::notice title=stable release::", stdout)
+                self.assertIn("actions/runs/101", stdout)
+                self.assertNotIn("not over", stdout)
 
     def test_stale_stable_with_nothing_new_releases_nothing_and_says_why(self):
         world = FakeWorld()
@@ -406,7 +402,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertIn("is-promotion=true", written)
         self.assertIn("no execute-release run retagged :stable in the last 8.0 days", stdout)
 
-    def test_schedule_skips_the_faulty_digest_after_the_weekly_wait(self):
+    def test_schedule_skips_the_rolled_back_digest(self):
         world = FakeWorld()
         world.all_flavors(testing="b", stable="a")
         world.release(101, NOW - dt.timedelta(days=7, hours=2, minutes=24))
@@ -417,6 +413,16 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertIn("::notice title=no stable release::", stdout)
         self.assertIn(url, stdout)
         self.assertIn("manual dispatch", stdout)
+
+    def test_a_rollback_newer_than_a_fresh_retag_still_blocks(self):
+        world = FakeWorld()
+        world.all_flavors(testing="b", stable="a")
+        world.release(101, NOW - dt.timedelta(days=2))
+        url = world.rollback(NOW - dt.timedelta(days=1), FLAVORS[0], "b")
+        rc, stdout, written = run_main(world)
+        self.assertEqual(rc, 0)
+        self.assertIn("is-promotion=false", written)
+        self.assertIn(url, stdout)
 
     def test_new_testing_digest_releases_on_the_normal_schedule(self):
         world = FakeWorld()
@@ -496,8 +502,8 @@ class ScheduledReleaseTests(unittest.TestCase):
         world.all_flavors(testing="b", stable="a")
         world.release(101, NOW - dt.timedelta(days=1), attempts=2)
         _, _, written = run_main(world)
-        self.assertIn("is-promotion=false", written)
-        runs, graphql = world.gh_calls()
+        self.assertIn("is-promotion=true", written)
+        runs, graphql = world.gh_calls()[:2]
         self.assertIn("created=%3E%3D2026-11-01T06:02:00Z", runs[3])
         self.assertEqual(graphql, ["gh", "api", "graphql", "--input", "-"])
         self.assertEqual(world.queries[0]["variables"]["job"], "execute / Promote release")
@@ -509,8 +515,9 @@ class ScheduledReleaseTests(unittest.TestCase):
         world.release(102, NOW - dt.timedelta(days=3))
         world.release(101, NOW - dt.timedelta(days=7, hours=12))
         _, stdout, written = run_main(world)
-        self.assertIn("is-promotion=false", written)
+        self.assertIn("is-promotion=true", written)
         self.assertIn("actions/runs/102", stdout)
+        self.assertIn("3.0 days ago", stdout)
 
     def test_a_week_of_merges_is_read_in_batches_of_at_most_100_runs(self):
         world = FakeWorld()
@@ -519,7 +526,7 @@ class ScheduledReleaseTests(unittest.TestCase):
             world.release(run_id, None)
         world.release(1000, NOW - dt.timedelta(days=6))
         _, stdout, written = run_main(world)
-        self.assertIn("is-promotion=false", written)
+        self.assertIn("is-promotion=true", written)
         self.assertIn("actions/runs/1000", stdout)
         self.assertEqual([len(q["variables"]["ids"]) for q in world.queries], [100, 100, 51])
 
