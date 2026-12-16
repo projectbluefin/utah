@@ -69,7 +69,7 @@ class ServiceMaskParityTests(unittest.TestCase):
         self.assertRegex(services, r"(?m)^systemctl preset-all$")
         self.assertNotRegex(services, r"(?m)^\s*systemctl (enable|disable) ")
         self.assertNotIn("enable_unit", services)
-        uupd = services.index("mv -f /etc/uupd/config.json.rpmnew /etc/uupd/config.json")
+        uupd = services.index("install -Dm0755 /tmp/uupd/uupd /usr/bin/uupd")
         self.assertLess(uupd, services.index("\nsystemctl preset-all\n"))
 
     def test_the_reported_desktop_units_are_enabled(self):
@@ -398,6 +398,23 @@ class ServiceMaskParityTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn(path, files)
                 self.assertIn(path, file_contains)
+
+    def test_commons_narrowed_uupd_polkit_rule_is_the_one_polkit_reads(self):
+        # common#1730, common#1869: polkit reads /etc/polkit-1/rules.d/uupd.rules
+        # instead of Common's /usr/share copy of the same name, so the build
+        # removes dakota-config-uupd's unrestricted /etc copy and keeps
+        # Common's config.json instead of swapping in the package's .rpmnew.
+        services = (ROOT / "scripts/configure-services.sh").read_text()
+        self.assertRegex(services, r"(?m)^rm -f /etc/polkit-1/rules\.d/uupd\.rules$")
+        self.assertRegex(services, r"(?m)^test ! -e /etc/polkit-1/rules\.d/uupd\.rules$")
+        self.assertRegex(services, r"(?m)^rm -f /etc/uupd/config\.json\.rpmnew$")
+        self.assertNotIn("mv -f /etc/uupd/config.json.rpmnew", services)
+        self.assertLess(services.index("rm -f /etc/polkit-1/rules.d/uupd.rules"),
+                        services.index("\nsystemctl preset-all\n"))
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
+        rule = contract["configuration"]["file_contains"]["/usr/share/polkit-1/rules.d/uupd.rules"]
+        self.assertIn("subject.local && subject.active", " ".join(rule))
+        self.assertNotIn("/etc/polkit-1/rules.d/uupd.rules", contract["configuration"]["files"])
 
     def test_bootc_fetch_apply_updates_masked_and_disabled(self):
         preset = (ROOT / "system_files/shared/usr/lib/systemd/system-preset/85-utah-desktop.preset").read_text()

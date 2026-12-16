@@ -496,7 +496,7 @@ files = [
   'subject.isInGroup("wheel")',
   "subject.local",
 ]
-# Dakota's elements/bluefin/uupd.bst units: configure-services.sh installs
+# Dakota's elements/bluefin/uupd.bst units: dakota-config-uupd installs
 # upstream's daily timer over Common's four-a-day one, and adds the flag.
 "/usr/lib/systemd/system/uupd.timer" = [
   "OnCalendar=*-*-* 04:00:00",
@@ -506,6 +506,12 @@ files = [
 ]
 "/etc/uupd/config.json" = [
   '"bat-min-percent": 20',
+]
+# Common's narrowed rule (common#1869); configure-services.sh removes the
+# unrestricted /etc copy from dakota-config-uupd that would shadow it.
+"/usr/share/polkit-1/rules.d/uupd.rules" = [
+  "subject.local && subject.active",
+  'subject.isInGroup("wheel")',
 ]
 # Dakota parity (#1259): freedesktop-sdk components/git-lfs.bst appends this
 # [filter "lfs"] stanza to /etc/gitconfig; Hummingbird's git-lfs writes the
