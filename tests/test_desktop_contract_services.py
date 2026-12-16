@@ -330,9 +330,9 @@ class ServiceMaskParityTests(unittest.TestCase):
                 self.assertFalse((shared / rel).exists())
         script = (ROOT / "scripts/configure-services.sh").read_text()
         self.assertNotIn("UWELCOME_SH", script)
-        system_just = (shared / "usr/share/ublue-os/just/system.just").read_text()
-        self.assertNotIn("dakota-fonts.Brewfile", system_just)
-        self.assertIn("homebrew/fonts.Brewfile", system_just)
+        distro_just = (shared / "usr/share/ublue-os/just/90-distro.just").read_text()
+        self.assertNotIn("dakota-fonts.Brewfile", distro_just)
+        self.assertIn("homebrew/fonts.Brewfile", distro_just)
 
     def test_every_file_contains_path_is_a_required_file(self):
         # The in-image verifier skips a file_contains check when the file is
