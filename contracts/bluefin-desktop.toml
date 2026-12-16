@@ -140,7 +140,7 @@ files = [
   # and the login screen shows the Fedora wordmark instead of Bluefin (#378).
   "/etc/dconf/db/gdm.d/01-bluefin-gdm-logo",
   "/usr/share/glib-2.0/schemas/zz3-bluefin-unsupported-stuff.gschema.override",
-  # GTK3 apps follow the light/dark style (#1342): the user service that
+  # GTK3 apps follow the light/dark style (#1342): Common's user service that
   # switches gtk-theme between adw-gtk3 and adw-gtk3-dark, and the theme.
   "/usr/libexec/ublue-gtk3-theme-sync",
   "/usr/lib/systemd/user/ublue-gtk3-theme-sync.service",
