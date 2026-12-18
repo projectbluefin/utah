@@ -273,15 +273,11 @@ files = [
   # manual updates, and the hardware-check config that replaces Common's
   # distrobox-only one (dakota-config-uupd; the binary is downloaded by the
   # Containerfile). file_contains below pins the units' contents.
-  # The polkit rule is required at Common's /usr/share path (#2061, common#1857),
-  # not Dakota's /etc copy: once dakota#2102 drops the /etc copy the /etc entry
-  # would fail the build, while the /usr/share entry passes whether or not the
-  # /etc copy is still present. The rule's contents are narrowed by common#1869.
   "/usr/bin/uupd",
   "/usr/lib/systemd/system/uupd.service",
   "/usr/lib/systemd/system/uupd.timer",
   "/usr/lib/systemd/system/uupd-manual.service",
-  "/usr/share/polkit-1/rules.d/uupd.rules",
+  "/etc/polkit-1/rules.d/uupd.rules",
   "/etc/uupd/config.json",
   # Dakota ships freedesktop-sdk's git-lfs with a system LFS filter; the
   # git-lfs RPM's %post writes it (`git lfs install --system`).
