@@ -374,16 +374,22 @@ if ! matchpathcon /var/swap/swapfile | grep -q ':swapfile_t:'; then
 fi
 
 # uupd is distributed as a release binary, not an RPM in the Hummingbird
-# repositories. Keep its version pinned by the Containerfile argument. Its
-# units, uupd-manual.service, polkit rule and /etc/uupd/config.json come from
-# dakota-config-uupd (Dakota's elements/bluefin/uupd.bst), which replaces
-# Common's four-a-day uupd.timer with the daily 04:00 one, as on Dakota.
+# repositories. Keep its version pinned by the Containerfile argument. Only the
+# binary is installed from the tarball, so it touches none of Common's files.
+# The units and uupd-manual.service come from dakota-config-uupd (Dakota's
+# elements/bluefin/uupd.bst).
 install -Dm0755 /tmp/uupd/uupd /usr/bin/uupd
-# Common ships its own /etc/uupd/config.json, so rpm installs the package's
-# copy as .rpmnew; Dakota's hardware-check config must win.
-if [ -f /etc/uupd/config.json.rpmnew ]; then
-    mv -f /etc/uupd/config.json.rpmnew /etc/uupd/config.json
-fi
+# /etc/uupd/config.json is Common's hardware-check config (common#1857), which
+# Dakota now uses too. rpm keeps it and writes the package's older copy as
+# .rpmnew, which is dropped rather than shipped.
+rm -f /etc/uupd/config.json.rpmnew
+# Common's /usr/share/polkit-1/rules.d/uupd.rules lets only local active
+# sessions and wheel start the update units without a password (common#1869).
+# dakota-config-uupd still installs an unrestricted /etc copy with the same
+# name, and polkit reads the /etc file instead of the /usr/share one, so it is
+# removed here until dakota#2102 drops it from the package.
+rm -f /etc/polkit-1/rules.d/uupd.rules
+test ! -e /etc/polkit-1/rules.d/uupd.rules
 
 # Apply the system presets to every installed unit, so the image carries the
 # state first-boot preset application would give it and the desktop contract
