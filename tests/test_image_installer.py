@@ -206,6 +206,21 @@ class OfflineFlatpakTests(unittest.TestCase):
         self.assertEqual(raw_e2e.flatpak_problems(baked, baked[:1]),
                          ["missing com.mitchellh.ghostty", "missing org.mozilla.firefox"])
 
+    def test_switch_uses_candidate_apps_when_the_candidate_drops_a_baked_app(self):
+        baked = ["io.github.maniacx.BudsLink", "org.gnome.Calculator"]
+        installed = []
+        self.assertEqual(
+            raw_e2e.flatpak_problems(
+                baked, installed, "org.gnome.Calculator", required=["org.gnome.Calculator"]
+            ),
+            [],
+        )
+
+    def test_switch_accepts_candidate_flatpak_runtimes(self):
+        required = ["org.gnome.Calculator", "org.gtk.Gtk3theme.adw-gtk3"]
+        installed = ["org.gnome.Calculator", "org.gtk.Gtk3theme.adw-gtk3"]
+        self.assertEqual(raw_e2e.flatpak_problems([], installed, required=required), [])
+
     def test_an_app_the_candidate_no_longer_preinstalls_may_go(self):
         # flatpak-preinstall.service uninstalls BudsLink after bootc switch to
         # an image without its preinstall file (#1950); others must stay.
