@@ -285,7 +285,7 @@ GSConnect and Dash to Dock failures below passed the metadata check, built
 cleanly, and only showed up in a booted session's journal
 (`journalctl _UID=1000 | grep -i extension`). Blur needs a separate boot test.
 
-- **Blur my Shell** is pinned to upstream `master` v77 (`b973ec8f`), beyond v76;
+- **Blur my Shell** is pinned to upstream `master` (`8b30a8f5`), beyond v76;
   it fixes popup first-open handling, modal blur, and excess allocation while
   painting. Metadata declares GNOME 51, but boot testing is still required.
 - **GSConnect** tracks v74. v73 removed final
