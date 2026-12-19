@@ -620,6 +620,7 @@
 (dakota)	/usr/bin/ntlm_auth
 (dakota)	/usr/bin/numfmt
 (dakota)	/usr/bin/nvme
+(dakota)	/usr/bin/nvme-discoverd
 (dakota)	/usr/bin/oLschema2ldif
 (dakota)	/usr/bin/objcopy
 (dakota)	/usr/bin/objdump
@@ -1173,10 +1174,7 @@
 (dakota)	/usr/lib/systemd/system/nfs-mountd.service
 (dakota)	/usr/lib/systemd/system/nfs-server.service
 (dakota)	/usr/lib/systemd/system/nm-priv-helper.service
-(dakota)	/usr/lib/systemd/system/nvmefc-boot-connections.service
-(dakota)	/usr/lib/systemd/system/nvmf-autoconnect.service
-(dakota)	/usr/lib/systemd/system/nvmf-connect-nbft.service
-(dakota)	/usr/lib/systemd/system/nvmf-connect@.service
+(dakota)	/usr/lib/systemd/system/nvme-discoverd.service
 (dakota)	/usr/lib/systemd/system/pam_namespace.service
 (dakota)	/usr/lib/systemd/system/pcscd.service
 (dakota)	/usr/lib/systemd/system/pcscd.socket
@@ -1195,7 +1193,6 @@
 (dakota)	/usr/lib/systemd/system/ublue-booted-image.service
 (dakota)	/usr/lib/systemd/system/ublue-firstboot-date.service
 (dakota)	/usr/lib/systemd/system/ublue-system-setup.service
-(dakota)	/usr/lib/systemd/system/ublue-wallpaper-month.service
 (dakota)	/usr/lib/systemd/system/user-runtime-dir@.service
 (dakota)	/usr/lib/systemd/system/user@.service
 (dakota)	/usr/lib/systemd/user/at-spi-dbus-bus.service
@@ -1851,6 +1848,7 @@
 (dakota)	/usr/sbin/ntlm_auth
 (dakota)	/usr/sbin/numfmt
 (dakota)	/usr/sbin/nvme
+(dakota)	/usr/sbin/nvme-discoverd
 (dakota)	/usr/sbin/oLschema2ldif
 (dakota)	/usr/sbin/objcopy
 (dakota)	/usr/sbin/objdump
@@ -2587,6 +2585,7 @@ bootc	/usr/lib/systemd/system/bootc-fetch-apply-updates.service
 bootc	/usr/lib/systemd/system/bootc-fetch-apply-updates.timer
 bootc	/usr/lib/systemd/system/bootc-finalize-staged-hold.service
 bootc	/usr/lib/systemd/system/bootc-finalize-staged.service
+bootc	/usr/lib/systemd/system/bootc-log-boot.service
 bootc	/usr/lib/systemd/system/bootc-publish-rhsm-facts.service
 bootc	/usr/lib/systemd/system/bootc-root-setup.service
 bootc	/usr/lib/systemd/system/bootc-sysusers-shadow-sync.service
@@ -2781,7 +2780,10 @@ distrobox	/usr/bin/distrobox-assemble
 distrobox	/usr/bin/distrobox-create
 distrobox	/usr/bin/distrobox-enter
 distrobox	/usr/bin/distrobox-ephemeral
+distrobox	/usr/bin/distrobox-export
 distrobox	/usr/bin/distrobox-generate-entry
+distrobox	/usr/bin/distrobox-host-exec
+distrobox	/usr/bin/distrobox-init
 distrobox	/usr/bin/distrobox-list
 distrobox	/usr/bin/distrobox-ls
 distrobox	/usr/bin/distrobox-rm
@@ -2792,7 +2794,10 @@ distrobox	/usr/sbin/distrobox-assemble
 distrobox	/usr/sbin/distrobox-create
 distrobox	/usr/sbin/distrobox-enter
 distrobox	/usr/sbin/distrobox-ephemeral
+distrobox	/usr/sbin/distrobox-export
 distrobox	/usr/sbin/distrobox-generate-entry
+distrobox	/usr/sbin/distrobox-host-exec
+distrobox	/usr/sbin/distrobox-init
 distrobox	/usr/sbin/distrobox-list
 distrobox	/usr/sbin/distrobox-ls
 distrobox	/usr/sbin/distrobox-rm
@@ -4552,6 +4557,8 @@ ostree	/usr/lib/systemd/system/ostree-remount.service
 ostree	/usr/lib/systemd/system/ostree-state-overlay@.service
 ostree	/usr/sbin/ostree
 p11-kit	/usr/bin/p11-kit
+p11-kit	/usr/lib/systemd/user/p11-kit-server.service
+p11-kit	/usr/lib/systemd/user/p11-kit-server.socket
 p11-kit	/usr/sbin/p11-kit
 pam-pkcs11	/usr/bin/card_eventmgr
 pam-pkcs11	/usr/bin/pkcs11_eventmgr
@@ -5612,6 +5619,7 @@ xdg-desktop-portal-gnome	/usr/lib/systemd/user/xdg-desktop-portal-gnome.service
 xdg-desktop-portal-gnome	/usr/share/applications/xdg-desktop-portal-gnome.desktop
 xdg-desktop-portal-gtk	/usr/lib/systemd/user/xdg-desktop-portal-gtk.service
 xdg-desktop-portal-gtk	/usr/share/applications/xdg-desktop-portal-gtk.desktop
+xdg-native-messaging-proxy	/usr/lib/systemd/user/xdg-native-messaging-proxy.service
 xdg-terminal-exec	/usr/bin/xdg-terminal-exec
 xdg-terminal-exec	/usr/sbin/xdg-terminal-exec
 xdg-user-dirs	/etc/xdg/autostart/xdg-user-dirs.desktop

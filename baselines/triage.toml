@@ -47,8 +47,6 @@ hyperv-daemons = { status = "planned", area = "vm-guests", issue = "#1232", reas
 # --- User-visible apps and tools Utah should ship ---------------------------
 
 ibus = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "ibus-setup-hangul command; the engines' setup desktop entries ship" }
-"/usr/bin/emoji-picker" = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "separate emoji-picker subpackage of ibus-typing-booster; installed in [parity], closes on the next baseline" }
-"/usr/share/applications/emoji-picker.desktop" = { status = "planned", area = "accessibility-input", issue = "#1256", reason = "separate emoji-picker subpackage of ibus-typing-booster; installed in [parity], closes on the next baseline" }
 opensc = { status = "planned", area = "auth-security", issue = "#1257", reason = "#1309 installs it with GNOME OS's opensc.module" }
 
 # Still open (#1359): smart-card login resolves from the factory, but its PAM
@@ -68,7 +66,6 @@ util-linux = { status = "waived", area = "cli-tools", reason = "uuidd is a UUID-
 gnupg = { status = "waived", area = "auth-security", reason = "gpg-wks-client and gpg-wks-server come together in gnupg2-wks, the Web Key Service publishing tools; gpg itself already fetches keys by WKD. gpgme-tool is in gpgme-devel (developer toolchain, #1263) and gpgscm (the test-suite interpreter) is not packaged. gpgsm and the GnuPG utilities are installed in [parity]" }
 
 # Published since factory pin c288398 (#1347); tracked on #1360.
-NetworkManager = { status = "planned", area = "networking", issue = "#1360", reason = "nmtui from NetworkManager-tui, installed in [parity]; the initrd and nm-cloud-setup units stay out" }
 open-iscsi = { status = "planned", area = "network-fs", issue = "#1360", reason = "iscsi-initiator-utils, installed in [parity] with every unit off, as Dakota's 50-iscsi.preset. iscsiuio (the iSCSI-offload NIC helper, with brcm_iscsiuio and its units) is not published: Fedora's recipe builds it only below RHEL 11 (#1946)" }
 open-isns = { status = "planned", area = "network-fs", issue = "#1360", reason = "isns-utils, installed in [parity]; isnsd stays off, as Dakota's 50-iscsi.preset" }
 
@@ -86,8 +83,19 @@ incus = { status = "untriaged", area = "virt-dev", reason = "System container an
 lxcfs = { status = "untriaged", area = "virt-dev", reason = "FUSE filesystem for container resource views; arrives with incus on Dakota" }
 swtpm = { status = "untriaged", area = "virt-dev", reason = "Software TPM emulator; arrives with incus on Dakota" }
 
+# --- New in the 2026-12-14 re-measurement -----------------------------------
+# nvme-discoverd is planned: Utah installs nvme-cli and ships its predecessor
+# nvmf-autoconnect/nvmf-connect units, so this closes when nvme-cli aligns.
+# #1271 (NVMe-oF units) is closed, so the Dakota parity epic tracks it.
+# xdg-native-messaging-proxy is not decided yet.
+
+"/usr/bin/nvme-discoverd" = { status = "planned", area = "system-daemons", issue = "#1236", reason = "Dakota's newer nvme-cli replaced the nvmf-autoconnect/nvmf-connect units Utah ships with the nvme-discoverd discovery daemon" }
+"/usr/lib/systemd/system/nvme-discoverd.service" = { status = "planned", area = "system-daemons", issue = "#1236", reason = "Unit for nvme-discoverd; see /usr/bin/nvme-discoverd" }
+xdg-native-messaging-proxy = { status = "untriaged", area = "desktop-apps", reason = "User unit for the browser native-messaging portal proxy; not yet decided whether Utah ships it" }
+
 # --- Deliberate differences -------------------------------------------------
 
+bluefin = { status = "waived", reason = "bluefin-wallpaper-month.service; Utah removed the unused wallpaper services on purpose (#1916)" }
 apparmor = { status = "waived", reason = "Owner decision (#1226): Utah keeps SELinux from Hummingbird; Dakota confines with AppArmor" }
 ghostty = { status = "waived", reason = "Flatpak-first: Utah ships com.mitchellh.ghostty from the TunaOS Flatpak remote; Dakota builds it natively (#1270)" }
 vim = { status = "waived", reason = "Flatpak-first: gvim stays out; vim-enhanced is installed" }
@@ -226,7 +234,6 @@ elfutils = { status = "waived", reason = "Developer toolchain (#1263): eu-* ELF 
 gcab = { status = "waived", reason = "Developer toolchain (#1263): cabinet archive tool; fwupd links libgcab" }
 gcc = { status = "waived", reason = "Developer toolchain (#1263)" }
 gdk-pixbuf = { status = "waived", reason = "Developer toolchain (#1263): gdk-pixbuf2-devel tools" }
-gflags = { status = "waived", reason = "Developer toolchain (#1263)" }
 glib = { status = "waived", reason = "Developer toolchain (#1263): glib2-devel code generators" }
 gobject-introspection = { status = "waived", reason = "Developer toolchain (#1263)" }
 graphviz = { status = "waived", reason = "Developer toolchain (#1263)" }
@@ -272,4 +279,3 @@ xmlto = { status = "waived", reason = "Developer toolchain (#1263)" }
 "/usr/bin/substrings.pl" = { status = "waived", reason = "Developer toolchain (#1263): hyphenation dictionary build script" }
 
 # Removed upstream: the shared image dropped it, Dakota's baseline still lists it.
-"/usr/lib/systemd/user/damask.service" = { status = "waived", reason = "Removed upstream: the Damask wallpaper app was dropped in projectbluefin/common#1685; Dakota's baseline still lists the unit until its next common update" }
