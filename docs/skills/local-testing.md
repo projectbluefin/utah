@@ -105,6 +105,19 @@ failure, not a clean boot. The guest idles 150 s before staging B
 120 s idle timeout has expired, and a harness that updated straight after boot
 passed on the broken image. Evidence is JSON, one record per stage.
 
+It also checks persistent SELinux changes (#551) with
+`iso/scripts/verify-selinux-store.sh`, on the OSTree backend only (the checker
+refuses anything else before touching policy). When A already keeps its policy
+store under `/etc/selinux`, `seed` makes four local changes (a `setsebool -P`
+boolean, a `semanage fcontext` rule, a `semanage port` label and a `semodule`
+module); an A from before the store moved cannot. On B, `verify_b` requires a
+writable store, then checks that B runs its own image's policy rule by rule
+(`image-policy`, first, before anything rebuilds the policy), that A's changes
+survived (`verify`) or work for the first time (`apply`), that a module the
+compiler refuses leaves everything as it was (`reject`), and removes the
+changes (`remove`). After the rollback, `verify_a2` requires A's own store
+layout and policy again.
+
 ```bash
 just upgrade-lifecycle ghcr.io/projectbluefin/utah@sha256:<published> oci-archive:/path/candidate.oci.tar
 ```
@@ -120,8 +133,8 @@ CI runs it as the `upgrade-lifecycle` job of `post-testing-e2e.yml`: A is the
 digest `:testing` points at, B the digest under test, evidence uploaded as the
 `upgrade-lifecycle` artifact. It gates promotion (`promote-to-testing` needs
 it) since `:testing` carried the `/boot` fix. When it goes red, read the
-evidence's failed stage: `staged-deployment-lost` and `home-paths` are image
-regressions, `infra` is the runner or QEMU. A re-run after promotion has
+evidence's failed stage: `staged-deployment-lost`, `home-paths` and `selinux`
+are image regressions, `infra` is the runner or QEMU. A re-run after promotion has
 already moved `:testing` to B passes with a warning and no evidence.
 
 ## Composing with local packages

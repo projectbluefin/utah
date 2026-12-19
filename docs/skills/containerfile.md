@@ -279,6 +279,21 @@ modules, the Plymouth theme, and (where the kernel builds it as a module) the
 zstd driver `zswap.compressor=zstd` needs at init (#1224), before the image
 can commit.
 
+## The SELinux module store lives under `/etc/selinux`
+
+Hummingbird keeps the libsemanage store under read-only `/usr/lib/selinux`,
+so on a booted system `setsebool -P`, `semanage` and `semodule` cannot write
+or even lock it (#551). `utah-relocate-selinux-store`
+(`scripts/relocate-selinux-store.sh`) moves `targeted/active` and `final` to
+`/etc/selinux` and rewrites `store-root`, as Fedora atomic and Bluefin do. It
+runs in the package transaction RUN immediately before `utah-fix-home-labels`,
+so that script's `semodule -n -B` rebuilds into the final location, and it
+fails the build rather than guess on an unexpected layout
+(`tests/test_selinux_store.py`). Why updates still deliver policy, the
+trade-offs, recovery and the OSTree-only scope are in
+`desktop-contract/references/selinux-modules.md`, "The module store lives
+under `/etc/selinux`".
+
 ## Clean and lint share a layer
 
 Everything above writes build-time residue that bootc lint rejects: dnf logs
