@@ -33,6 +33,13 @@ RUN mkdir -p /usr/local/libexec
 COPY scripts/install-ogc-kernel.sh /usr/local/libexec/utah-install-ogc-kernel
 COPY scripts/install-nvidia.sh /usr/local/libexec/utah-install-nvidia
 
+# The base kernel's kernel-devel is fetched from Koji for install-nvidia.sh and
+# install-v4l2loopback.sh. Koji prunes data/signed/ once a newer kernel
+# supersedes this one, but keeps the unsigned RPM and its signature header in
+# data/sigcache/. Splicing the two (lead, sigcache header, then the unsigned
+# RPM's main header and payload) rebuilds the signed copy byte for byte, the
+# same way install-v4l2loopback.sh does, and rpmkeys --checksig still gates it
+# against the committed Fedora 44 key.
 # nvidia-gaming is the superset: it produces a module for the base kernel and
 # one for the OGC kernel, so a single cache image serves all three flavors.
 RUN chmod 0755 /usr/local/libexec/utah-install-ogc-kernel \
@@ -45,10 +52,20 @@ RUN chmod 0755 /usr/local/libexec/utah-install-ogc-kernel \
     ver="${nv%%-*}" && \
     rel="${nv#*-}" && \
     rpmfile="kernel-devel-${ver}-${rel}.${arch}.rpm" && \
-    url="https://kojipkgs.fedoraproject.org/packages/kernel/${ver}/${rel}/data/signed/6d9f90a6/${arch}/${rpmfile}" && \
+    koji="https://kojipkgs.fedoraproject.org/packages/kernel/${ver}/${rel}" && \
+    out="/cache-out/fedora-kernel/${rpmfile}" && \
+    curl --retry 3 --retry-all-errors -fsSLo "${out}.unsigned" "${koji}/${arch}/${rpmfile}" && \
+    curl --retry 3 --retry-all-errors -fsSLo "${out}.sig" \
+      "${koji}/data/sigcache/6d9f90a6/${arch}/${rpmfile}.sig" && \
+    nidx="$(od -An -tx1 -j104 -N4 "${out}.unsigned" | tr -d ' \n')" && \
+    dlen="$(od -An -tx1 -j108 -N4 "${out}.unsigned" | tr -d ' \n')" && \
+    [ "${#nidx}" -eq 8 ] && [ "${#dlen}" -eq 8 ] && \
+    size=$(( (16 + 16 * 0x${nidx} + 0x${dlen} + 7) / 8 * 8 )) && \
+    { head -c 96 "${out}.unsigned"; cat "${out}.sig"; tail -c +$((96 + size + 1)) "${out}.unsigned"; } >"$out" && \
+    rm -f "${out}.unsigned" "${out}.sig" && \
     rpmkeys --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary && \
-    curl --retry 3 --retry-all-errors -fsSLo "/cache-out/fedora-kernel/${rpmfile}" "$url" && \
-    rpmkeys --checksig "/cache-out/fedora-kernel/${rpmfile}" | grep -q 'signatures OK' && \
+    sig="$(rpmkeys --checksig "$out")" && \
+    case "$sig" in *"signatures OK"*) ;; *) echo "kernel-devel signature check failed: $sig" >&2; exit 1;; esac && \
     UTAH_KERNEL_CACHE_OUT=/cache-out/ogc.tar \
       /usr/local/libexec/utah-install-ogc-kernel && \
     UTAH_KERNEL_CACHE_DIR=/cache-out UTAH_NVIDIA_MODULES_ONLY=1 \
