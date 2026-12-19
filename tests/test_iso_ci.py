@@ -195,7 +195,11 @@ class EvidenceTests(unittest.TestCase):
         # The record now lives on the `verification` branch, so the block must
         # not embed any local docs/verification/ path.
         self.assertNotIn("docs/verification/", result)
-        self.assertIn("independent desktop tests that do not gate this record", result)
+        self.assertIn(
+            "independent desktop tests and the :testing promotion, "
+            "neither of which gates this record",
+            result,
+        )
         self.assertNotIn("failure", result)
         self.assertIn("every flavor installed, booted, switched and rolled back", result)
         self.assertIn("screenshots/14-first-boot-fastfetch.png", result)
