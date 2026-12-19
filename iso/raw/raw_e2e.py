@@ -400,20 +400,41 @@ class Results:
                 "composefs": self.composefs, "installed_checks": self.checks, "timings": dict(timings or {})}
 
 
-def flatpak_problems(baked, installed, removed=None, required=None):
+def flatpak_problems(baked, installed, removed=None, required=None, dropped=()):
     """What is wrong with the installed system's Flatpaks.
 
     baked: apps the medium carries (bake-flatpaks.sh); removed: the app the
-    user removed before bootc switch, which must stay removed. Every baked app
-    must still be there unless a different required set is supplied, as when
-    the candidate deliberately drops an app from its Brewfile.
+    user removed before bootc switch, which must stay removed; required: the
+    set to check instead of baked, as when the candidate deliberately drops an
+    app from its Brewfile; dropped: apps the baseline image preinstalls and an
+    image booted since no longer does, which flatpak-preinstall.service
+    uninstalls (BudsLink, #1950). Every other expected app must still be there.
     """
     installed = set(installed)
     required = set(baked if required is None else required)
-    problems = [f"missing {app}" for app in sorted(required - installed) if app != removed]
+    problems = [f"missing {app}" for app in sorted(required - installed - set(dropped)) if app != removed]
     if removed and removed in installed:
         problems.append(f"{removed} came back after it was removed")
     return problems
+
+
+PREINSTALL_SECTION = re.compile(r"^\[Flatpak Preinstall ([^\]\s]+)\]\s*$", re.M)
+
+
+def preinstall_apps(text):
+    """App IDs a flatpak preinstall.d configuration (the files concatenated) lists."""
+    return set(PREINSTALL_SECTION.findall(text))
+
+
+def dropped_preinstalls(baseline, current):
+    """Apps the booted image dropped from preinstall.d.
+
+    An empty read is treated as unreadable, not as "every app was dropped":
+    a failed cat must not excuse every missing app.
+    """
+    if not baseline or not current:
+        return set()
+    return set(baseline) - set(current)
 
 
 def composefs_karg(cmdline):
@@ -831,6 +852,10 @@ class Harness:
         self.code, self.vars_src = find_firmware()
         self.baseline_digest = None
         self.candidate_digest = args.candidate.split("@", 1)[1] if "@" in args.candidate else None
+        # Apps the baseline image preinstalls (first boot), and those an
+        # image booted since dropped from its preinstall.d (check_flatpaks).
+        self.baseline_preinstalls = None
+        self.dropped_preinstalls = set()
         self.timings = {}
         self.results = Results(args.install)
         decision = json.loads(Path(args.backend_decision).read_text()) if args.backend_decision else {}
@@ -2276,7 +2301,12 @@ class Harness:
         self.ssh("root", f"systemctl --machine={USER}@.host --user stop {unit}", check=False)
 
     def check_flatpaks(self, phase, removed=None, required=None):
-        """The expected Flatpaks are all there, except the one removed by the user."""
+        """The expected Flatpaks are all there, except the one the user removed.
+
+        flatpak-preinstall.service uninstalls a preinstalled app the booted
+        image no longer lists in preinstall.d, so an app the baseline lists
+        and the candidate dropped may be gone from then on.
+        """
         if not self.args.flatpaks:
             return
         baked = [a for a in Path(self.args.flatpaks).read_text().split() if a]
@@ -2289,6 +2319,13 @@ class Harness:
             if state not in ("activating", "deactivating"):
                 break
             time.sleep(10)
+        preinstalls = preinstall_apps(self.ssh(
+            "root", "cat /usr/share/flatpak/preinstall.d/*.preinstall /etc/flatpak/preinstall.d/*.preinstall 2>/dev/null",
+            check=False))
+        if self.baseline_preinstalls is None:
+            self.baseline_preinstalls = preinstalls
+        self.dropped_preinstalls |= dropped_preinstalls(
+            self.baseline_preinstalls, preinstalls)
         installed_apps = self.ssh(
             "root", "flatpak list --system --app --columns=application", check=False
         ).split()
@@ -2300,9 +2337,11 @@ class Harness:
         installed = installed_apps + installed_runtimes
         self.save(f"flatpaks-{slug(phase)}.txt", "\n".join(installed) + "\n\n" + self.ssh(
             "root", "journalctl -b -u flatpak-preinstall.service --no-pager -n 40", check=False))
-        problems = flatpak_problems(baked, installed, removed, required)
+        problems = flatpak_problems(baked, installed, removed, required, self.dropped_preinstalls)
         self.results.flatpak(phase, installed_apps, problems)
-        log(f"  {phase}: {len(installed_apps)} Flatpak apps; problems: {problems or 'none'}")
+        dropped = sorted(self.dropped_preinstalls & set(baked if required is None else required))
+        log(f"  {phase}: {len(installed_apps)} Flatpak apps; problems: {problems or 'none'}"
+            + (f"; dropped from preinstall.d since the baseline: {dropped}" if dropped else ""))
         if problems:
             raise Fail(f"{phase}: Flatpaks: {'; '.join(problems)}")
 

@@ -197,7 +197,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.resolve.outputs.suites) }}
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@7e1abe31edb3e3f8b4fcecf4f3525f0c09f9c5db # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@ead7cfdb76e6bca56cfdebdd780fe690b1a955ca # v1
     with:
       image: ${{ fromJSON(needs.resolve.outputs.digests)[matrix.image] }}
       compose_image: false
@@ -205,7 +205,7 @@ jobs:
       test_repository: projectbluefin/testsuite
       # The tests checked out must be the commit the e2e.yml above comes from,
       # or workflow and tests drift apart (#946). Renovate bumps both together.
-      test_ref: 7e1abe31edb3e3f8b4fcecf4f3525f0c09f9c5db # v1
+      test_ref: ead7cfdb76e6bca56cfdebdd780fe690b1a955ca # v1
 
   # :testing is a ratchet over commits, not a mirror of the branch tip. The
   # tested digests become :testing when their commit is the promoted commit or
@@ -374,7 +374,7 @@ jobs:
           permission-pull-requests: write
       - name: Propose updated verification link
         if: github.repository_owner == 'projectbluefin' && github.ref == 'refs/heads/main'
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           token: ${{ steps.app-token.outputs.token }}
           branch: automation/iso-verification

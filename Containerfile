@@ -3,26 +3,26 @@ ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:dd49f1ee82
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:fb69454d55993c650469ff58faa21cac44a3fac0236a03c45c0668736e0ffd3e
+ARG PACKAGE_IMAGE_SHA=sha256:0888d60065a5e05a99628ace27c1bcfd8514daf85298e0ab4a242030d91e5672
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:f8e779f0c6b68f32779957594df1d5f71877b7ef27d111f7e45b19cae9185dec
+ARG COMMON_IMAGE_SHA=sha256:29b760ff88616dc873e383e90d5af4fa7e5a56536958734220089ddd053b8411
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
-ARG BREW_IMAGE_SHA=sha256:24e334c634da33caac0b4e740780477195a1ef23651810edd89e3da3a519cd75
+ARG BREW_IMAGE_SHA=sha256:76e03a8e391b7a333fa9a857ba930e9b8d95c674418db3d09888ce972382db88
 # Bluefin wallpapers, taken straight from the artwork repository's own image
 # rather than only through Common's pin of it, so wallpaper freshness does not
 # wait on a Common release. It is the multi-arch index digest: the contents are
 # architecture-independent. Renovate keeps it current like the pins above.
 ARG WALLPAPERS_IMAGE=ghcr.io/projectbluefin/bluefin-wallpapers-gnome
-ARG WALLPAPERS_IMAGE_SHA=sha256:b4444f805e3aaee308dc2c3309ea24838cd6a71effeb6bbc13267f05a10f0b1c
+ARG WALLPAPERS_IMAGE_SHA=sha256:e8cf0f17d734099cf1381e8108518273493e258f11936831faadc924cd46b5b5
 # Generic shell for the throwaway artwork stage: Red Hat Hardened Images'
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key
 # (`just verify-rhhi-signatures`); Renovate bumps it like the pins above.
-ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:bf059f7a4211011247cc44fb4479420f8ff5f95bf3f1d0e6dc524d4501d03452
+ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:11e32949ab49ef7437c8494a0e9da025e7e5d632222bc8ee22c49708f9e64a6b
 
 FROM ${COMMON_IMAGE_REF} AS common
 FROM ${BREW_IMAGE}@${BREW_IMAGE_SHA} AS brew
@@ -109,6 +109,7 @@ COPY scripts/install-packages.py \
      scripts/configure-branding.sh \
      scripts/verify-desktop-contract.py \
      scripts/verify-gnome-extensions.py \
+     scripts/verify-no-build-toolchain.sh \
      scripts/mirror-shim.sh \
      scripts/verify-efi-chain.sh \
      scripts/fix-home-labels.sh \
@@ -201,15 +202,15 @@ ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807c
 # win; the `artwork` stage above says why and what it checks.
 # The v4l2loopback stage's output is bind mounted rather than copied: it is two
 # files, and a COPY would be a layer of its own.
-# After Common's files are copied into place we rename its `00-entry.just` to
-# `00-common.just` so Utah's entry point (`system_files/.../00-entry.just`,
-# staged on the next line of this same RUN by `cp -a /tmp/utah-inputs/tmp/utah-local/. /`)
-# can re-import it from a shallower depth than Common's recipes. On `just`
+# Utah's ujust overrides ship as `90-distro.just`, the optional file Common's
+# `00-entry.just` imports ahead of `00-common.just` (projectbluefin/common#1825).
+# Common's entry and recipe files stay where Common puts them: renaming
+# `00-entry.just` onto `00-common.just` makes it import itself, and every
+# `ujust` call then fails with a circular-import error (#1979). On `just`
 # >= 1.56 the shallower import wins duplicate resolution, so Utah's
-# `60-custom.just` overrides Common's recipes in the live image. Earlier
-# `just` releases deduplicated the shared AST to the deeper import and
-# Common's recipes silently shadowed ours, so every override reverted
-# (issue #449). The `just` >= 1.56 floor is enforced by
+# recipes override Common's. Earlier `just` releases deduplicated the shared
+# AST to the deeper import and Common's recipes silently shadowed ours
+# (issue #449). The `just` >= 1.56 floor and this layout are enforced by
 # tests/test_ujust_overrides.py.
 # Every flavor builds FROM the kernel cache image. Its OGC kernel and NVIDIA
 # module are reused from that image, while the distribution kernel comes from
@@ -229,6 +230,7 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 configure-branding.sh:utah-configure-branding \
                 verify-desktop-contract.py:utah-verify-desktop-contract \
                 verify-gnome-extensions.py:utah-verify-gnome-extensions \
+                verify-no-build-toolchain.sh:utah-verify-no-build-toolchain \
                 mirror-shim.sh:utah-mirror-shim \
                 verify-efi-chain.sh:utah-verify-efi-chain \
                 fix-home-labels.sh:utah-fix-home-labels \
@@ -242,7 +244,6 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
     cp -a /tmp/utah-inputs/tmp/utah-bluefin/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-brew/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-artwork/. / && \
-    mv /usr/share/ublue-os/just/00-entry.just /usr/share/ublue-os/just/00-common.just && \
     cp -a /tmp/utah-inputs/tmp/utah-local/. / && \
     cp -a /tmp/utah-v4l2loopback/. / && \
     rm -rf /tmp/utah-scripts /tmp/utah-common /tmp/utah-bluefin /tmp/utah-brew /tmp/utah-artwork /tmp/utah-local && \
@@ -279,6 +280,8 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
 # day of the repository's repomd <revision> (a publish timestamp), so the
 # transaction picks up new Hummingbird packages once a day and same-day builds
 # still share the cached layer. Local builds leave it unset.
+# Each layer that changes the RPM database gives it a different timestamp
+# below SOURCE_DATE_EPOCH; otherwise same-size SQLite changes can be lost.
 ARG HUMMINGBIRD_REPO_DAY=unset
 RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages,ro \
     echo "Hummingbird repository day: ${HUMMINGBIRD_REPO_DAY}" && \
@@ -307,7 +310,7 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
           /var/cache/swcatalog/cache/C-local-metainfo.xb && \
     : > /etc/machine-id && \
     rm -f /var/lib/systemd/random-seed && \
-    /usr/local/libexec/utah-pin-build-mtimes
+    UTAH_RPMDB_EPOCH_OFFSET=1 /usr/local/libexec/utah-pin-build-mtimes
 
 # Per-image arguments. Nothing above this line may read them; see the note on
 # layer discipline at the top.
@@ -337,13 +340,13 @@ ARG GNOME_EXTENSION_PROVENANCE
 # Production images keep SSH closed; local VM diagnostics can opt in with
 # ENABLE_SSHD=1, following tunaOS's debug-image convention.
 ARG ENABLE_SSHD=0
-# Renovate can update this pinned release independently of the base image.
-# The version follows Dakota's elements/bluefin/uupd.bst (its x86_64 source).
-# UUPD_SHA256 is the x86_64 tarball digest from the release's published
-# uupd_<version>_checksums.txt; a mutable download that executed in the image
-# is otherwise unverified. Both move together, so Renovate updates both.
-ARG UUPD_VERSION=v1.5.5
-ARG UUPD_SHA256=d8d420a153de11589abad3292eef2131a75ac3487414065a2661a558ef0d027c
+# This pinned release is bumped by hand: no Renovate manager tracks it.
+# The version follows Dakota's elements/bluefin/uupd.bst (its x86_64 source),
+# so bump it when Dakota does. UUPD_SHA256 is the x86_64 tarball digest from
+# the release's published uupd_<version>_checksums.txt; a mutable download
+# that executed in the image is otherwise unverified. Change both together.
+ARG UUPD_VERSION=v1.5.10
+ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
 # The units, uupd-manual.service, the polkit rule and /etc/uupd/config.json
 # are Dakota's (elements/bluefin/uupd.bst), installed by the factory's
 # dakota-config-uupd package; only the binary is downloaded here.
@@ -394,7 +397,7 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
           /var/log/dnf5.log* /var/cache/ibus/bus/registry \
           /var/cache/ldconfig/aux-cache \
           /var/cache/swcatalog/cache/C-local-metainfo.xb && \
-    /usr/local/libexec/utah-pin-build-mtimes
+    UTAH_RPMDB_EPOCH_OFFSET=2 /usr/local/libexec/utah-pin-build-mtimes
 
 # Dakota-compatible flavors: OGC is built and asserted before NVIDIA so the
 # NVIDIA path can bind its module to the exact kernel tree it will boot.
@@ -448,7 +451,13 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
       /etc/yum.repos.d/utah-packages.repo \
       && grep -q '^enabled=0$' /etc/yum.repos.d/utah-packages.repo \
       && grep -q '^# Disabled by the image build:' /etc/yum.repos.d/utah-packages.repo && \
-    /usr/local/libexec/utah-pin-build-mtimes
+    # The main flavor only registers the staged v4l2loopback module here, so
+    # it keeps the RPM database's offset-2 timestamp. The other flavors change
+    # installed RPMs and need a new timestamp for the layer diff to see it.
+    case "${IMAGE_FLAVOR}" in \
+      main) /usr/local/libexec/utah-pin-build-mtimes ;; \
+      *) UTAH_RPMDB_EPOCH_OFFSET=3 /usr/local/libexec/utah-pin-build-mtimes ;; \
+    esac
 
 # Everything above writes build-time residue that bootc lint rejects: dnf logs
 # under /var/log, cockpit and dnf state under /run, ~45 /var directories
@@ -459,6 +468,11 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
 # nonempty-boot included: a /boot/loader/entries file in the image is a Type #1
 # entry to the composefs backend, which then refuses to install (#1129).
 # The home-label check runs first: clean-stage removes the utah-* helpers.
+# The build-toolchain check runs beside it, for the same reason and at the
+# same point -- after the flavor step, the last step that installs anything,
+# and regenerate-initramfs, before clean-stage removes the helpers -- so a
+# package reinstalled after configure-services.sh removed it (#2104) fails
+# this layer instead of shipping.
 #
 # /var/home is created after clean-stage (which strips all of /var except
 # cache) but before lint, so lint still proves the directory is covered by a
@@ -480,6 +494,7 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
 # tests/test_upgrades_keep_home_paths_working.py holds the rule.
 RUN --mount=type=bind,from=inputs,source=/tmp/utah-scripts,target=/utah-build-tools,ro \
     /usr/local/libexec/utah-fix-home-labels --check && \
+    /usr/local/libexec/utah-verify-no-build-toolchain && \
     /usr/local/libexec/utah-clean-stage && \
     mkdir -p /var/home /efi && \
     if [ ! -L /home ]; then rmdir /home && ln -s var/home /home; fi && \

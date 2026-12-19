@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07",
+  "generated_at": "2026-12-10",
   "generator": "scripts/generate-site-data.py",
   "groups": [
     {
@@ -250,6 +250,7 @@
         "ibus-gtk4",
         "ibus-hangul",
         "ibus-libpinyin",
+        "ibus-rime",
         "ibus-typing-booster",
         "ifuse",
         "integritysetup",
@@ -491,8 +492,8 @@
     }
   ],
   "totals": {
-    "installed": 434,
-    "unavailable": 5
+    "installed": 435,
+    "unavailable": 4
   },
   "unavailable": [
     {
@@ -512,12 +513,6 @@
         253
       ],
       "name": "grub2-efi-x64-cdboot"
-    },
-    {
-      "issues": [
-        1256
-      ],
-      "name": "ibus-rime"
     },
     {
       "issues": [

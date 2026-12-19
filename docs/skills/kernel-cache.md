@@ -66,6 +66,14 @@ future base image moves to a release without the fix, it will select ostree
 instead of composefs; update `scripts/kernel_verity.py` only when Fedora uses a
 new marker for the same backport.
 
+The cache build stores the base kernel's `kernel-devel` in
+`/utah-cache/fedora-kernel/`, where `install-nvidia.sh` and
+`install-v4l2loopback.sh` take it after `rpmkeys --checksig` against the
+committed Fedora 44 key. `install-v4l2loopback.sh` falls back to Koji's
+unsigned `<arch>/<rpm>` plus its `data/sigcache/<key id>/<arch>/<rpm>.sig`
+signature header, spliced and checked the same way, because Koji prunes
+`data/signed/` for superseded kernels (#1835).
+
 ## What the tag hashes
 
 The tag must change whenever anything the cache image contains would change,

@@ -8,18 +8,12 @@ upstream file of a different shape fails the build. `DakotaCommonEditTests`
 in `tests/test_desktop_contract_service_edits.py` runs the blocks against Common-shaped and
 foreign input.
 
-- **Monthly wallpaper.** Utah ships both of Dakota's month units:
-  `ublue-wallpaper-month.service` (`bluefin/wallpaper-month.bst`) links
-  `/var/lib/ublue-os/current-bluefin.xml`, and `bluefin-wallpaper-month.service`
-  with `/usr/libexec/bluefin-wallpaper-month-sync` (`files/wallpaper-month`)
-  links `/var/lib/bluefin/backgrounds/current-bluefin.xml`. Both are enabled
-  in the preset, `configure-services.sh` and the contract. Nothing reads
-  either link. Dakota's sed repoints zz0 from `12-bluefin.xml`, but Common
-  names another month, so the sed matches nothing
-  (projectbluefin/dakota#1902). The default stays Common's zz0 value, and
-  Common's per-user `bluefin-dynamic-wallpaper` timer keeps rotating. The
-  build fails if Common's zz0 ever names `12-bluefin.xml`, because Dakota's
-  repoint would then take effect and Utah has to follow it.
+- **Monthly wallpaper.** Common's per-user `bluefin-dynamic-wallpaper` timer
+  rotates the background. Utah does not ship Dakota's two month units: nothing
+  reads their links. Dakota's sed repoints zz0 from `12-bluefin.xml`, but
+  Common names another month, so the sed matches nothing
+  (projectbluefin/dakota#1902). The build fails if Common's zz0 names
+  `12-bluefin.xml`, because Dakota's repoint would then take effect.
 - **Weekly stats.** Dakota's `patches/common/0006-fastfetch-drop-weekly-stats.patch`
   removes the user-count and Bazaar-installs lines from `fastfetch.jsonc`,
   along with the break after them. Utah removes the same lines (accepting both

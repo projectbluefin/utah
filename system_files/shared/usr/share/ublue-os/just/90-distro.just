@@ -1,26 +1,169 @@
-# vim: set ft=make :
-# Vendored from projectbluefin/dakota bf271777 files/just-overrides/system.just
-# (#1231). Utah edits:
-#   - rebase-helper switches between Utah's images and streams;
-#   - enroll-secure-boot-key fails on purpose and asks for no key: Utah has
-#     none of its own (2026-11-20 owner decision, #1225). shim and GRUB are
-#     Fedora's, and the kernel, systemd-boot and module signing are taken
-#     upstream (#1379, #1380, #1381);
-#   - secure-boot-status, check-anticheat and reseal-tpm-unlock report and
-#     reseal this machine's own chain through /usr/libexec/utah-secure-boot
-#     (UTAH_SECURE_BOOT replaces that path, which the tests use), instead of
-#     driving Dakota's signed systemd-boot chain;
-#   - toggle-network-monitoring is a stub: Utah ships no nethogs mount unit;
-#   - user-facing text names Utah, not Dakota, where it describes the image.
-# Utah-specific behaviour lives in 60-custom.just, which overrides recipes here.
-# This file should only contain bluefin specific stuff
+# Common's 00-entry.just imports this file ahead of 00-common.just, so these
+# recipes sit at a shallower depth than Common's default.just and system.just,
+# and win. Utah ships no default.just or system.just of its own: the recipes it
+# used to vendor from Dakota (#1231) now come from Common, which dispatches the
+# Secure Boot recipes to /usr/libexec/utah-secure-boot, refuses
+# enroll-secure-boot-key on Utah, and routes confirm and verify to
+# projectbluefin/utah (projectbluefin/common#1855).
 
-# Configure Bluefin-CLI Terminal Experience with Brew
+# Show device diagnostics locally; optionally upload when fpaste is installed
+[group('System')]
+device-info:
+    #!/usr/bin/bash
+    set -euo pipefail
+    report="$(mktemp "${TMPDIR:-/tmp}/utah-device-info.XXXXXX")"
+    trap 'rm -f "$report"' EXIT
+    {
+        echo '--#--# bootc status --verbose:'
+        bootc status --verbose
+        if command -v fpaste >/dev/null; then
+            echo '--#--# fpaste --sysinfo --printonly:'
+            fpaste --sysinfo --printonly
+        else
+            echo '--#--# OS:'
+            cat /etc/os-release
+            echo '--#--# Kernel:'
+            uname -a
+            echo '--#--# CPU:'
+            lscpu
+            echo '--#--# Block devices:'
+            lsblk
+            echo '--#--# Memory:'
+            free -h
+        fi
+        echo '--#--# flatpak list --columns=application,version,options:'
+        flatpak list --columns=application,version,options
+    } > "$report"
+    cat "$report"
+    if ! command -v fpaste >/dev/null; then
+        echo 'fpaste is unavailable on Utah; diagnostics are shown above. Review them before sharing.' >&2
+    elif gum confirm 'Submit this information to the CentOS pastebin?'; then
+        fpaste < "$report"
+    fi
+
+# Show release notes, using plain text when glow is unavailable
+changelogs:
+    #!/usr/bin/bash
+    set -euo pipefail
+    IMAGE_INFO_FILE="${IMAGE_INFO_FILE:-/usr/share/ublue-os/image-info.json}"
+    TAG="$(jq -r '.["image-tag"]' < "$IMAGE_INFO_FILE")"
+    IMAGE_NAME="$(jq -r '.["image-name"] // empty' < "$IMAGE_INFO_FILE")"
+    # Resolve the owning repo through ublue-image-repo. utah is not in the
+    # shared grammar, so it falls through to --default; that default must be
+    # Utah's own repo, not bluefin's (otherwise ujust changelogs opens
+    # projectbluefin/bluefin releases). See projectbluefin/utah#466.
+    REPO="$("${UBLUE_IMAGE_REPO_BIN:-/usr/libexec/ublue-image-repo}" \
+        --default 'projectbluefin/utah' "$IMAGE_NAME" "$TAG")"
+    CONTENT=''
+    if [[ "$TAG" =~ gts$|stable$|^lts ]]; then
+        DATE="$(grep -oP 'OSTREE_VERSION=.*\d{2}\.\K\d{8}[.0-9]*' /etc/os-release || true)"
+        CONTENT="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases" | \
+            jq -r --arg tag "${TAG}-${DATE}" '.[] | select(.tag_name == $tag) | .body // empty')"
+    fi
+    if [[ -z "$CONTENT" ]]; then
+        echo 'WARN: Could not find a release specific to your image' >&2
+        CONTENT="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | jq -er '.body // empty')"
+    fi
+    if command -v glow >/dev/null; then
+        printf '%s\n' "$CONTENT" | glow -p
+    else
+        printf '%s\n' "$CONTENT"
+    fi
+
+# Install gdb and elfutils until reboot to diagnose shell hangs
+[group('System')]
+install-debug-tools:
+    #!/usr/bin/bash
+    set -euo pipefail
+    if [[ "$(id -u)" -ne 0 ]]; then
+        exec sudo "$0" "$@"
+    fi
+    # /usr is read-only on a bootc system; the overlay is discarded on reboot.
+    # bootc refuses when an overlay already exists, so only that case is
+    # tolerated; any other failure leaves /usr read-only and stops here.
+    if ! overlay_err="$(bootc usr-overlay 2>&1)"; then
+        if [[ ! -w /usr ]]; then
+            printf '%s\n' "$overlay_err" >&2
+            echo 'error: could not unlock /usr with bootc usr-overlay.' >&2
+            exit 1
+        fi
+        echo 'Using the existing /usr overlay.' >&2
+    fi
+    DNF="$(command -v dnf5 || command -v dnf)"
+    "$DNF" install -y gdb-headless elfutils
+    echo 'Installed until the next reboot. Attach with: sudo gdb -p $(pgrep -u "$USER" -x gnome-shell)'
+
+# Set up VMM and local libvirt together, or disable activation without removing data
+[group('System')]
+manage-virtualization: (_virtualization "virtualization")
+
+# Install Virtual Machine Manager together with its working system libvirt backend
+[group('System')]
+setup-virtualization: (_virtualization "setup")
+
+# Dakota's recipes (files/just-overrides/system.just) run its devmode helper
+# directly; it drives the libvirt the image ships, off by preset (#1232).
+_virtualization action:
+    #!/usr/bin/bash
+    set -euo pipefail
+    exec "${DAKOTA_DEVMODE:-/usr/libexec/dakota-devmode}" "{{ action }}"
+
+# Turn the Bluefin CLI terminal experience on or off for your shell
 [group('System')]
 [no-exit-message]
 bluefin-cli:
-    @ublue-bling
-    brew bundle --file=/usr/share/ublue-os/homebrew/cli.Brewfile
+    #!/usr/bin/bash
+    set -euo pipefail
+    # bluefin-cli replaces Common's ublue-bling and bling.sh/bling.fish. It
+    # writes one marked line into the rc file and removes bling's lines.
+    # uwelcome stays the greeting; bluefin-cli's init greets through it.
+    shell="${SHELL##*/}"
+    case "$shell" in
+        bash) rc="${HOME}/.bashrc" ;;
+        zsh) rc="${HOME}/.zshrc" ;;
+        fish) rc="${HOME}/.config/fish/config.fish" ;;
+        *) echo "error: unsupported shell: ${shell:-unknown}" >&2; exit 1 ;;
+    esac
+    if [[ -f "$rc" ]] && grep -qF '# bluefin-cli shell-config' "$rc"; then
+        bluefin-cli shell "$shell" off
+    else
+        bluefin-cli shell "$shell" on
+        bluefin-cli install cli
+    fi
+
+# Utah-only recipes. Common ships the rest of what Utah used to vendor from
+# Dakota in default.just and system.just (projectbluefin/common#1855).
+
+clean-system:
+    #!/usr/bin/bash
+    if gum confirm "Prune all Podman images and volumes?"; then
+        podman image prune -af
+        podman volume prune -f
+    fi
+
+    if command -v docker >/dev/null 2>&1; then
+      if gum confirm "Prune all Docker images and volumes?"; then
+        docker image prune -af
+        docker volume prune -f
+      fi
+    fi
+
+    flatpak uninstall --unused
+    if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+        brew autoremove
+        brew cleanup
+    fi
+
+# Open the Utah issue tracker in your browser.
+# Usage: ujust file-issue
+file-issue:
+    #!/usr/bin/bash
+    TEMPLATE=$(gum choose "Bug report" "Feature request" "Help this project")
+    case "$TEMPLATE" in
+        Bug*|Feature*|Help*) URL="https://github.com/projectbluefin/utah/issues/new" ;;
+    esac
+    echo "Opening: $URL"
+    xdg-open "$URL" 2>/dev/null || echo "Could not open browser. Visit: $URL"
 
 # alias for toggle-devmode
 [group('System')]
@@ -31,16 +174,6 @@ devmode:
 [group('System')]
 toggle-devmode:
     @/usr/libexec/dakota-devmode menu
-
-# Set up VMM and local libvirt together, or disable activation without removing data
-[group('System')]
-manage-virtualization:
-    @/usr/libexec/dakota-devmode virtualization
-
-# Install Virtual Machine Manager together with its working system libvirt backend
-[group('System')]
-setup-virtualization:
-    @/usr/libexec/dakota-devmode setup
 
 # Explicitly choose installed developer apps to remove, keeping their user data
 [group('System')]
@@ -293,41 +426,12 @@ rebase-helper:
     sudo bootc switch "${TARGET}"
     reboot_prompt
 
-# Explain why Utah has no Secure Boot key of its own to enroll
-[group('System')]
-enroll-secure-boot-key:
-    #!/usr/bin/env bash
-    echo "There is no Utah Secure Boot key to enroll, and none is needed." >&2
-    echo "This chain is Fedora's: shim and GRUB come from Fedora, and the signature on" >&2
-    echo "the kernel, systemd-boot and out-of-tree modules is being taken upstream in" >&2
-    echo "Fedora and Hummingbird (projectbluefin/utah#1379, #1380, #1381)." >&2
-    echo "Run 'ujust secure-boot-status' to see what this machine trusts today." >&2
-    exit 1
-
-# Show the Secure Boot chain as booted: firmware, loader, kernel and module signatures, lockdown
-[group('System')]
-secure-boot-status:
-    #!/usr/bin/env bash
-    exec "${UTAH_SECURE_BOOT:-/usr/libexec/utah-secure-boot}" status
-
-# Check whether this system meets Easy Anti-Cheat for Linux v2 requirements
-[group('System')]
-check-anticheat:
-    #!/usr/bin/env bash
-    exec "${UTAH_SECURE_BOOT:-/usr/libexec/utah-secure-boot}" anticheat
-
 # Allow per-process network statistics (Mission Center, nethogs) for all users
 [group('System')]
 toggle-network-monitoring:
     #!/usr/bin/env bash
     echo "Utah does not ship nethogs or its capability mount unit yet." >&2
     exit 1
-
-# Seal TPM disk unlock to the current boot state, after firmware or Secure Boot changes
-[group('System')]
-reseal-tpm-unlock:
-    #!/usr/bin/env bash
-    exec "${UTAH_SECURE_BOOT:-/usr/libexec/utah-secure-boot}" reseal
 
 # Show current kernel parameters and explain how to add persistent ones
 [group('System')]

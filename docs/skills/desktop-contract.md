@@ -94,7 +94,7 @@ The TOML's sections are the contract's table of contents:
   (`ublue-firstboot-date.path`, #1228) and the booted-image snapshot Common's
   `/usr/libexec/ublue-booted-image` falls back to.
   `configure-services.sh` applies [Dakota's edits to Common](desktop-contract/references/dakota-common-edits.md)
-  (month units, weekly stats, Ghostty theme, logos; #1266),
+  (weekly stats, Ghostty theme, logos; #1266),
   removes the bling helpers bluefin-cli replaces ([terminal experience](desktop-contract/references/bluefin-cli.md)), checks image-info ([bootc compatibility](desktop-contract/references/image-info.md)), and applies [Dakota's desktop defaults](desktop-contract/references/dakota-desktop-defaults.md).
 
   bootc applies presets on first boot, so a unit's state comes from the
@@ -283,17 +283,17 @@ Extension schemas are global and common's overrides must resolve: see [extension
 Declaring GNOME 51 in `metadata.json` is necessary, not sufficient: the
 GSConnect and Dash to Dock failures below passed the metadata check, built
 cleanly, and only showed up in a booted session's journal
-(`journalctl _UID=1000 | grep -i extension`). Blur my Shell's pin update is
-separate and still needs boot testing.
+(`journalctl _UID=1000 | grep -i extension`). Blur needs a separate boot test.
 
-- **Blur my Shell** is pinned to upstream `master` v77 (`b973ec8f`), beyond v76;
+- **Blur my Shell** is pinned to upstream `master` (`8b30a8f5`), beyond v76;
   it fixes popup first-open handling, modal blur, and excess allocation while
   painting. Metadata declares GNOME 51, but boot testing is still required.
 - **GSConnect** tracks v74. v73 removed final
   `GjsPrivate.DBusImplementation` subclassing that had stopped its daemon at
   login; the build scans all sources for regressions. Upstream declares GNOME 51.
 - **Dash to Dock** tracks v110 on `master` (no EGO branch past v106); v106's
-  removed `pointerWatcher.js` import was replaced by `Meta.CursorTracker`.
+  removed `pointerWatcher.js` import was replaced by `Meta.CursorTracker` on
+  Wayland; X11 keeps a guarded dynamic `PointerWatcher` import.
 
 `tests/test_gnome_extensions.py` checks the GSConnect and Dash to Dock pinned
 sources. On a booted VM, copy the changed tree under `bootc usr-overlay`,

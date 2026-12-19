@@ -490,7 +490,7 @@ class ParityContractTests(unittest.TestCase):
         expected = {
             "anthy-unicode", "fcitx5-gtk",
             "ibus-anthy", "ibus-hangul", "ibus-libpinyin",
-            "ibus-typing-booster",
+            "ibus-rime", "ibus-typing-booster", "emoji-picker",
             "libhangul", "libpinyin", "m17n-db", "m17n-lib",
             "ibus-mozc", "ibus-unikey",
         }
@@ -604,8 +604,10 @@ class ImageSizeTests(unittest.TestCase):
         command = self.flip_command()
         self.assertIn("grep -q '^enabled=0$'", command)
         self.assertRegex(command, r"grep -q '\^# [^']+' /etc/yum\.repos\.d/utah-packages\.repo")
-        self.assertIn("/utah-pin-build-mtimes",
-                      (ROOT / "Containerfile").read_text().split(command, 1)[1][:200])
+        after_flip = (ROOT / "Containerfile").read_text().split(command, 1)[1]
+        # Follow the continued RUN instruction, allowing Dockerfile comments.
+        rest_of_run = re.match(r"(?:[^\n]*\\\n|[ \t]*#[^\n]*\n)*[^\n]*", after_flip)
+        self.assertIn("/utah-pin-build-mtimes", rest_of_run.group())
 
     def test_package_repository_file_is_enabled_only_during_the_build(self):
         text = (ROOT / "packages/utah-packages.repo").read_text()

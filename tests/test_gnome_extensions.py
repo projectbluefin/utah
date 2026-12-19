@@ -78,9 +78,15 @@ class GnomeExtensionPatchTests(unittest.TestCase):
         sources = sorted(DASH_TO_DOCK.rglob("*.js"))
         if not sources:
             self.skipTest("dash-to-dock submodule not initialized")
-        # v106 imports the module in dependencies/shell/ui.js and names it only
-        # as PointerWatcher in docking.js; match the identifier and the path.
-        removed = re.compile(r"\bPointerWatcher\b|ui/pointerWatcher\.js")
+        # A static import of the removed module fails to load on GNOME 51.
+        # The pinned dash-to-dock's guarded dynamic import is X11-only
+        # (`isWayland ? null : await import(...)`); GNOME 51 is Wayland-only,
+        # so that module never loads there and must not trip this test.
+        removed = re.compile(
+            r"^\s*(?:import|export)\b[^;]*?(?:from\s*)?"
+            r"['\"]resource:///org/gnome/shell/ui/pointerWatcher\.js['\"]",
+            re.M,
+        )
         for path in sources:
             with self.subTest(path=path.name):
                 self.assertIsNone(removed.search(path.read_text(encoding="utf-8")))

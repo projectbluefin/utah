@@ -1,0 +1,19 @@
+# Signed-publish gate exceptions (#1726). One substring per line; a line
+# suppresses any finding whose printed text contains it. Keep each entry next
+# to the reason its publish is already verifiable.
+#
+# scripts/check-signed-publish.py fails a workflow job that pushes bytes to a
+# registry or a release without granting id-token: write and signing the pushed
+# digest in that same job.
+
+# A retag, not a publish: skopeo copies the exact :stable/:testing digest the
+# build already signed (`--preserve-digests`), and signatures are stored by
+# digest, so the copy carries its signature with it. Signing again would make a
+# second signature for the same bytes.
+post-testing-e2e.yml: job promote-to-testing: skopeo copy publishes
+
+# A retag, not a publish: rollback copies the exact digest the build already
+# signed (`--preserve-digests`), so the copy carries that signature with it.
+# The release created in the same job carries the rollback audit notes -- no
+# artifact bytes -- and the copies it precedes are the operation being recorded.
+rollback-stable.yml: job rollback: gh release, skopeo copy publishes

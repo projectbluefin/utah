@@ -15,6 +15,7 @@ bluefin-ddcutil.bst	ddcutil
 bluefin-deps.bst	deps
 bluefin-distrobox.bst	distrobox
 bluefin-efibootmgr.bst	efibootmgr
+bluefin-evolution-ews.bst	evolution-ews
 bluefin-fastfetch.bst	fastfetch
 bluefin-fedora-shim.bst	fedora-shim
 bluefin-firstboot-date.bst	firstboot-date
@@ -42,6 +43,7 @@ bluefin-just-overrides.bst	just-overrides
 bluefin-kanata.bst	kanata
 bluefin-kexec-disable.bst	kexec-disable
 bluefin-leveldb.bst	leveldb
+bluefin-libmspack.bst	libmspack
 bluefin-librime.bst	librime
 bluefin-libtracefs.bst	libtracefs
 bluefin-libvirt.bst	libvirt
@@ -60,6 +62,7 @@ bluefin-nspawn.bst	nspawn
 bluefin-oo7-passwd-pam.bst	oo7-passwd-pam
 bluefin-open-vm-tools.bst	open-vm-tools
 bluefin-opencc.bst	opencc
+bluefin-p11-kit-server-units.bst	p11-kit-server-units
 bluefin-pam-u2f.bst	pam-u2f
 bluefin-password-auth.bst	password-auth
 bluefin-plymouth-bluefin-theme.bst	plymouth-bluefin-theme
@@ -108,9 +111,9 @@ bluefin-uwelcome.bst	uwelcome
 bluefin-virtiofsd.bst	virtiofsd
 bluefin-virtualization.bst	virtualization
 bluefin-vte.bst	vte
-bluefin-wallpaper-month.bst	wallpaper-month
 bluefin-wallpapers.bst	wallpapers
 bluefin-wireplumber-pcsp.bst	wireplumber-pcsp
+bluefin-xdg-native-messaging-proxy.bst	xdg-native-messaging-proxy
 bluefin-xdg-terminal-exec.bst	xdg-terminal-exec
 bluefin-xdg-utils.bst	xdg-utils
 bluefin-yaml-cpp.bst	yaml-cpp

@@ -76,8 +76,7 @@ they are harmless: `ratbagd.service` (D-Bus alias), `selinux-check-proper-disabl
 `[services].enabled` asserts, in the built image: `avahi-daemon.service`,
 `avahi-daemon.socket`, `bluetooth.service`, `ublue-firstboot-date.path`,
 `ublue-booted-image.service`, `bluefin-remove-installer.service`
-(dakota-config-firstboot-date, #1265), `ublue-wallpaper-month.service`,
-`bluefin-wallpaper-month.service` (#1266), `bootc-unified-storage.timer`,
+(dakota-config-firstboot-date, #1265), `bootc-unified-storage.timer`,
 `brew-setup.service`, `cups.socket`,
 `dconf-update.service`, `flatpak-nuke-fedora.service`,
 `flatpak-preinstall.service`, `gdm.service`, `colord.service`,
@@ -146,7 +145,7 @@ installed, as on Dakota; QEMU, virtiofsd and libvirt come from the factory
 libvirt stays off, and the enables in its `80-open-vm-tools.preset` and
 `80-hyperv-daemons.preset` (`vmtoolsd`, `hypervfcopyd`) follow from
 `enable *`; each agent is gated on its hypervisor.
-`ujust setup-virtualization` and `manage-virtualization` (`60-custom.just`)
+`ujust setup-virtualization` and `manage-virtualization` (`90-distro.just`)
 run Dakota's `files/just-overrides/devmode.py`, shipped verbatim as
 `/usr/libexec/dakota-devmode`, which turns the modular virt*d sockets on.
 containerd and runc are excluded: podman runs on crun.

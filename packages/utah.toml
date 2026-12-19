@@ -221,13 +221,14 @@ packages = [
     # Mozc and Unikey engines: removing them would drop existing language support.
     # The pinned factory supplies Anthy's dictionary tool (kasumi-unicode),
     # Typing Booster's emoji data (cldr-emoji-annotation), and its separate
-    # emoji-picker subpackage.
-    # Rime still needs brise; see [unavailable].
+    # emoji-picker subpackage. Rime's brise dependency resolves on the pinned
+    # inputs since the 086e0f8 factory digest.
     "anthy-unicode",
     "ibus-anthy",
     "fcitx5-gtk",
     "ibus-hangul",
     "ibus-libpinyin",
+    "ibus-rime",
     "ibus-typing-booster",
     "emoji-picker",
     "libhangul",
@@ -941,19 +942,12 @@ packages = [
 #   it (it is Bluefin parity). Returns when utah-packages#238 publishes a grub2
 #   built with efi_vendor=fedora. Tracked by #253.
 #
-# ibus-rime
-#   The factory builds Dakota's Rime engine, but it requires brise, which
-#   neither enabled repository provides. Move it into [parity] once the
-#   pinned repositories can resolve it.
-#   Tracked by #1256.
-#
 # pipewire-libs-extra is supplied by the pinned September 10 factory candidate
 # and returns to the install contract (#35).
 packages = [
     "grub2-efi-x64-cdboot",
     "anaconda-live",
     "firefox",
-    "ibus-rime",
     "slitherer",
 ]
 

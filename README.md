@@ -1,9 +1,9 @@
 # Utahraptor
 
 <!-- BEGIN E2E VERIFICATION -->
-[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/6da0343cd279dace0bce386db97aa8f7cae21cd0/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/6da0343cd279dace0bce386db97aa8f7cae21cd0)
+[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/a271486e349ae08b5cf0fd62e49da300e23c8d4a/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/a271486e349ae08b5cf0fd62e49da300e23c8d4a)
 
-*gnome-setup install test passed for commit `435fead93fdd`. [CI run](https://github.com/projectbluefin/utah/actions/runs/48300414007) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/6da0343cd279dace0bce386db97aa8f7cae21cd0).*
+*gnome-setup install test passed for commit `8c979601d024`. [CI run](https://github.com/projectbluefin/utah/actions/runs/50478307788) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/a271486e349ae08b5cf0fd62e49da300e23c8d4a).*
 <!-- END E2E VERIFICATION -->
 
 †Utahraptor ostrommaysi
@@ -63,10 +63,17 @@ Utah is built across two repositories:
   xz -dc utah-installer-latest.raw.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
   ```
 - **Same medium as an ISO (Secure Boot off):** [`utah-installer-latest.iso`](https://projectbluefin.dev/utah-installer-latest.iso) ([SHA-256 checksum](https://projectbluefin.dev/utah-installer-latest.iso-CHECKSUM), [checksum signature](https://projectbluefin.dev/utah-installer-latest.iso-CHECKSUM.sigstore.json)), published with the `.raw.xz` after its install test passes booted as a CD-ROM and as a USB disk. It is a hybrid ISO (El Torito, shim → systemd-boot; #1404) for tools and virtual machines that expect an ISO; write it to a USB stick as-is with Fedora Media Writer or `sudo dd if=utah-installer-latest.iso of=/dev/sdX bs=4M status=progress conv=fsync`. It is uncompressed and about 9.5 GB, so it does not fit on a DVD. Verify its checksum the same way as the `.raw.xz` (`cosign verify-blob` and `sha256sum -c` with `iso` in place of `raw.xz`).
-- **Testing-channel install medium:** [`ghcr.io/projectbluefin/utah-installer`](https://github.com/projectbluefin/utah/pkgs/container/utah-installer) (`testing` tag), the same medium built weekly and on demand from `:testing`, published as a zstd-compressed OCI artifact. The GUI writers above do not decode zstd, so write it from a terminal; `--long=31` is required because it was compressed with it:
+- **Testing-channel install medium:** [`ghcr.io/projectbluefin/utah-installer`](https://github.com/projectbluefin/utah/pkgs/container/utah-installer) (`testing` tag), the same medium built weekly and on demand from `:testing`, published as a zstd-compressed OCI artifact. The GUI writers above do not decode zstd, so write it from a terminal; `--long=31` is required because it was compressed with it. The artifact carries a keyless signature made by the workflow that published it, so verify it before pulling; the checksum inside the artifact cannot do this job, because whoever replaces the artifact replaces the checksum with it:
 
   ```sh
-  oras pull ghcr.io/projectbluefin/utah-installer:testing
+  # Resolve the tag once, then verify and pull that digest, so a tag moved
+  # between the two commands cannot swap the artifact after the check.
+  ref=ghcr.io/projectbluefin/utah-installer@$(oras resolve ghcr.io/projectbluefin/utah-installer:testing)
+  # Refuse a medium this repository's publish workflow did not sign.
+  cosign verify "$ref" \
+    --certificate-identity https://github.com/projectbluefin/utah/.github/workflows/publish-installer.yml@refs/heads/main \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  oras pull "$ref"
   sha256sum -c medium.zst.sha256
   zstd -dc --long=31 medium.zst | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
   ```
@@ -84,7 +91,7 @@ Like Bluefin, Utah builds four hardware flavors (`utah`, `utah-nvidia`,
 | Tag | Stream | Status |
 | ---: | ---: | :--- |
 | `:testing` | Testing | Published at `ghcr.io/projectbluefin/utah:testing` after every flavor passes the gnome-setup install test and the testsuite. |
-| `:stable` | Stable | Rolling tag, moved from `:testing` on each promotion to `main` after the release gate passes on the exact candidate digests, and by a daily check once `:stable` is over a week old and `:testing` has moved on. Pre-alpha like everything here. |
+| `:stable` | Stable | Rolling tag, moved from `:testing` on each promotion to `main` after the release gate passes on the exact candidate digests, and by a daily check whenever `:testing` has moved on — no minimum age, no manual step. Pre-alpha like everything here. |
 
 ## Parity with Dakota
 
@@ -101,8 +108,8 @@ Bluefin's `base.toml` and is now edited by hand as Dakota parity work lands.
 | | count |
 | --- | --- |
 | Base manifest installed | **57** |
-| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 377 |
-| Genuinely unavailable | **5** |
+| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 378 |
+| Genuinely unavailable | **4** |
 
 ## Known gaps
 

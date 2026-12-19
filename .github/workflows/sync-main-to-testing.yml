@@ -1,8 +1,8 @@
 name: Sync main to testing
 
 on:
-  # Every push to main syncs testing, so the nightly promotion PR can never be
-  # squashed from a testing tree that is behind main. The build job decides
+  # Every push to main syncs testing, so testing never builds from a tree that
+  # is behind main. The build job decides
   # whether to rebuild: only a push that touches an image input does. Each
   # testing build promotes a new :testing digest, Renovate then repins that
   # digest in iso/raw/Containerfile (#1547, #1553, #1556), and the E2E
@@ -53,7 +53,7 @@ jobs:
 
   sync:
     needs: before
-    uses: projectbluefin/actions/.github/workflows/reusable-sync-branches.yml@4e7bfee298e7a0f5082cf61bebfcb19d23a55a34 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-sync-branches.yml@a106d7bf332134f3ec1d885f6d1bd80f50cde2b2 # v1
     permissions:
       contents: write
 

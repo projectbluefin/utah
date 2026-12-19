@@ -3,15 +3,15 @@ name: Execute stable release
 on:
   push:
     branches: [main]
-  # The daily stable check: "if :stable is over a week old and :testing
-  # passes, we promote it". scripts/release-trigger.py releases only when
-  # :stable last moved more than 7 days ago (or is missing) and :testing points
-  # at something new; every other day it says why nothing moved. 06:00 UTC
+  # The daily stable check: release whenever :testing has moved on and passes,
+  # with no minimum age. scripts/release-trigger.py releases when any flavor's
+  # :testing points at a digest its :stable does not (or :stable is missing)
+  # and no newer rollback removed it; otherwise it says why. 06:00 UTC
   # follows the nightly cycle: sync-main-to-testing at 22:20, the testing build
   # it dispatches (about two hours), post-testing-e2e moving :testing (one to
-  # two hours more) and the 04:00 promotion-PR heartbeat. A release goes
+  # two hours more). A release goes
   # through the same e2e-evidence gate and release gate as a manual run, so a
-  # stale :stable with no E2E-green :testing still releases nothing.
+  # :testing with no recorded E2E evidence still releases nothing.
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
@@ -124,7 +124,7 @@ jobs:
   execute:
     needs: [check-trigger, e2e-evidence]
     if: needs.check-trigger.outputs.is-promotion == 'true'
-    uses: projectbluefin/actions/.github/workflows/reusable-execute-release.yml@4e7bfee298e7a0f5082cf61bebfcb19d23a55a34 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-execute-release.yml@a106d7bf332134f3ec1d885f6d1bd80f50cde2b2 # v1
     permissions:
       actions: read
       contents: write
@@ -144,5 +144,5 @@ jobs:
       # The same testsuite commit post-testing-e2e.yml validated, not the
       # floating v1 tag, so the gate cannot drift from that evidence (#773).
       # tests/test_iso_ci.py keeps the two refs equal.
-      gate_test_ref: 7e1abe31edb3e3f8b4fcecf4f3525f0c09f9c5db # v1
+      gate_test_ref: ead7cfdb76e6bca56cfdebdd780fe690b1a955ca # v1
     secrets: inherit

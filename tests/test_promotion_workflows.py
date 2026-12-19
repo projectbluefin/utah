@@ -210,8 +210,8 @@ class ScheduledReleaseTests(unittest.TestCase):
         crons = [entry["cron"] for entry in triggers["schedule"]]
         self.assertEqual(len(crons), 1)
         minute, hour, dom, month, dow = crons[0].split()
-        # Once a day: scripts/release-trigger.py decides whether :stable is
-        # over a week old, so the cron itself is no longer the cadence.
+        # Once a day: scripts/release-trigger.py releases whenever :testing
+        # has moved on, so the cron sets how soon a green :testing ships.
         self.assertEqual((dom, month, dow), ("*", "*", "*"))
         self.assertRegex(minute + hour, r"^\d+$")
 

@@ -69,21 +69,19 @@ class ServiceMaskParityTests(unittest.TestCase):
         self.assertRegex(services, r"(?m)^systemctl preset-all$")
         self.assertNotRegex(services, r"(?m)^\s*systemctl (enable|disable) ")
         self.assertNotIn("enable_unit", services)
-        uupd = services.index("mv -f /etc/uupd/config.json.rpmnew /etc/uupd/config.json")
+        uupd = services.index("install -Dm0755 /tmp/uupd/uupd /usr/bin/uupd")
         self.assertLess(uupd, services.index("\nsystemctl preset-all\n"))
 
     def test_the_reported_desktop_units_are_enabled(self):
         # projectbluefin/utah#99: an installed unit that never started. #19: the
         # first-boot Flatpak, setup, update and Tailscale units need an
         # enablement policy too. #675, #1265: Dakota's first-boot date and
-        # booted-image units. #1266: Dakota's monthly-wallpaper units.
+        # booted-image units.
         enabled = self.contract_services()["enabled"]
         for unit in (
             "gdm.service",
-            "ublue-wallpaper-month.service",
             "flatpak-preinstall.service",
             "ublue-system-setup.service",
-            "bluefin-wallpaper-month.service",
             "projectbluefin-countme.timer",
             "uupd.timer",
             "accounts-daemon.service",
@@ -332,9 +330,9 @@ class ServiceMaskParityTests(unittest.TestCase):
                 self.assertFalse((shared / rel).exists())
         script = (ROOT / "scripts/configure-services.sh").read_text()
         self.assertNotIn("UWELCOME_SH", script)
-        system_just = (shared / "usr/share/ublue-os/just/system.just").read_text()
-        self.assertNotIn("dakota-fonts.Brewfile", system_just)
-        self.assertIn("homebrew/fonts.Brewfile", system_just)
+        distro_just = (shared / "usr/share/ublue-os/just/90-distro.just").read_text()
+        self.assertNotIn("dakota-fonts.Brewfile", distro_just)
+        self.assertIn("homebrew/fonts.Brewfile", distro_just)
 
     def test_every_file_contains_path_is_a_required_file(self):
         # The in-image verifier skips a file_contains check when the file is
@@ -379,6 +377,8 @@ class ServiceMaskParityTests(unittest.TestCase):
     def test_dakota_uupd_files_come_from_the_factory_and_are_required(self):
         # Dakota's elements/bluefin/uupd.bst ships these beside the binary;
         # dakota-config-uupd packages them (#1265), so Utah keeps no copy.
+        # Exception: the polkit rule is required at Common's /usr/share path
+        # (#2061), so the contract survives dakota#2102 dropping the /etc copy.
         contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
         files = contract["configuration"]["files"]
         file_contains = contract["configuration"]["file_contains"]
@@ -386,7 +386,7 @@ class ServiceMaskParityTests(unittest.TestCase):
         self.assertIn("dakota-config-uupd", manifest)
         for path in (
             "/usr/lib/systemd/system/uupd-manual.service",
-            "/etc/polkit-1/rules.d/uupd.rules",
+            "/usr/share/polkit-1/rules.d/uupd.rules",
             "/etc/uupd/config.json",
         ):
             with self.subTest(path=path):
@@ -398,6 +398,23 @@ class ServiceMaskParityTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn(path, files)
                 self.assertIn(path, file_contains)
+
+    def test_commons_narrowed_uupd_polkit_rule_is_the_one_polkit_reads(self):
+        # common#1730, common#1869: polkit reads /etc/polkit-1/rules.d/uupd.rules
+        # instead of Common's /usr/share copy of the same name, so the build
+        # removes dakota-config-uupd's unrestricted /etc copy and keeps
+        # Common's config.json instead of swapping in the package's .rpmnew.
+        services = (ROOT / "scripts/configure-services.sh").read_text()
+        self.assertRegex(services, r"(?m)^rm -f /etc/polkit-1/rules\.d/uupd\.rules$")
+        self.assertRegex(services, r"(?m)^test ! -e /etc/polkit-1/rules\.d/uupd\.rules$")
+        self.assertRegex(services, r"(?m)^rm -f /etc/uupd/config\.json\.rpmnew$")
+        self.assertNotIn("mv -f /etc/uupd/config.json.rpmnew", services)
+        self.assertLess(services.index("rm -f /etc/polkit-1/rules.d/uupd.rules"),
+                        services.index("\nsystemctl preset-all\n"))
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
+        rule = contract["configuration"]["file_contains"]["/usr/share/polkit-1/rules.d/uupd.rules"]
+        self.assertIn("subject.local && subject.active", " ".join(rule))
+        self.assertNotIn("/etc/polkit-1/rules.d/uupd.rules", contract["configuration"]["files"])
 
     def test_bootc_fetch_apply_updates_masked_and_disabled(self):
         preset = (ROOT / "system_files/shared/usr/lib/systemd/system-preset/85-utah-desktop.preset").read_text()

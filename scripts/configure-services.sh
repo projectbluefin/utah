@@ -59,15 +59,9 @@ grep -qx 'IPv6_rpfilter=loose' /etc/firewalld/firewalld.conf
 # Apply Dakota's runtime desktop integrations onto common's files. Each patch
 # is guarded: already-patched is a no-op, an unrecognized upstream file fails
 # the build loudly instead of silently shipping unpatched behavior.
-# Monthly wallpaper, as Dakota's effective image has it (#1266): both month
-# units keep their links current, but the default stays common's zz0 value.
-# Dakota's common.bst repoints zz0 from 12-bluefin.xml to
-# /var/lib/ublue-os/current-bluefin.xml, and common names another month, so
-# that sed matches nothing (projectbluefin/dakota#1902) and common's per-user,
-# hemisphere-aware bluefin-dynamic-wallpaper rotator stays in charge. Fail if
-# common ever names 12-bluefin.xml: Dakota's repoint would then take effect
-# there, and Utah has to follow it. The contract fails the build if common
-# drops the file.
+# Common's per-user, hemisphere-aware wallpaper rotator handles the default.
+# Dakota's repoint only applies if Common names 12-bluefin.xml; fail if that
+# changes so the resulting difference can be reviewed (dakota#1902).
 ZZ0_OVERRIDE=/usr/share/glib-2.0/schemas/zz0-bluefin-modifications.gschema.override
 if [ -f "${ZZ0_OVERRIDE}" ]; then
     if grep -qF 'file:///usr/share/backgrounds/bluefin/12-bluefin.xml' "${ZZ0_OVERRIDE}"; then
@@ -153,17 +147,6 @@ fi
 IMAGE_INFO_SH=/usr/bin/ublue-image-info.sh
 BOOTED_IMAGE_BIN=/usr/libexec/ublue-booted-image
 if [ -f "${IMAGE_INFO_SH}" ]; then
-    # Common's legacy lock glyph probes rpm-ostree, which Hummingbird does
-    # not ship. It is not a bootc signature check; omit the whole glyph block
-    # rather than hide its stderr or imply the image is unlocked (#931).
-    # Common ships it bare or wrapped in a `command -v rpm-ostree` guard;
-    # strip either form. Both deletions are safe to repeat.
-    sed -i -e '/^if command -v rpm-ostree >\/dev\/null 2>&1; then$/,/^fi$/d' \
-        -e '/^if \[\[ "$(rpm-ostree status --booted)" =~ "signed" \]\]; then$/,/^fi$/d' "${IMAGE_INFO_SH}"
-    if grep -v '^[[:space:]]*#' "${IMAGE_INFO_SH}" | grep -qF 'rpm-ostree'; then
-        echo "ERROR: ${IMAGE_INFO_SH} changed upstream -- re-fit the rpm-ostree removal" >&2
-        exit 1
-    fi
     if ! grep -qF "${BOOTED_IMAGE_BIN}" "${IMAGE_INFO_SH}" \
         || [ ! -x "${BOOTED_IMAGE_BIN}" ] \
         || ! grep -qF '/run/ublue-os/booted-image' "${BOOTED_IMAGE_BIN}"; then
@@ -308,8 +291,9 @@ fi
 user_unit_exists oo7-daemon.service
 systemctl --global enable oo7-daemon.service
 # GTK3 apps follow the light/dark style (#1342), as on Bluefin
-# (ublue-os/bluefin#5163). Required: Utah ships the unit, and without it the
-# adw-gtk3 default keeps GTK3 apps light in Dark mode.
+# (ublue-os/bluefin#5163). Common ships the unit and its preset
+# (02-ublue-gtk3-theme-sync.preset). Required: without it the adw-gtk3 default
+# keeps GTK3 apps light in Dark mode.
 user_unit_exists ublue-gtk3-theme-sync.service
 systemctl --global enable ublue-gtk3-theme-sync.service
 
@@ -390,16 +374,22 @@ if ! matchpathcon /var/swap/swapfile | grep -q ':swapfile_t:'; then
 fi
 
 # uupd is distributed as a release binary, not an RPM in the Hummingbird
-# repositories. Keep its version pinned by the Containerfile argument. Its
-# units, uupd-manual.service, polkit rule and /etc/uupd/config.json come from
-# dakota-config-uupd (Dakota's elements/bluefin/uupd.bst), which replaces
-# Common's four-a-day uupd.timer with the daily 04:00 one, as on Dakota.
+# repositories. Keep its version pinned by the Containerfile argument. Only the
+# binary is installed from the tarball, so it touches none of Common's files.
+# The units and uupd-manual.service come from dakota-config-uupd (Dakota's
+# elements/bluefin/uupd.bst).
 install -Dm0755 /tmp/uupd/uupd /usr/bin/uupd
-# Common ships its own /etc/uupd/config.json, so rpm installs the package's
-# copy as .rpmnew; Dakota's hardware-check config must win.
-if [ -f /etc/uupd/config.json.rpmnew ]; then
-    mv -f /etc/uupd/config.json.rpmnew /etc/uupd/config.json
-fi
+# /etc/uupd/config.json is Common's hardware-check config (common#1857), which
+# Dakota now uses too. rpm keeps it and writes the package's older copy as
+# .rpmnew, which is dropped rather than shipped.
+rm -f /etc/uupd/config.json.rpmnew
+# Common's /usr/share/polkit-1/rules.d/uupd.rules lets only local active
+# sessions and wheel start the update units without a password (common#1869).
+# dakota-config-uupd still installs an unrestricted /etc copy with the same
+# name, and polkit reads the /etc file instead of the /usr/share one, so it is
+# removed here until dakota#2102 drops it from the package.
+rm -f /etc/polkit-1/rules.d/uupd.rules
+test ! -e /etc/polkit-1/rules.d/uupd.rules
 
 # Apply the system presets to every installed unit, so the image carries the
 # state first-boot preset application would give it and the desktop contract

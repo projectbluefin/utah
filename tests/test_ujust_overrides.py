@@ -10,15 +10,22 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 JUST_DIR = ROOT / "system_files/shared/usr/share/ublue-os/just"
-RECIPES = JUST_DIR / "60-custom.just"
-# Dakota's recipe files Utah ships in place of Common's (#1231).
-DAKOTA_RECIPES = [JUST_DIR / name for name in ("default.just", "system.just")]
+RECIPES = JUST_DIR / "90-distro.just"
+# Recipes Common ships for Utah since projectbluefin/common#1855. Utah used to
+# vendor Dakota's default.just/system.just over Common's (#1231); 90-distro.just
+# must not shadow these, or Utah drifts from the shared version again.
+COMMON_OWNED_RECIPES = (
+    "bios", "bios-info", "logs-this-boot", "logs-last-boot", "toggle-user-motd",
+    "check-local-overrides", "confirm", "verify", "benchmark",
+    "enroll-secure-boot-key", "secure-boot-status", "check-anticheat",
+    "reseal-tpm-unlock",
+)
 BASELINE = ROOT / "baselines/utah/rpms.tsv"
 
 
 # casey/just 1.56 (2026-07-09) stopped deduplicating an AST across nested
-# imports of the same file. On earlier releases, Common's deeper `60-custom.just`
-# import shadows Utah's shallower one and every override silently reverts to
+# imports of the same file. On earlier releases, a deeper import of the same
+# recipe shadows Utah's shallower `90-distro.just` and every override silently reverts to
 # Common's recipe (#449). Pin the test to the same floor the override relies on.
 MINIMUM_JUST_VERSION = (1, 56, 0)
 
@@ -94,6 +101,36 @@ class JustFloorBaselineTests(unittest.TestCase):
         )
 
 
+class UjustEntryLayoutTests(unittest.TestCase):
+    """Utah plugs into Common's entry point instead of replacing it."""
+
+    def test_utah_ships_no_entry_or_common_file_of_its_own(self):
+        # Common's 00-entry.just imports 00-common.just (projectbluefin/common#1825).
+        # Shipping or renaming either file makes `ujust` fail with a circular
+        # import, which took down every ujust recipe on :testing (#1979).
+        for name in ("00-entry.just", "00-common.just", "60-custom.just"):
+            self.assertFalse((JUST_DIR / name).exists(), f"Utah must not ship {name}")
+
+    def test_utah_ships_no_copy_of_commons_recipe_files(self):
+        # Common's default.just and system.just carry Utah's behaviour since
+        # projectbluefin/common#1855; a local copy would overwrite them by path.
+        for name in ("default.just", "system.just"):
+            self.assertFalse((JUST_DIR / name).exists(), f"Utah must not ship {name}")
+
+    def test_overrides_do_not_shadow_commons_shared_recipes(self):
+        defined = {line.split(":", 1)[0].split()[0]
+                   for line in RECIPES.read_text().splitlines()
+                   if line and not line[0].isspace() and line[0] not in "#[@"
+                   and ":" in line and not line.startswith(("alias ", "set "))}
+        for name in COMMON_OWNED_RECIPES:
+            self.assertNotIn(name, defined, f"{name} is Common's (projectbluefin/common#1855)")
+
+    def test_containerfile_does_not_move_commons_just_files(self):
+        text = (ROOT / "Containerfile").read_text()
+        self.assertNotIn("/usr/share/ublue-os/just/00-entry.just /usr/share", text)
+        self.assertNotIn("mv /usr/share/ublue-os/just/", text)
+
+
 @_VERSION_SKIP
 class UjustOverridesTests(unittest.TestCase):
     def setUp(self):
@@ -102,8 +139,7 @@ class UjustOverridesTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.bin = self.root / "bin"
         self.bin.mkdir()
-        # default.just evaluates `id -u` and `cut` at load time; Dakota's
-        # recipes start with `#!/usr/bin/env bash`.
+        # Utah's recipes start with `#!/usr/bin/bash` or `#!/usr/bin/env bash`.
         for name in ("cat", "mktemp", "rm", "jq", "grep", "sh", "id", "cut", "bash"):
             (self.bin / name).symlink_to(shutil.which(name))
         self.just = shutil.which("just")
@@ -120,22 +156,22 @@ class UjustOverridesTests(unittest.TestCase):
         for name in ("sudo", "mokutil"):
             self.mock(name, f'echo "{name}" >> "$CALLS"; exit 99')
         self.mock("curl", 'echo "curl $*" >> "$CALLS"; echo \'{"body":"# Release notes"}\'')
-        # Common's entry imports its recipe files, then 60-custom.just, at the
-        # same depth. Utah ships Dakota's default.just and system.just
-        # over Common's; changelog.just stays Common's, mocked
-        # here with the recipe Utah overrides.
-        common_recipes = self.root / "changelog.just"
-        common_recipes.write_text("changelogs:\n    exit 99\n")
-        imports = "".join(f'import "{path}"\n'
-                          for path in (common_recipes, *DAKOTA_RECIPES, RECIPES))
+        # Common's entry (projectbluefin/common#1825) imports the optional
+        # 90-distro.just first and then 00-common.just, which imports the shared
+        # recipe files one level deeper. Utah ships only 90-distro.just; Common's
+        # recipe files are mocked here with the recipes Utah overrides.
+        common_recipes = self.root / "common-recipes.just"
+        common_recipes.write_text("".join(f"{name}:\n    exit 99\n" for name in (
+            "changelogs", "device-info", "bluefin-cli", "manage-virtualization",
+            "setup-virtualization")))
+        imports = f'import "{common_recipes}"\n'
         common = self.root / "00-common.just"
-        common.write_text('set allow-duplicate-recipes\nset ignore-comments\n'
-                          '_default:\n    @echo common-default\n'
-                          'unrelated:\n    @echo common-unrelated\n' + imports)
+        common.write_text(imports)
         self.entry = self.root / "entry.just"
-        entry = (JUST_DIR / "00-entry.just").read_text()
-        self.entry.write_text(entry.replace("/usr/share/ublue-os/just/00-common.just", str(common))
-                              .replace("/usr/share/ublue-os/just/60-custom.just", str(RECIPES)))
+        self.entry.write_text('set allow-duplicate-recipes\nset ignore-comments\n'
+                              '[default]\n_default:\n    @echo common-default\n'
+                              'unrelated:\n    @echo common-unrelated\n'
+                              f'import "{RECIPES}"\nimport "{common}"\n')
 
     def mock(self, name, body):
         path = self.bin / name
@@ -233,46 +269,8 @@ class UjustOverridesTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
 
-    def setup_secure_boot_helper(self):
-        # The recipes exec /usr/libexec/utah-secure-boot, which the
-        # image's Containerfile installs from scripts/secure-boot.sh.
-        # UTAH_SECURE_BOOT replaces that path so the wiring -- recipe to
-        # subcommand -- is what these assertions see; the script's own
-        # behaviour is covered by tests/test_secure_boot.py.
-        helper = self.bin / "secure-boot-helper"
-        helper.write_text('#!/usr/bin/bash\necho "secure-boot $*" >> "$CALLS"\n'
-                          'echo "helper $1"\n')
-        helper.chmod(0o755)
-        self.env["UTAH_SECURE_BOOT"] = str(helper)
-
-    def test_secure_boot_reports_run_the_shipped_helper(self):
-        self.setup_secure_boot_helper()
-        for recipe, action in (("secure-boot-status", "status"),
-                               ("check-anticheat", "anticheat")):
-            with self.subTest(recipe=recipe):
-                result = self.run_recipe(recipe)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, f"helper {action}\n")
-        self.assertEqual(self.calls(), "secure-boot status\nsecure-boot anticheat\n")
-
-    def test_reseal_tpm_unlock_runs_the_shipped_helper(self):
-        self.setup_secure_boot_helper()
-        result = self.run_recipe("reseal-tpm-unlock")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls(), "secure-boot reseal\n")
-
-    def test_enroll_secure_boot_key_refuses_and_names_the_upstream_route(self):
-        # Utah has no key of its own: enrollment must stay impossible rather
-        # than point at Dakota's key or a MOK Utah does not ship.
-        result = self.run_recipe("enroll-secure-boot-key")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("no Utah Secure Boot key to enroll", result.stderr)
-        self.assertIn("#1379", result.stderr)
-        self.assertIn("ujust secure-boot-status", result.stderr)
-        self.assertEqual(self.calls(), "")
-
     def test_no_shipped_recipe_tells_the_user_to_enroll_a_key(self):
-        text = "".join(path.read_text() for path in DAKOTA_RECIPES + [RECIPES])
+        text = RECIPES.read_text()
         self.assertNotIn("mokutil --import", text)
         self.assertNotIn("/etc/pki/akmods/certs", text)
 
@@ -282,37 +280,17 @@ class UjustOverridesTests(unittest.TestCase):
         self.assertIn("does not ship nethogs", result.stderr)
         self.assertEqual(self.calls(), "")
 
-    def test_toggle_user_motd_drives_uwelcome(self):
-        # Common's uwelcome.sh keeps the banner state in
-        # ~/.config/uwelcome/disabled; Dakota's recipe toggled a flag nothing
-        # reads, so it could hide the banner but never bring it back.
-        self.mock("uwelcome", f'echo "uwelcome $*" >>"{self.log}"')
-        result = self.run_recipe("toggle-user-motd")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls(), "uwelcome toggle\n")
-
-    def test_check_local_overrides_ships(self):
-        # The testsuite runs `ujust check-local-overrides` on Utah.
-        result = subprocess.run([self.just, "--justfile", str(self.entry), "--show",
-                                 "check-local-overrides"],
-                                env=self.env, text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("/usr/etc /etc", result.stdout)
-
-    def test_dakota_recipes_send_issues_to_utah(self):
+    def test_file_issue_opens_utahs_tracker(self):
         self.mock("gum", 'echo "gum $*" >> "$CALLS"; echo "Bug report"')
         self.mock("xdg-open", 'echo "xdg-open $*" >> "$CALLS"')
         result = self.run_recipe("file-issue")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("xdg-open https://github.com/projectbluefin/utah/issues/new", self.calls())
-        text = "".join(path.read_text() for path in DAKOTA_RECIPES)
-        self.assertNotIn("projectbluefin/dakota/issues", text)
-        self.assertEqual(text.count('REPO="projectbluefin/utah"'), 2,
-                         "confirm and verify must report to projectbluefin/utah")
+        self.assertNotIn("projectbluefin/dakota/issues", RECIPES.read_text())
 
     def test_rebase_helper_offers_utah_images(self):
-        text = (JUST_DIR / "system.just").read_text()
-        body = text[text.index("\nrebase-helper:"):text.index("\nenroll-secure-boot-key:")]
+        text = RECIPES.read_text()
+        body = text[text.index("\nrebase-helper:"):text.index("\ntoggle-network-monitoring:")]
         self.assertIn('REGISTRY="ghcr.io/projectbluefin"', body)
         self.assertIn("utah(-nvidia)?(-gaming)?", body)
         self.assertNotIn("dakota", body.lower())

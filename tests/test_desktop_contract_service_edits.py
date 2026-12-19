@@ -249,18 +249,6 @@ class DakotaCommonEditTests(unittest.TestCase):
             override.write_text("picture-uri='file:///var/lib/ublue-os/current-bluefin.xml'\n")
             self.assertNotEqual(self.run_block(block, "").returncode, 0)
 
-    def test_month_units_ship_as_dakota_and_are_enabled(self):
-        import os
-
-        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
-        for unit in ("ublue-wallpaper-month.service", "bluefin-wallpaper-month.service"):
-            with self.subTest(unit=unit):
-                self.assertTrue((ROOT / "system_files/shared/usr/lib/systemd/system" / unit).is_file())
-                self.assertIn(unit, contract["services"]["enabled"])
-                self.assertEqual(preset_verdict(unit)[0], "enable")
-        sync = ROOT / "system_files/shared/usr/libexec/bluefin-wallpaper-month-sync"
-        self.assertTrue(os.access(sync, os.X_OK))
-
     def test_passwd_stack_switches_keyring_hook_to_pam_oo7_once(self):
         # Hummingbird's shadow-utils /etc/pam.d/passwd; Dakota's
         # bluefin/oo7-passwd-pam.bst adds the same hook after the substack (#1227).
