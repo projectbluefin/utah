@@ -255,6 +255,79 @@ class MediaDecoderTests(VerifyModeTests):
         self.assertNotIn("media decoders", out)
 
 
+class FfmpegDecoderTests(VerifyModeTests):
+    """[media].ffmpeg_decoders must be listed by `ffmpeg -decoders` (#12): a
+    curated allowlist FFmpeg drops h264/hevc/vc1/vvc while still installing.
+    The probe fails closed when ffmpeg is missing or cannot list."""
+
+    # Trimmed `ffmpeg -hide_banner -decoders` output: the flag legend ends at
+    # the rule, and its "V..... = Video" line must not count as a decoder.
+    LISTING = (
+        "Decoders:\n"
+        " V..... = Video\n"
+        " A..... = Audio\n"
+        " ------\n"
+        " V....D h264                 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\n"
+        " V....D hevc                 HEVC (High Efficiency Video Coding)\n"
+        " A....D aac                  AAC (Advanced Audio Coding)\n"
+    )
+
+    def contract_with(self, *names):
+        contract = base_contract()
+        contract["media"] = {"ffmpeg_decoders": list(names)}
+        return contract
+
+    def probe(self, *, returncode=0, stdout=LISTING, stderr="", missing=False):
+        calls = []
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            if missing:
+                raise FileNotFoundError(argv[0])
+            return subprocess.CompletedProcess(argv, returncode, stdout=stdout, stderr=stderr)
+
+        return calls, patch.object(desktop.subprocess, "run", run)
+
+    def test_listed_native_decoders_pass_and_are_counted(self):
+        calls, patched = self.probe()
+        with patched:
+            code, out, errors = self.verify(self.contract_with("h264", "hevc"))
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(calls, [["ffmpeg", "-hide_banner", "-decoders"]])
+        self.assertIn("2 FFmpeg decoders", out)
+
+    def test_an_unlisted_decoder_is_rejected_by_name(self):
+        _, patched = self.probe()
+        with patched:
+            errors = self.assert_rejected(
+                self.contract_with("h264", "vvc"),
+                naming="FFmpeg does not list native decoder 'vvc'",
+            )
+        self.assertNotIn("'h264'", errors)
+
+    def test_a_legend_letter_is_not_mistaken_for_a_decoder(self):
+        _, patched = self.probe()
+        with patched:
+            self.assert_rejected(
+                self.contract_with("="), naming="FFmpeg does not list native decoder '='"
+            )
+
+    def test_a_missing_ffmpeg_fails_closed(self):
+        _, patched = self.probe(missing=True)
+        with patched:
+            self.assert_rejected(
+                self.contract_with("h264"), naming="FFmpeg decoders cannot be listed: ffmpeg is missing"
+            )
+
+    def test_a_failing_ffmpeg_fails_closed(self):
+        _, patched = self.probe(returncode=1, stdout="", stderr="libavcodec.so.62: cannot open")
+        with patched:
+            self.assert_rejected(
+                self.contract_with("h264"),
+                naming="FFmpeg decoders cannot be listed: libavcodec.so.62: cannot open",
+            )
+
+
 class SelinuxModuleTests(VerifyModeTests):
     """[selinux].modules must be loaded in the image's policy store, as
     `semodule -l` lists it. The build is the only place to load one (#551),

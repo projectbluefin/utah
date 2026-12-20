@@ -594,14 +594,19 @@ apps = [
   "org.mozilla.firefox",
 ]
 
-# Software decoders that must load, not merely be installed (#1116). Utah's
-# supported H.264 path is openh264dec; the factory's libav plugin is built
-# against ffmpeg-free, which registers no H.264 decoder, so avdec_h264 is not
-# part of the contract.
+# Software decoders that must load, not merely be installed (#1116). The
+# factory FFmpeg is built with every native encoder and decoder, as Dakota's
+# 0002-ffmpeg-enable-all-native-codecs.patch builds it (utah-packages#1448), so
+# gst-libav registers avdec_h264 and avdec_h265 and OpenH264 is no longer
+# shipped (#12).
 [media]
-# dav1ddec is gstreamer-plugins-rs's AV1 decoder (gstreamer1-plugin-dav1d), as
-# Dakota ships it (#12).
-decoders = ["openh264dec", "dav1ddec"]
+# avdec_* come from gst-libav over the factory FFmpeg; dav1ddec is
+# gstreamer-plugins-rs's AV1 decoder (gstreamer1-plugin-dav1d) and vp9dec is
+# gst-plugins-good's libvpx decoder, as Dakota ships them (#12).
+decoders = ["avdec_h264", "avdec_h265", "dav1ddec", "vp9dec"]
+# Native decoders `ffmpeg -decoders` must list. Fedora's allowlist build leaves
+# these four out, so their absence means a curated FFmpeg replaced the factory's.
+ffmpeg_decoders = ["h264", "hevc", "vc1", "vvc"]
 
 # Every [section] in schema_dir/*.gschema.override must name a schema some
 # *.gschema.xml there declares. glib-compile-schemas drops a section for a
