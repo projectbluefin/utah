@@ -629,13 +629,18 @@ class GSettingsTests(VerifyModeTests):
         self.schemas = self.root / SCHEMA_DIR.lstrip("/")
         shutil.copytree(GSETTINGS_FIXTURES, self.schemas)
 
-    def contract(self, allowed=None, values=None):
+    def contract(self, allowed=None, values=None, dconf_files=None, unresolved_dconf=None):
         contract = base_contract()
-        contract["gsettings"] = {
+        gsettings = {
             "schema_dir": SCHEMA_DIR,
             "unresolved_overrides": dict(self.ALLOWED if allowed is None else allowed),
             "values": dict(values or {}),
         }
+        if dconf_files is not None:
+            gsettings["dconf_files"] = list(dconf_files)
+        if unresolved_dconf is not None:
+            gsettings["unresolved_dconf_sections"] = dict(unresolved_dconf)
+        contract["gsettings"] = gsettings
         return contract
 
     def gsettings(self, *, stdout="true\n", returncode=0, stderr="", missing=False):
@@ -725,17 +730,111 @@ class GSettingsTests(VerifyModeTests):
                 naming="cannot be read: gsettings is missing",
             )
 
+    def test_matching_dconf_sections_pass_and_are_counted(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(
+            dconf_path,
+            "[org/example/dock]\n"
+            "disable-overview-on-startup=true\n\n"
+            "[org/example/dock/blur]\n"
+            "blur=true\n\n"
+            "[org/example/retired]\n"
+            "enabled=false\n",
+        )
+        code, out, errors = self.verify(
+            self.contract(
+                dconf_files=[dconf_path],
+                unresolved_dconf={"org/example/retired": "dropped upstream"},
+            )
+        )
+        self.assertEqual(code, 0, errors)
+        self.assertIn("2 GSettings override sections, 0 GSettings values, 2 dconf sections", out)
+
+    def test_a_dconf_section_without_an_installed_schema_path_is_rejected(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "[org/example/orphan]\nfoo=true\n")
+        self.assert_rejected(
+            self.contract(dconf_files=[dconf_path]),
+            naming="sets section [org/example/orphan], but no installed schema declares path '/org/example/orphan/'",
+        )
+
+    def test_a_missing_dconf_file_fails_closed(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.assert_rejected(
+            self.contract(dconf_files=[dconf_path]),
+            naming=f"dconf file is missing: {dconf_path}",
+        )
+
+    def test_an_empty_dconf_file_fails_closed(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "# comment only\n")
+        self.assert_rejected(
+            self.contract(dconf_files=[dconf_path]),
+            naming=f"dconf file has no sections: {dconf_path}",
+        )
+
+    def test_an_unparseable_dconf_file_fails_closed(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "not-a-section-header=1\n")
+        self.assert_rejected(
+            self.contract(dconf_files=[dconf_path]),
+            naming=f"unreadable dconf file {dconf_path}",
+        )
+
+    def test_an_allowed_dconf_section_whose_schema_is_installed_is_stale(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "[org/example/dock]\ndisable-overview-on-startup=true\n")
+        self.assert_rejected(
+            self.contract(
+                dconf_files=[dconf_path],
+                unresolved_dconf={"org/example/dock": "stale"},
+            ),
+            naming="allowed unresolved dconf section org/example/dock matches an installed schema now",
+        )
+
+    def test_an_allowed_dconf_section_no_longer_present_is_stale(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "[org/example/dock]\ndisable-overview-on-startup=true\n")
+        self.assert_rejected(
+            self.contract(
+                dconf_files=[dconf_path],
+                unresolved_dconf={"org/example/gone": "stale"},
+            ),
+            naming="allowed unresolved dconf section org/example/gone is not in any checked dconf file any more",
+        )
+
     def test_check_mode_rejects_malformed_gsettings_entries(self):
-        contract = self.contract(allowed={"org.example.store": " "}, values={"no-key": "true"})
+        contract = self.contract(
+            allowed={"org.example.store": " "},
+            values={"no-key": "true"},
+            dconf_files=["etc/dconf/relative"],
+            unresolved_dconf={"org/example/retired": " "},
+        )
         contract["gsettings"]["schema_dir"] = "usr/share/glib-2.0/schemas"
         errors = desktop.validate_contract(contract)
         self.assertIn("GSettings schema_dir must be absolute", errors)
+        self.assertIn("GSettings dconf_files must be a list of absolute paths", errors)
         self.assertIn("allowed unresolved override org.example.store needs a reason", errors)
+        self.assertIn("allowed unresolved dconf section org/example/retired needs a reason", errors)
         self.assertIn("GSettings value must be 'schema key' = \"value\": 'no-key'", errors)
+
+        dup_contract = self.contract(dconf_files=["/etc/dconf/a", "/etc/dconf/a"])
+        self.assertIn("GSettings dconf_files contains duplicate paths", desktop.validate_contract(dup_contract))
 
     def test_shipped_contract_allowlist_and_values(self):
         gsettings = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())["gsettings"]
         self.assertEqual(gsettings["schema_dir"], SCHEMA_DIR)
+        self.assertEqual(
+            gsettings["dconf_files"],
+            [
+                "/etc/dconf/db/distro.d/04-bluefin-custom-command-menu",
+                "/etc/dconf/db/distro.d/08-dakota-extension-defaults",
+            ],
+        )
+        self.assertEqual(
+            set(gsettings["unresolved_dconf_sections"]),
+            {"org/gnome/shell/extensions/BudsLink-Companion"},
+        )
         self.assertEqual(
             set(gsettings["unresolved_overrides"]),
             {"org.gnome.software", "com.github.stunkymonkey.nautilus-open-any-terminal"},
