@@ -25,8 +25,9 @@
 #                 not required to block promotion.
 #   unimplemented the gate has no working job yet.
 #
-# A gate may back more than one criterion (image-installer.yml's e2e job backs
-# both image_installer_gnome_setup and composefs_lifecycle).
+# A gate may back more than one criterion. A gate in a reusable workflow
+# (image-installer.yml's e2e job) blocks through the job in
+# post-testing-e2e.yml that calls that workflow.
 
 version: 1
 
@@ -85,14 +86,13 @@ criteria:
       A composefs-backed system upgrades and rolls back like the ostree
       system, so its lifecycle is proven before it is trusted to gate a
       release.
-    enforcement: advisory
+    enforcement: blocking
     freshness_sla_days: 14
-    graduation:
-      required_consecutive_passes: 2
     gates:
       - workflow: .github/workflows/image-installer.yml
         job: e2e
     notes: >
+      Promoted from advisory by the weekly green graduation check (#2267).
       composefs is not yet in the lifecycle matrix, so its upgrade path is
-      currently exercised only through the image-installer e2e job. It
-      graduates when that job has passed long enough on its own.
+      exercised through the image-installer e2e job, which Post-Testing E2E
+      runs on every tested digest through the blocking gnome-setup caller.

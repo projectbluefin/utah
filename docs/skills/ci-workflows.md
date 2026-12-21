@@ -1,7 +1,7 @@
 ---
 name: ci-workflows
-version: "1.6"
-last_updated: "2026-11-29"
+version: "1.7"
+last_updated: "2026-12-21"
 id: ci-workflows
 one_line_purpose: Navigate Utah's build, promote, and sync workflow topology.
 entry_point: docs/skills/ci-workflows.md
@@ -249,6 +249,12 @@ post-build verification workflows, not the complete workflow inventory:
   skipped jobs and neutral jobs are noise, while failures and both GitHub
   timeout spellings count against the bar. A ready report is advisory only;
   promotion still requires a maintainer to review and change enforcement.
+  `scripts/green_contract.py` (in `just check`) then requires a blocking gate
+  to be enforced by `promote-to-testing`: directly in `needs`, or, for a gate
+  in a reusable workflow, through the `needs` job that calls that workflow.
+  `composefs_lifecycle` graduated to blocking in #2267 through the
+  `gnome-setup` caller of `image-installer.yml`'s `e2e` job, while the
+  graduation check still measures that workflow's own runs.
 - `.github/workflows/prow.yml` -- slash commands on issues and pull requests,
   roster authorization via `projectbluefin/.project/.github/workflows/prow-authorize.yml`,
   issue transfers via `prow-transfer.yml`, and label syncing via
