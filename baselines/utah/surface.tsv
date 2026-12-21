@@ -1618,8 +1618,6 @@ gettext-runtime	/usr/sbin/gettext.sh
 gettext-runtime	/usr/sbin/ngettext
 gettext-runtime	/usr/sbin/printf_gettext
 gettext-runtime	/usr/sbin/printf_ngettext
-gflags	/usr/bin/gflags_completions.sh
-gflags	/usr/sbin/gflags_completions.sh
 ghostscript	/usr/bin/eps2eps
 ghostscript	/usr/bin/ghostscript
 ghostscript	/usr/bin/gs
@@ -2667,6 +2665,8 @@ less	/usr/bin/less
 less	/usr/bin/lesspipe.sh
 less	/usr/sbin/less
 less	/usr/sbin/lesspipe.sh
+less-color	/usr/bin/archive_color
+less-color	/usr/sbin/archive_color
 libadwaita	/usr/bin/adwaita-1-demo
 libadwaita	/usr/sbin/adwaita-1-demo
 libatasmart	/usr/bin/skdump
