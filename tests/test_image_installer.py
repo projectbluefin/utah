@@ -62,7 +62,10 @@ class NonBlockingTrackTests(unittest.TestCase):
                 self.assertNotIn("image-installer", other.read_text(), other.name)
         lane = e2e["jobs"]["gnome-setup"]
         self.assertEqual(lane["uses"], "./.github/workflows/image-installer.yml")
-        self.assertEqual(lane["with"], {"image_ref": "${{ matrix.ref }}"})
+        # #2270: composefs_lifecycle is a blocking gate, so Post-Testing E2E
+        # requests composefs explicitly instead of letting auto fall back to
+        # ostree on an unfixed kernel.
+        self.assertEqual(lane["with"], {"image_ref": "${{ matrix.ref }}", "backend": "composefs"})
         self.assertEqual(set(lane["needs"]), {"resolve", "verify-provenance"})
         self.assertNotIn("if", lane)
         # Every need must be a real job: a dangling one makes GitHub reject the
@@ -336,6 +339,7 @@ class ComposefsTests(unittest.TestCase):
         built = steps["Build the raw medium (bootc install to-filesystem, once)"]
         self.assertIn('UTAH_RAW_BACKEND="$BACKEND"', built)
         self.assertIn('MEDIUM_BACKEND=$(jq -r .backend "$WORK/raw-evidence/backend.json")', built)
+        self.assertIn('if [[ "$BACKEND" != auto && "$MEDIUM_BACKEND" != "$BACKEND" ]]; then', built)
         e2e = steps["End-to-end with screenshots"]
         self.assertIn('--backend "$MEDIUM_BACKEND"', e2e)
         self.assertIn('--backend-decision "$WORK/raw-evidence/backend.json"', e2e)

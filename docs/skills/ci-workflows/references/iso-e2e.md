@@ -24,7 +24,9 @@ flavors. The expected set comes from `scripts/flavors.py images`.
 ## The install gate
 
 The `gnome-setup` job calls `image-installer.yml` once per flavor with that
-flavor's exact tested digest, after `verify-provenance`. For each it builds the
+flavor's exact tested digest and `backend: composefs` (so the blocking
+`composefs_lifecycle` gate fails on an unfixed kernel instead of silently
+falling back to `ostree`, #2270), after `verify-provenance`. For each it builds the
 live-capable layer and the raw medium, bakes the Flatpaks, shrinks it, and
 `iso/raw/raw_e2e.py` drives it in QEMU with a software TPM: live boot
 (`UTAH_LIVE_READY` on serial), the gnome-setup GUI install into LUKS2 with the
