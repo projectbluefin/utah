@@ -617,6 +617,15 @@ ffmpeg_decoders = ["h264", "hevc", "vc1", "vvc"]
 # too.
 [gsettings]
 schema_dir = "/usr/share/glib-2.0/schemas"
+# Extension dconf keyfiles whose [section] headers must match a `path=`
+# declared by an installed *.gschema.xml in schema_dir (#754, #2261).
+# 08-dakota-extension-defaults is installed at build time by
+# dakota-config-custom-command-menu-dconf (#1297), not checked into
+# system_files, so this guard runs in the composed image.
+dconf_files = [
+  "/etc/dconf/db/distro.d/04-bluefin-custom-command-menu",
+  "/etc/dconf/db/distro.d/08-dakota-extension-defaults",
+]
 
 # Override sections that may stay unresolved, with the reason. A listed schema
 # that becomes installed, or that no override names any more, fails the check.
@@ -629,6 +638,15 @@ schema_dir = "/usr/share/glib-2.0/schemas"
 # packages/base.toml nor Dakota (baselines/dakota/elements.tsv) ships
 # nautilus-open-any-terminal, so there is no parity gap to track.
 "com.github.stunkymonkey.nautilus-open-any-terminal" = "nautilus-open-any-terminal is not in Utah's or Dakota's package set"
+
+# Extension dconf sections that may stay unresolved, with the reason. A listed
+# section that matches an installed schema, or disappears from the checked
+# dconf files, fails the check so the list cannot go stale.
+[gsettings.unresolved_dconf_sections]
+# Utah dropped BudsLink-Companion (#1950); the pinned
+# dakota-config-custom-command-menu-dconf RPM still carries its section until
+# utah-packages#1446 catches dakota-config up past Dakota 7d663749.
+"org/gnome/shell/extensions/BudsLink-Companion" = "BudsLink-Companion was dropped (#1950); dakota-config still carries this section until utah-packages#1446 updates past Dakota 7d663749"
 
 # Effective values `gsettings get SCHEMA KEY` must print in the composed image.
 [gsettings.values]

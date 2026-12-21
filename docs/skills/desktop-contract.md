@@ -304,16 +304,15 @@ budget; see [extension startup states](ci-workflows/references/iso-e2e.md#extens
 For a persistent failure, query `org.gnome.Shell.Extensions.GetExtensionErrors`
 with `gdbus call --session --dest org.gnome.Shell.Extensions --object-path
 /org/gnome/Shell/Extensions --method` and the UUID (#969); the LUKS test
-prints this diagnostic because the journal can miss it. SSH probes must
-set `XDG_RUNTIME_DIR=/run/user/<uid>`
-and `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus`, because SSH does
-not inherit the graphical session's D-Bus environment. Extension dconf
-defaults in `08-dakota-extension-defaults` use short schema paths, never the
-UUID folder name, and GNOME applies a dconf key only when a shipped schema
-declares that path. The guard in
-[`references/extension-dconf-defaults.md`](references/extension-dconf-defaults.md)
-(`tests/test_dakota_extension_defaults.py`) asserts every section header matches
-a `path=` the extensions ship; it skips when the submodules are not checked out.
+prints this diagnostic because the journal can miss it. SSH probes must set
+`XDG_RUNTIME_DIR=/run/user/<uid>` and
+`DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus` (SSH omits the
+session bus). Extension dconf defaults (`08-dakota-extension-defaults` from
+`dakota-config-custom-command-menu-dconf`, and `04-bluefin-custom-command-menu`)
+use short schema paths, never UUIDs; GNOME applies keys only when a schema
+declares that `path=`. `[gsettings].dconf_files` checks installed files
+in-image and `tests/test_dakota_extension_defaults.py` checks repo keyfiles and
+contract wiring ([`references/extension-dconf-defaults.md`](references/extension-dconf-defaults.md)).
 
 ## The OS logo is an os-release key
 
