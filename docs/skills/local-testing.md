@@ -124,6 +124,15 @@ evidence's failed stage: `staged-deployment-lost` and `home-paths` are image
 regressions, `infra` is the runner or QEMU. A re-run after promotion has
 already moved `:testing` to B passes with a warning and no evidence.
 
+The image-installer E2E has a related distinction for Flatpaks: the medium's
+`/var` is checked on first boot and after rollback, while the switch boot is
+checked against the candidate image's `system-flatpaks.Brewfile`. This allows
+an image update to intentionally drop an app without treating the older
+medium's copy as a failed update; an app explicitly removed by the user must
+still remain absent on every boot. The switch check includes both application
+and runtime refs because the Brewfile also declares standalone GTK theme
+runtimes.
+
 ## Composing with local packages
 
 When iterating on package builds locally before publication, use:
@@ -166,9 +175,9 @@ The per-component inventory, the evidence and the upstream route for each
 piece are in
 [kernel-cache/references/secure-boot.md](kernel-cache/references/secure-boot.md).
 In short: Fedora shim (Microsoft UEFI CA) loads Fedora GRUB (Fedora CA), which
-is valid, then refuses the kernel, because every flavor boots Utah's rebuilt
-Fedora kernel (`*.utah1`) or the unsigned OGC kernel; and the out-of-tree
-modules (NVIDIA open, v4l2loopback) are unsigned, so lockdown refuses them.
+is valid, then boots Fedora's signed distribution kernel. Secure Boot accepts
+that signed kernel; lockdown refuses the unsigned out-of-tree modules (NVIDIA
+open, v4l2loopback), and the unsigned OGC kernel is not bootable.
 
 ## Install medium (gnome-setup)
 

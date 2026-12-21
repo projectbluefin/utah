@@ -22,7 +22,7 @@ next to the code, and the skills cite them.
 | Build the image locally (quickstart) | [`building.md`](building.md#build-locally) |
 | Add, remove, or debug packages, fix check-repos failures, or triage a Dakota parity gap (`baselines/GAP.md`) | [`skills/package-contract.md`](skills/package-contract.md) |
 | Add, remove, or retire an image flavor | [`skills/flavors.md`](skills/flavors.md) |
-| Work on the patched Fedora kernel, OGC kernel or NVIDIA module cache, or check what blocks Secure Boot and its upstream signing route | [`skills/kernel-cache.md`](skills/kernel-cache.md), [Secure Boot](skills/kernel-cache/references/secure-boot.md) |
+| Work on Fedora's signed distribution kernel, the OGC kernel or NVIDIA module cache, or check what blocks Secure Boot and its upstream signing route | [`skills/kernel-cache.md`](skills/kernel-cache.md), [Secure Boot](skills/kernel-cache/references/secure-boot.md) |
 | Edit the `Containerfile`, add a script, or investigate build time | [`skills/containerfile.md`](skills/containerfile.md) |
 | Validate changes end-to-end in a VM or with the gnome-setup install medium | [`skills/local-testing.md`](skills/local-testing.md) |
 | Change branding, desktop defaults, or first-boot Flatpak policy | [`skills/desktop-contract.md`](skills/desktop-contract.md) |
