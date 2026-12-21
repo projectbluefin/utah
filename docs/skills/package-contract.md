@@ -411,6 +411,10 @@ branch. See
 Never append rows from a newer image to an older snapshot: `image.txt` must
 describe the same image as its `surface.tsv`; after a refresh,
 [remove resolved triage entries](package-contract/references/factory-consumption.md#closing-baseline-gaps).
+If an item still has a gap after a refresh, check that its waiver reason names
+only the paths still missing. After a reason-only edit, run
+`python3 scripts/image-baseline.py gap` to regenerate the report from the
+committed snapshots.
 
 Current counts, per the README "Parity with Dakota" section: 57 base manifest
 packages installed, 376 Utah additions (GNOME 51, base-image parity, device
