@@ -21,10 +21,11 @@ missing file):
 - `08-dakota-extension-defaults` stays owned by the subpackage (no stale repo
   copy) and remains wired into `[configuration].files` and
   `[gsettings].dconf_files`.
-- Every checked-in extension keyfile under
-  `system_files/shared/etc/dconf/db/distro.d/` parses with at least one section
-  and every section matches a `path=` declared by a shipped extension
-  `.gschema.xml`.
+- Every checked-in keyfile under `system_files/shared/etc/dconf/db/distro.d/`
+  parses with at least one section, and every `org/gnome/shell/extensions/`
+  section across them matches a `path=` declared by a shipped extension
+  `.gschema.xml` (core GNOME sections are checked in-image against all
+  installed schemas).
 """
 import configparser
 from pathlib import Path
@@ -110,11 +111,15 @@ class DakotaExtensionDefaultsTests(unittest.TestCase):
         self.assertTrue(declared, "expected at least one declared schema path from extensions")
 
         keyfiles = sorted(path for path in DISTRO_D.iterdir() if path.is_file())
-        self.assertTrue(keyfiles, f"expected checked-in extension dconf keyfiles under {DISTRO_D}")
+        self.assertTrue(keyfiles, f"expected checked-in dconf keyfiles under {DISTRO_D}")
 
+        checked = 0
         for keyfile in keyfiles:
             sections = _read_dconf_sections(keyfile)
             for section in sections:
+                if not section.startswith("org/gnome/shell/extensions/"):
+                    continue
+                checked += 1
                 with self.subTest(file=keyfile.name, section=section):
                     self.assertIn(
                         section,
@@ -125,6 +130,11 @@ class DakotaExtensionDefaultsTests(unittest.TestCase):
                             f"extension uses its own compiled default"
                         ),
                     )
+        self.assertGreater(
+            checked,
+            0,
+            f"expected at least one checked-in extension dconf section under {DISTRO_D}",
+        )
 
     def test_missing_or_empty_dconf_file_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
