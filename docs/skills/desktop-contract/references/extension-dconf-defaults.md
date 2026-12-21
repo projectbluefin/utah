@@ -36,3 +36,26 @@ Keep the invariant true when touching either side: if an extension's schema
 `path=` moves, or a new extension default is added, the matching section header
 must move with it or the build fails here instead of shipping a setting that
 never applies.
+
+## Blur my Shell release 81 renumbers its style enums
+
+Blur my Shell moved from release 78 (`8b30a8f5`) to release 81 (`0c655b35`)
+in #2256. Release 81 changes several visual defaults and renumbers the
+component-style enums:
+
+- `style-popup`: old `0 transparent, 1 light, 2 dark, 3 automatic`; new
+  `0 light, 1 dark, 2 automatic`
+- `style-components`: old `0 not styled, 1 light, 2 dark, 3 transparent,
+  4 automatic`; new `0 light, 1 dark, 2 transparent, 3 automatic`
+- `style-dialogs`: old `0 not styled, 1 transparent, 2 light, 3 dark,
+  4 automatic`; new `0 light, 1 dark, 2 automatic`
+- `style-dash-to-dock`: old `0 transparent, 1 light, 2 dark, 3 automatic`;
+  new `0 light, 1 dark, 2 automatic`
+
+Upstream's settings updater migrates values users set themselves. No system
+default sets these keys: common's override and Dakota's
+`08-dakota-extension-defaults` set only `blur=true` for the popup (common also
+sets it for dash-to-dock), so no system default changes meaning and the image
+does not break. Users see the new upstream look. The build script's
+`pack`/`make` branch in `scripts/build-gnome-extensions.sh` already handles
+release 81's Makefile.
