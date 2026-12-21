@@ -102,15 +102,9 @@ vim = { status = "waived", reason = "Flatpak-first: gvim stays out; vim-enhanced
 umotd = { status = "waived", reason = "uwelcome is Utah's terminal greeting, and bluefin-cli works through it (#1370); decided on #1360" }
 freerdp = { status = "waived", reason = "FreeRDP client, proxy and shadow-server tools; gnome-remote-desktop uses the installed freerdp-libs, and RDP clients are Flatpaks (Flatpak-first)" }
 yelp = { status = "waived", reason = "packages/base.toml [excluded] removes the yelp viewer; Utah keeps yelp-libs and yelp-xsl for help content" }
-snapd = { status = "waived", reason = "Flatpak-first: Utah's app channels are Flatpak and Homebrew" }
 dbus = { status = "waived", reason = "Utah runs dbus-broker; dbus-launch is an X11 session helper" }
 wpa-supplicant = { status = "waived", reason = "Templated wpa_supplicant units; GNOME OS disables them by preset, and NetworkManager drives wpa_supplicant over D-Bus" }
 systemd = { status = "waived", reason = "GNOME OS systemd build: networkd (Utah manages networking with NetworkManager), sysupdate (Utah updates with bootc), and units from a newer systemd than Hummingbird ships" }
-buildbox = { status = "waived", reason = "BuildStream remote execution; Dakota's build tooling, not a desktop feature" }
-"/usr/bin/rexplorer" = { status = "waived", reason = "buildbox remote-execution explorer; Dakota's build tooling, not a desktop feature" }
-"/usr/bin/rumbad" = { status = "waived", reason = "buildbox remote-execution metrics daemon; Dakota's build tooling, not a desktop feature" }
-buildstream2 = { status = "waived", reason = "BuildStream; Dakota's build tooling, not a desktop feature" }
-recc-wrapper = { status = "waived", reason = "BuildStream remote compilation wrapper" }
 fdsdk-lic-dedup = { status = "waived", reason = "freedesktop-sdk licence deduplication build helper" }
 sysext-utils = { status = "waived", reason = "GNOME OS system-extension build tooling; Utah does not ship sysexts" }
 
@@ -239,7 +233,6 @@ gobject-introspection = { status = "waived", reason = "Developer toolchain (#126
 graphviz = { status = "waived", reason = "Developer toolchain (#1263)" }
 "/usr/bin/gc" = { status = "waived", reason = "Developer toolchain (#1263): Graphviz" }
 groff = { status = "waived", reason = "Developer toolchain (#1263): full groff; groff-base renders man pages" }
-grpc = { status = "waived", reason = "Developer toolchain (#1263): gRPC code generators" }
 gtk = { status = "waived", reason = "Developer toolchain (#1263): GTK developer tools" }
 gtksourceview = { status = "waived", reason = "Developer toolchain (#1263): GtkSourceView test widget" }
 gupnp = { status = "waived", reason = "Developer toolchain (#1263): gupnp-binding-tool" }
@@ -263,7 +256,6 @@ pcre2 = { status = "waived", reason = "Developer toolchain (#1263): pcre2grep an
 pcsc-lite = { status = "waived", reason = "Developer toolchain (#1263): pcsc-spy" }
 perl = { status = "waived", reason = "Developer toolchain (#1263): Perl module and build tools" }
 protobuf = { status = "waived", reason = "Developer toolchain (#1263)" }
-python3-dulwich = { status = "waived", reason = "Developer toolchain (#1263): Python library CLI" }
 python3-markdown = { status = "waived", reason = "Developer toolchain (#1263): Python library CLI" }
 "/usr/bin/chardetect" = { status = "waived", reason = "Developer toolchain (#1263): python3-chardet CLI" }
 "/usr/bin/mako-render" = { status = "waived", reason = "Developer toolchain (#1263): python3-mako CLI" }
