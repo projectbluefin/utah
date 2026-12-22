@@ -78,15 +78,17 @@ apply` at `fs/btrfs/extent_io.c`), so the rebuild was retired (#2026): every
 flavor boots the base image's Fedora-signed kernel, with Fedora's
 `CONFIG_DEBUG_INFO_BTF` and sched_ext.
 
-The builder installs that kernel's `kernel-devel` from `fedora-44-updates`
-(`gpgcheck=1` against the Fedora 44 key) before the NVIDIA step, so the module
-is built for the kernel the images boot, and keeps the verified package
-(`keepcache`) in `/utah-cache/fedora-kernel/`, where `install-v4l2loopback.sh`
-and `install-nvidia.sh` take it. The Fedora mirrors drop the package once a
-newer kernel supersedes it, so a cache build is only possible while the base
-kernel is current: an edit that changes the cache tag long after a
-`BASE_IMAGE` move fails to resolve `kernel-devel-<kver>`. Move `BASE_IMAGE`
-(Renovate does) and the cache rebuilds against the current kernel.
+The builder installs that kernel's `kernel-devel` before the NVIDIA step, so
+the module is built for the kernel the images boot, and keeps the verified
+package in `/utah-cache/fedora-kernel/`, where `install-v4l2loopback.sh` and
+`install-nvidia.sh` take it (`scripts/fetch-fedora-kernel-devel.sh`). It comes
+from `fedora-44-updates` (`gpgcheck=1` against the Fedora 44 key) while the
+base kernel is current there. The Fedora mirrors drop the package once a newer
+kernel supersedes it, so after that the script fetches the exact build's copy
+Fedora signed on Koji (`data/signed/6d9f90a6/`) and installs it only when
+`rpm -Kv` reports a good signature from the Fedora 44 key; an unsigned copy or
+one from another key fails the build. Moving `BASE_IMAGE` (Renovate does)
+remains the normal way to follow a new Fedora kernel.
 
 The image-based installer builds a composefs medium only on a kernel with the
 fix and falls back to ostree on any other (`scripts/kernel_verity.py`: the
@@ -110,8 +112,9 @@ and not otherwise, so it is a hash of exactly those inputs (header comment,
   any of that invisible to the key, and since CI builds the cache image only
   when its tag is not already published, every flavor would silently take an
   image built from the previous recipe.
-- `scripts/install-ogc-kernel.sh` and `scripts/install-nvidia.sh`, whole
-  files, comments included -- the scripts that do the building.
+- `scripts/install-ogc-kernel.sh`, `scripts/install-nvidia.sh` and
+  `scripts/fetch-fedora-kernel-devel.sh`, whole files, comments included --
+  the scripts that do the building.
 - `packages/hummingbird.repo` and `packages/fedora-44.repo` -- the repositories
   the toolchain comes from (Fedora 44 is builder-only); a different compiler
   produces a different kernel.

@@ -86,7 +86,8 @@ checks (`scripts/check-skill-frontmatter.sh`, `scripts/check-skill-index.sh`,
   RUN steps fold into neighbours, and per-image ARGs are declared late because
   an ARG is part of the cache key of every layer below it.
 - **The kernel cache tag** is a hash of `Containerfile.kernel` (whole file),
-  `scripts/install-ogc-kernel.sh`, `scripts/install-nvidia.sh`, the two repo
+  `scripts/install-ogc-kernel.sh`, `scripts/install-nvidia.sh`,
+  `scripts/fetch-fedora-kernel-devel.sh`, the two repo
   files and the two RPM keys (`scripts/kernel-cache-tag.sh`). Any edit to
   those files — comments included — forces a cache rebuild of a couple of
   hours. That is deliberate; just know it before you touch them.

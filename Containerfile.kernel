@@ -18,13 +18,14 @@
 # The base kernel is Fedora's own signed build, as the base image ships it; it
 # carries the btrfs fs-verity fix from 7.3.8 on (docs/skills/kernel-cache.md).
 # Its kernel-devel is in no repository the image enables, and Fedora's mirrors
-# drop it once a newer kernel supersedes it, so the builder fetches it while
-# it is current and keeps it in
+# drop it once a newer kernel supersedes it, so the builder fetches it -- from
+# fedora-44-updates while it is current, from Koji's signed copy after
+# (scripts/fetch-fedora-kernel-devel.sh) -- and keeps it in
 # /utah-cache/fedora-kernel for the module builds that need a tree.
 #
 # The cache image's own build has no /utah-cache, so the same scripts take their
 # source-build path here.  There is no second implementation to drift.
-ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:f203d2d726ac9ce96d658b8c19b11509ec94045d9ebeade2c28e70c6bfe9c16d
+ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:62e67c5750b065532b9d83a241bc551b20248aa30b9449f9c688a25c294c97b4
 
 FROM ${BASE_IMAGE} AS builder
 
@@ -40,19 +41,18 @@ COPY packages/fedora-44.repo /etc/yum.repos.d/fedora-44.repo
 RUN mkdir -p /usr/local/libexec
 COPY scripts/install-ogc-kernel.sh /usr/local/libexec/utah-install-ogc-kernel
 COPY scripts/install-nvidia.sh /usr/local/libexec/utah-install-nvidia
+COPY scripts/fetch-fedora-kernel-devel.sh /usr/local/libexec/utah-fetch-fedora-kernel-devel
 
-# kernel-devel for the base kernel comes first, from fedora-44-updates with
-# its signature checked against the Fedora 44 key, and is installed so the
-# NVIDIA module below is built for the kernel the images boot.  keepcache
-# leaves the verified package behind for /utah-cache.
+# kernel-devel for the base kernel comes first, from fedora-44-updates or,
+# once a newer kernel has replaced it there, from Koji, with its signature
+# checked against the Fedora 44 key either way.  It is installed so the
+# NVIDIA module below is built for the kernel the images boot, and the
+# verified package is left behind for /utah-cache.
 # nvidia-gaming is the superset: it produces a module for the base kernel and
 # one for the OGC kernel, so a single cache image serves all three flavors.
-RUN chmod 0755 /usr/local/libexec/utah-install-ogc-kernel /usr/local/libexec/utah-install-nvidia && \
-    kernel="$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core)" && \
-    dnf -y --setopt=keepcache=1 install "kernel-devel-${kernel}" && \
-    mkdir -p /cache-out/fedora-kernel && \
-    find /var/cache/libdnf5 -name "kernel-devel-${kernel}.rpm" -exec cp {} /cache-out/fedora-kernel/ \; && \
-    test -f "/cache-out/fedora-kernel/kernel-devel-${kernel}.rpm" && \
+RUN chmod 0755 /usr/local/libexec/utah-install-ogc-kernel /usr/local/libexec/utah-install-nvidia \
+      /usr/local/libexec/utah-fetch-fedora-kernel-devel && \
+    /usr/local/libexec/utah-fetch-fedora-kernel-devel /cache-out/fedora-kernel && \
     UTAH_KERNEL_CACHE_OUT=/cache-out/ogc.tar \
       /usr/local/libexec/utah-install-ogc-kernel && \
     UTAH_NVIDIA_MODULES_ONLY=1 UTAH_KERNEL_CACHE_OUT_DIR=/cache-out \

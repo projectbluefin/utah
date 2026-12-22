@@ -23,7 +23,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 {
   cat Containerfile.kernel
-  cat scripts/install-ogc-kernel.sh scripts/install-nvidia.sh
+  cat scripts/install-ogc-kernel.sh scripts/install-nvidia.sh scripts/fetch-fedora-kernel-devel.sh
   cat packages/hummingbird.repo packages/fedora-44.repo
   # The builder imports these keys to verify Hummingbird's RPMs and the base
   # kernel's kernel-devel, so a rotated key is a different build root

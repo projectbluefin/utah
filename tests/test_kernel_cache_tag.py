@@ -28,6 +28,7 @@ HASHED_INPUTS = (
     "Containerfile.kernel",
     "scripts/install-ogc-kernel.sh",
     "scripts/install-nvidia.sh",
+    "scripts/fetch-fedora-kernel-devel.sh",
     "packages/hummingbird.repo",
     "packages/fedora-44.repo",
     "packages/RPM-GPG-KEY-redhat-release-2",
