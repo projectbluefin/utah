@@ -16,7 +16,9 @@ import is a draft (redhat/hummingbird/rpms!4636).
 
 Collected with `sbverify --list` on the EFI binaries and `modinfo` plus the
 module signature trailer on `.ko` files. Run the same against a new image to
-re-check.
+re-check. The inventory records the systemd 261 RPM name for `systemd-bootx64.efi`.
+Hummingbird ships that binary in `systemd-boot-unsigned-x64` starting with
+systemd 263.
 
 | Component | Flavors | Signed by | Shim / lockdown verdict |
 | --- | --- | --- | --- |
