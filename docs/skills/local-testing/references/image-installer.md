@@ -258,7 +258,7 @@ except:
   exposes only the El Torito image (the ESP), and GRUB reads the kernel from
   the separate ext4 `/boot`, so the kernel has to move to the ESP. shim
   stays on the removable path (`EFI/BOOT/BOOTX64.EFI`) and starts the
-  image's unsigned systemd-boot (`systemd-boot-unsigned`; Secure Boot off
+  image's unsigned systemd-boot (`systemd-boot-unsigned-x64`; Secure Boot off
   until #1380 brings a signed one) as its second stage
   `EFI/BOOT/grubx64.efi`; `loader/entries/utah-live.conf` is GRUB's live
   entry with the same options and the kernel and initrd copied to
