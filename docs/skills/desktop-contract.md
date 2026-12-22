@@ -71,9 +71,9 @@ The TOML's sections are the contract's table of contents:
 - **`[flatpak]`** — first-boot policy: the Flathub and TunaOS remotes, the Bazaar,
   NautilusPreviewer (spacebar previews in Files) and Ghostty preinstalls, the `99-flatpaks.sh`
   hook, and the system-flatpaks Brewfile whose app list the contract enumerates.
-- **`[media]`** — GStreamer decoders that must load, not merely be installed: `openh264dec` and
-  `dav1ddec` (gstreamer-plugins-rs, installed with its rsrtp/gif/hlssink3/spotify plugins as Dakota ships them; #12).
-  The factory libav is built on `ffmpeg-free` (no H.264), so `avdec_h264` is not asserted (#1116).
+- **`[media]`** — GStreamer decoders that must load, not merely be installed: `avdec_h264`/`avdec_h265` (gst-libav
+  over the factory's all-native FFmpeg), `dav1ddec` (gstreamer-plugins-rs, as Dakota ships it) and `vp9dec`; and
+  `ffmpeg_decoders`, the native decoders `ffmpeg -decoders` must list (`h264`, `hevc`, `vc1`, `vvc`; #12).
 - **`[selinux]`** — policy modules `semodule -l` must list, loaded by the build: `utah_bootc_probe` ([SELinux modules](desktop-contract/references/selinux-modules.md), #1198).
 - **`[services]`** — Utah enables every unit no preset turns off, as GNOME OS and Dakota do
   (#1233): `98-utah-enable-default.preset` carries GNOME OS's and Dakota's disables, Utah's own
@@ -283,17 +283,17 @@ Extension schemas are global and common's overrides must resolve: see [extension
 Declaring GNOME 51 in `metadata.json` is necessary, not sufficient: the
 GSConnect and Dash to Dock failures below passed the metadata check, built
 cleanly, and only showed up in a booted session's journal
-(`journalctl _UID=1000 | grep -i extension`). Blur my Shell's pin update is
-separate and still needs boot testing.
+(`journalctl _UID=1000 | grep -i extension`). Blur needs a separate boot test.
 
-- **Blur my Shell** is pinned to upstream `master` v77 (`b973ec8f`), beyond v76;
+- **Blur my Shell** is pinned to upstream `master` (`8b30a8f5`), beyond v76;
   it fixes popup first-open handling, modal blur, and excess allocation while
   painting. Metadata declares GNOME 51, but boot testing is still required.
 - **GSConnect** tracks v74. v73 removed final
   `GjsPrivate.DBusImplementation` subclassing that had stopped its daemon at
   login; the build scans all sources for regressions. Upstream declares GNOME 51.
 - **Dash to Dock** tracks v110 on `master` (no EGO branch past v106); v106's
-  removed `pointerWatcher.js` import was replaced by `Meta.CursorTracker`.
+  removed `pointerWatcher.js` import was replaced by `Meta.CursorTracker` on
+  Wayland; X11 keeps a guarded dynamic `PointerWatcher` import.
 
 `tests/test_gnome_extensions.py` checks the GSConnect and Dash to Dock pinned
 sources. On a booted VM, copy the changed tree under `bootc usr-overlay`,
@@ -304,16 +304,15 @@ budget; see [extension startup states](ci-workflows/references/iso-e2e.md#extens
 For a persistent failure, query `org.gnome.Shell.Extensions.GetExtensionErrors`
 with `gdbus call --session --dest org.gnome.Shell.Extensions --object-path
 /org/gnome/Shell/Extensions --method` and the UUID (#969); the LUKS test
-prints this diagnostic because the journal can miss it. SSH probes must
-set `XDG_RUNTIME_DIR=/run/user/<uid>`
-and `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus`, because SSH does
-not inherit the graphical session's D-Bus environment. Extension dconf
-defaults in `08-dakota-extension-defaults` use short schema paths, never the
-UUID folder name, and GNOME applies a dconf key only when a shipped schema
-declares that path. The guard in
-[`references/extension-dconf-defaults.md`](references/extension-dconf-defaults.md)
-(`tests/test_dakota_extension_defaults.py`) asserts every section header matches
-a `path=` the extensions ship; it skips when the submodules are not checked out.
+prints this diagnostic because the journal can miss it. SSH probes must set
+`XDG_RUNTIME_DIR=/run/user/<uid>` and
+`DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus` (SSH omits the
+session bus). Extension dconf defaults (`08-dakota-extension-defaults` from
+`dakota-config-custom-command-menu-dconf`, and `04-bluefin-custom-command-menu`)
+use short schema paths, never UUIDs; GNOME applies keys only when a schema
+declares that `path=`. `[gsettings].dconf_files` checks installed files
+in-image and `tests/test_dakota_extension_defaults.py` checks repo keyfiles and
+contract wiring ([`references/extension-dconf-defaults.md`](references/extension-dconf-defaults.md)).
 
 ## The OS logo is an os-release key
 

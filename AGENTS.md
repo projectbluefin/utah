@@ -10,8 +10,8 @@ It publishes `:testing` container images, a gnome-setup install medium
 (`utah-installer-latest.raw.xz`) built monthly from `:stable` by
 `projectbluefin/dakota-iso`, and a rolling `:stable` tag that
 `execute-release.yml` releases once the release gate passes: on a promotion
-merge, a manual run, or the daily 06:00 UTC check when `:stable` is over a
-week old and `:testing` has moved on (#336; see
+merge, a manual run, or the daily 06:00 UTC check whenever `:testing` has
+moved on, with no minimum age and no human step (#336; see
 `docs/skills/ci-workflows/references/release-cadence.md`).
 
 ## Read order

@@ -1,9 +1,9 @@
 # Utahraptor
 
 <!-- BEGIN E2E VERIFICATION -->
-[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/1d69edc3c34a42c89b2a1e1797e5074741003966/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/1d69edc3c34a42c89b2a1e1797e5074741003966)
+[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/9ea55a636916602c59b55e9410261f77b237b928/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/9ea55a636916602c59b55e9410261f77b237b928)
 
-*gnome-setup install test passed for commit `ca46fe769ae3`. [CI run](https://github.com/projectbluefin/utah/actions/runs/48942361552) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/1d69edc3c34a42c89b2a1e1797e5074741003966).*
+*gnome-setup install test passed for commit `d04acb0a4da4`. [CI run](https://github.com/projectbluefin/utah/actions/runs/50755852440) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/9ea55a636916602c59b55e9410261f77b237b928).*
 <!-- END E2E VERIFICATION -->
 
 †Utahraptor ostrommaysi
@@ -91,7 +91,7 @@ Like Bluefin, Utah builds four hardware flavors (`utah`, `utah-nvidia`,
 | Tag | Stream | Status |
 | ---: | ---: | :--- |
 | `:testing` | Testing | Published at `ghcr.io/projectbluefin/utah:testing` after every flavor passes the gnome-setup install test and the testsuite. |
-| `:stable` | Stable | Rolling tag, moved from `:testing` on each promotion to `main` after the release gate passes on the exact candidate digests, and by a daily check once `:stable` is over a week old and `:testing` has moved on. Pre-alpha like everything here. |
+| `:stable` | Stable | Rolling tag, moved from `:testing` on each promotion to `main` after the release gate passes on the exact candidate digests, and by a daily check whenever `:testing` has moved on — no minimum age, no manual step. Pre-alpha like everything here. |
 
 ## Parity with Dakota
 

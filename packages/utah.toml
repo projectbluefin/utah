@@ -193,8 +193,10 @@ packages = [
     "ostree",
     "ostree-libs",
     # Explicitly install the published FFmpeg runtime closure and assert its
-    # factory identity below (#12). These are still the curated -free builds:
-    # keep OpenH264 until the factory publishes native H.264/HEVC decoders.
+    # factory identity below (#12). The factory builds it with every native
+    # encoder and decoder, as Dakota does (utah-packages#1448), so H.264 and
+    # HEVC decode natively through gst-libav and Utah no longer requests OpenH264.
+    # The packages keep their -free names until the factory renames them.
     "ffmpeg-free",
     "libavcodec-free",
     "libavdevice-free",
@@ -203,12 +205,8 @@ packages = [
     "libavutil-free",
     "libswresample-free",
     "libswscale-free",
-    # Playlist parsing and software H.264 decoding now have their dependency
-    # closures in the pinned factory (#383). Request the real codec explicitly
-    # so a noopenh264 compatibility library cannot satisfy the plugin alone.
+    # Playlist parsing has its dependency closure in the pinned factory (#383).
     "totem-pl-parser",
-    "gstreamer1-plugin-openh264",
-    "openh264",
     # Dakota runtime libraries intentionally skipped (#1264): c-ares is only a
     # build dependency of packages Utah does not ship, libbluray and libpaper
     # support is disabled in Utah's gvfs/FFmpeg and Ghostscript builds, and
@@ -659,7 +657,7 @@ packages = [
     # video/mp4, video/webm, video/x-matroska and most other video types, and
     # GNOME's thumbnail factory uses one thumbnailer per MIME type.
     # gst-video-thumbnailer decodes through GStreamer, so H.264 previews go
-    # through openh264dec; ffmpegthumbnailer's ffmpeg-free has no H.264 (#1116).
+    # through gst-libav's avdec_h264 over the factory FFmpeg (#12).
     "gst-thumbnailers",
     # Command-line, device and security tools Dakota ships (#1359), measured
     # by `just baselines` on 2026-11-20 (baselines/GAP.md). The monitoring
@@ -855,14 +853,24 @@ packages = [
 # keys. The initramfs already carries the crypt and systemd-cryptsetup dracut
 # modules, so unlocking was never the gap; creating the volume was.
 #
-# systemd-boot-unsigned carries the boot manager binaries bootctl updates from.
-# bootupd stands down on systemd-boot systems by design ("managed with
-# bootctl"), so without this package a systemd-boot Utah -- for example one
-# switched over from Dakota -- can never update its ESP boot manager: bootctl
-# has nothing to install and the binaries freeze at whatever the previous
-# image carried (#363). It is the unsigned build, consistent with the alpha's
-# no-Secure-Boot posture; GRUB and shim stay the Secure Boot story and keep
-# flowing through bootupd.
+# systemd-boot and systemd-boot-unsigned-x64 carry the boot manager units and
+# binaries bootctl updates from (#363, #2287). In systemd 263, Hummingbird
+# split systemd-boot-update.service (and the other systemd-boot-* units plus
+# systemd-bless-boot) out of systemd-udev into systemd-boot, and split the
+# unsigned EFI payloads into per-architecture noarch packages
+# (systemd-boot-unsigned-x64 and systemd-boot-unsigned-aa64) that both Provide
+# systemd-boot-unsigned. Requesting the old virtual Provide made dnf5 pick
+# systemd-boot-unsigned-aa64 alphabetically on x86_64 and failed the RPM
+# contract check. bootupd stands down on systemd-boot systems by design
+# ("managed with bootctl"), so without both packages a systemd-boot Utah -- for
+# example one switched over from Dakota -- loses systemd-boot-update.service or
+# has no x64 binaries to update from. systemd-boot-unsigned-x64 stays the
+# unsigned build, consistent with the alpha's no-Secure-Boot posture; GRUB and
+# shim stay the Secure Boot story and keep flowing through bootupd.
+#
+# systemd-imds was also split out of systemd/systemd-udev in systemd 263; the
+# desktop contract enables systemd-imdsd.socket for Dakota parity (#1271,
+# #1272), so Utah requests the subpackage explicitly (#2287).
 #
 # Swap is Dakota's zswap over a disk-backed /var/swap/swapfile (#1224), not
 # zram: the server base ships no swap at all (#384), and Dakota drops GNOME
@@ -885,7 +893,9 @@ packages = [
     "cryptsetup",
     "flatpak",
     "fwupd",
-    "systemd-boot-unsigned",
+    "systemd-boot",
+    "systemd-boot-unsigned-x64",
+    "systemd-imds",
     "systemd-resolved",
     "tailscale",
 ]
@@ -1109,8 +1119,6 @@ parity = [
     "libswscale-free",
     "gst-thumbnailers",
     "totem-pl-parser",
-    "gstreamer1-plugin-openh264",
-    "openh264",
     "ibus-typing-booster",
     "emoji-picker",
     # Bluefin tools consumed from the pinned factory (#263, #388, #392).

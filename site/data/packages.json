@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10",
+  "generated_at": "2026-12-22",
   "generator": "scripts/generate-site-data.py",
   "groups": [
     {
@@ -228,7 +228,6 @@
         "gstreamer-plugins-rs",
         "gstreamer1-plugin-dav1d",
         "gstreamer1-plugin-libav",
-        "gstreamer1-plugin-openh264",
         "gstreamer1-plugins-bad-free",
         "gstreamer1-plugins-bad-free-libs",
         "gstreamer1-plugins-base-tools",
@@ -329,7 +328,6 @@
         "open-vm-tools",
         "openal-soft",
         "openconnect",
-        "openh264",
         "openldap-clients",
         "opensc",
         "openvpn",
@@ -470,7 +468,9 @@
         "flatpak",
         "fwupd",
         "nss-mdns",
-        "systemd-boot-unsigned",
+        "systemd-boot",
+        "systemd-boot-unsigned-x64",
+        "systemd-imds",
         "systemd-resolved",
         "tailscale"
       ],

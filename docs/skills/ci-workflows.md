@@ -1,7 +1,7 @@
 ---
 name: ci-workflows
-version: "1.6"
-last_updated: "2026-11-29"
+version: "1.7"
+last_updated: "2026-12-21"
 id: ci-workflows
 one_line_purpose: Navigate Utah's build, promote, and sync workflow topology.
 entry_point: docs/skills/ci-workflows.md
@@ -107,10 +107,6 @@ post-build verification workflows, not the complete workflow inventory:
   `testing`. `tests/test_merge_queue.py` holds the name, the trigger, the
   read-only permissions, and the absence of any push, sign, attest, issue or
   dispatch step.
-- `.github/workflows/promote-testing-to-main.yml` -- pushes to `testing`, a
-  nightly cron, and manual dispatch. Maintains the `testing` -> `main` squash
-  PR; it never moves image tags and keeps `run_e2e: false` (the pinned reusable
-  gate keys E2E status to the branch tip; see release-cadence).
 - `.github/workflows/sync-main-to-testing.yml` -- source pushes to `main`,
   nightly cron, and manual dispatch; syncs `testing` on every push and then
   explicitly dispatches the testing build when the synced commits touch an
@@ -207,10 +203,11 @@ post-build verification workflows, not the complete workflow inventory:
   `id-token: write`. `tests/test_image_installer.py` holds that.
 - `.github/workflows/execute-release.yml` -- promotion pushes to `main`,
   manual dispatch and a daily 06:00 UTC check retag `:stable`. The daily run
-  releases only when `:stable` last moved over seven days ago (or is missing)
-  and `:testing` points at a different digest that has not been rolled back
-  since the last release. A skip posts a `::notice` explaining why.
-  `scripts/release-trigger.py` dates `:stable` by the retag step of past runs
+  releases whenever `:testing` points at a different digest than `:stable` (or
+  `:stable` is missing) that has not been rolled back since the last release,
+  with no minimum age. A skip posts a `::notice` explaining why.
+  `scripts/release-trigger.py` dates the last release by the retag step of
+  past runs, for the rollback check
   ([release-cadence](ci-workflows/references/release-cadence.md)). Its
   `e2e-evidence` job gates every release on
   the E2E evidence recorded for the exact digests `:testing` points at, not on
@@ -252,6 +249,12 @@ post-build verification workflows, not the complete workflow inventory:
   skipped jobs and neutral jobs are noise, while failures and both GitHub
   timeout spellings count against the bar. A ready report is advisory only;
   promotion still requires a maintainer to review and change enforcement.
+  `scripts/green_contract.py` (in `just check`) then requires a blocking gate
+  to be enforced by `promote-to-testing`: directly in `needs`, or, for a gate
+  in a reusable workflow, through the `needs` job that calls that workflow.
+  `composefs_lifecycle` graduated to blocking in #2267 through the
+  `gnome-setup` caller of `image-installer.yml`'s `e2e` job, while the
+  graduation check still measures that workflow's own runs.
 - `.github/workflows/prow.yml` -- slash commands on issues and pull requests,
   roster authorization via `projectbluefin/.project/.github/workflows/prow-authorize.yml`,
   issue transfers via `prow-transfer.yml`, and label syncing via
@@ -306,8 +309,8 @@ queue:
 | Automation | How it merges | Under a required merge queue |
 | --- | --- | --- |
 | `prow.yml` (tide, `cncf/prow-github-actions` v3.5.0 run through `projectbluefin/.project`'s `prow-run.yml`; `tide.merge_queue: auto`, `merge_method: squash` in `projectbluefin/.project/prow.yaml`) | On `lgtm` + `approved`, enqueues with `enqueuePullRequest` on a mergeraptor App installation token, as `mergeraptor[bot]` | Works: App events start `merge_group` runs (chairlift#792 was queued this way on 2026-11-15, and its group checks started 18 s later). If the App token can't be created, `prow-run.yml` falls back to the job's `GITHUB_TOKEN`; a group enqueued that way gets no `merge_group` runs and times out, so a maintainer clicks "Merge when ready" |
-| Renovate (`renovate.json`, `local>projectbluefin/renovate-config` = `config:recommended`, plus the org-wide `org-inherited-config.json` that every repository inherits) | Automerges digest, pin, patch and minor updates once checks pass (`automergeType: pr`, squash); a major update never automerges and waits for a person. `renovate.json` turns automerge off for the `utah-packages` digest group and for the 11 human-merge-path workflows | Works: Renovate's own merge enqueues the pull request as `mergeraptor[bot]` (for example #1556 and #1563), and Hive enqueues Renovate pull requests too (#1669, #1671). On the human-merge paths Hive merges only a pin-only update; anything else there waits for a maintainer |
-| `update-gnome-extensions.yml`, `image-baselines.yml`, `promote-testing-to-main.yml` | Open or maintain pull requests only | A maintainer (or prow) enqueues |
+| Renovate (`renovate.json`, `local>projectbluefin/renovate-config` = `config:recommended`, plus the org-wide `org-inherited-config.json` that every repository inherits) | Automerges digest, pin, patch and minor updates once checks pass (`automergeType: pr`, squash); a major update never automerges and waits for a person. `renovate.json` turns automerge off for the `utah-packages` digest group and for the 10 human-merge-path workflows | Works: Renovate's own merge enqueues the pull request as `mergeraptor[bot]` (for example #1556 and #1563), and Hive enqueues Renovate pull requests too (#1669, #1671). On the human-merge paths Hive merges only a pin-only update; anything else there waits for a maintainer |
+| `update-gnome-extensions.yml`, `image-baselines.yml` | Open or maintain pull requests only | A maintainer (or prow) enqueues |
 | `sync-main-to-testing.yml` | Pushes `testing`, not `main` | Unaffected |
 
 Prow's App token asks for contents, issues, pull requests, commit statuses and

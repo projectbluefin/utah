@@ -153,6 +153,57 @@ class RuleTests(unittest.TestCase):
         # lifecycle is NOT in the needs, but it is advisory, so this is green.
         self.assertEqual(self._check(criteria, workflow, ["resolve"]), [])
 
+    def _check_called_gate(self, *, caller_extra=None, needs=("install",),
+                           promote_if=None, call_workflow=True):
+        criteria = """  - id: g
+    enforcement: blocking
+    gates:
+      - workflow: .github/workflows/reusable.yml
+        job: e2e"""
+        jobs = {}
+        if call_workflow:
+            jobs["install"] = {
+                **(caller_extra or {}),
+                "uses": "./.github/workflows/reusable.yml",
+            }
+        else:
+            jobs["unrelated"] = {"runs-on": "ubuntu-26.04"}
+        workflow = {"name": "x", "on": {"workflow_dispatch": {}}, "jobs": jobs}
+        make_repo(self.root, criteria=criteria, workflow_text=workflow,
+                  promote_needs=list(needs), promote_if=promote_if)
+        write(self.root / ".github" / "workflows" / "reusable.yml",
+              "name: reusable\n"
+              "on:\n"
+              "  workflow_call: {}\n"
+              "  workflow_dispatch: {}\n"
+              "jobs:\n"
+              "  e2e:\n"
+              "    runs-on: ubuntu-26.04\n")
+        return gc.check_spec(gc.load_spec(self.root), self.root)
+
+    def test_blocking_gate_in_reusable_workflow_blocks_via_caller(self):
+        # image-installer.yml's e2e job is called by post-testing-e2e.yml's
+        # gnome-setup job; requiring that caller to succeed enforces the gate.
+        self.assertEqual(self._check_called_gate(), [])
+
+    def test_blocking_gate_in_reusable_workflow_caller_must_be_in_needs(self):
+        errors = self._check_called_gate(needs=("resolve",))
+        self.assertTrue(any("called by" in e and "needs" in e for e in errors))
+
+    def test_blocking_gate_in_reusable_workflow_caller_cannot_fail_silently(self):
+        errors = self._check_called_gate(
+            caller_extra={"continue-on-error": True})
+        self.assertTrue(any("continue-on-error" in e for e in errors))
+
+    def test_blocking_gate_in_reusable_workflow_must_be_called(self):
+        errors = self._check_called_gate(call_workflow=False)
+        self.assertTrue(any("not called from" in e for e in errors))
+
+    def test_blocking_gate_in_reusable_workflow_promote_must_require_caller(self):
+        errors = self._check_called_gate(
+            promote_if="!cancelled() && needs.resolve.result == 'success'")
+        self.assertTrue(any("not required to succeed" in e for e in errors))
+
     def test_stale_schedule(self):
         criteria = """  - id: g
     enforcement: blocking

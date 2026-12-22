@@ -604,8 +604,10 @@ class ImageSizeTests(unittest.TestCase):
         command = self.flip_command()
         self.assertIn("grep -q '^enabled=0$'", command)
         self.assertRegex(command, r"grep -q '\^# [^']+' /etc/yum\.repos\.d/utah-packages\.repo")
-        self.assertIn("/utah-pin-build-mtimes",
-                      (ROOT / "Containerfile").read_text().split(command, 1)[1][:200])
+        after_flip = (ROOT / "Containerfile").read_text().split(command, 1)[1]
+        # Follow the continued RUN instruction, allowing Dockerfile comments.
+        rest_of_run = re.match(r"(?:[^\n]*\\\n|[ \t]*#[^\n]*\n)*[^\n]*", after_flip)
+        self.assertIn("/utah-pin-build-mtimes", rest_of_run.group())
 
     def test_package_repository_file_is_enabled_only_during_the_build(self):
         text = (ROOT / "packages/utah-packages.repo").read_text()
@@ -685,8 +687,29 @@ class DesktopUnitEnablementTests(unittest.TestCase):
             contract.get("services", {}).get("enabled", []),
         )
         overlay = tomllib.loads((ROOT / "packages/utah.toml").read_text())
+        services = overlay.get("services", {}).get("packages", [])
+        # systemd 263 split systemd-boot-update.service into systemd-boot and
+        # split systemd-boot-unsigned into per-arch noarch packages (-x64 and
+        # -aa64) that both Provide systemd-boot-unsigned (#2287). Requesting
+        # the old Provide picked -aa64 alphabetically on x86_64 and broke
+        # verify-rpm-contract; keep both concrete x64 subpackages in [services].
+        self.assertIn("systemd-boot", services)
+        self.assertIn("systemd-boot-unsigned-x64", services)
+        self.assertNotIn("systemd-boot-unsigned", services)
+
+    def test_systemd_imds_subpackage_matches_desktop_contract_socket(self):
+        # systemd 263 moved systemd-imdsd.socket out of systemd/systemd-udev
+        # into systemd-imds (#2287). The desktop contract enables the socket
+        # for Dakota parity (#1271, #1272), so [services] must request the
+        # subpackage explicitly.
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
         self.assertIn(
-            "systemd-boot-unsigned",
+            "systemd-imdsd.socket",
+            contract.get("services", {}).get("enabled", []),
+        )
+        overlay = tomllib.loads((ROOT / "packages/utah.toml").read_text())
+        self.assertIn(
+            "systemd-imds",
             overlay.get("services", {}).get("packages", []),
         )
 

@@ -369,17 +369,20 @@ rename or move Common's `00-entry.just` or `00-common.just`: an earlier
 Containerfile renamed the entry onto `00-common.just`, which then imported
 itself and broke every `ujust` call (#1979).
 
-Utah's local files also replace Common's `default.just` and `system.just`
-with Dakota's (`files/just-overrides/` at `bf271777`, #1231),
-plus the dev-flatpaks Brewfile `system.just` reads from
-`/usr/share/ublue-os/homebrew/` (fonts come from Common's `fonts.Brewfile`). Common's entry still imports them by name;
-`changelog.just`, `update.just`, `flutter.just` and the other Common files stay Common's. The
-headers list Utah's edits: issue links and `rebase-helper` target Utah, and
-recipes that need Dakota's signed systemd-boot chain (#1225) or nethogs mount
-exit with an explanation. Overrides of those recipes go in `90-distro.just`;
-keep the vendored files close to Dakota so they can be re-synced.
-`tests/test_ujust_overrides.py` loads the shipped files, so a recipe that
-breaks parsing or loses an override fails there.
+Utah ships no `default.just` or `system.just` of its own. It used to vendor
+Dakota's (`files/just-overrides/` at `bf271777`, #1231) over Common's by path;
+Common now ships those recipes with Utah's behaviour (projectbluefin/common#1855):
+the Secure Boot recipes dispatch to `/usr/libexec/utah-secure-boot`,
+`enroll-secure-boot-key` refuses on Utah, and `confirm`/`verify` route to
+projectbluefin/utah through `ublue-image-repo`. Utah-only recipes (developer
+tools, `rebase-helper`, `clean-system`, and `file-issue`, `kargs`, `mount-drive`
+and `toggle-network-monitoring`, which Common retired) live in `90-distro.just`,
+with the dev-flatpaks Brewfile they read from `/usr/share/ublue-os/homebrew/`
+(fonts come from Common's `fonts.Brewfile`). Do not reintroduce a local copy of
+a Common recipe file: it would overwrite Common's by path.
+`tests/test_ujust_overrides.py` loads `90-distro.just`, so a recipe that
+breaks parsing or loses an override fails there, and it fails if
+`90-distro.just` redefines a recipe Common now owns.
 
 The shipped image is already past the floor: `baselines/utah/rpms.tsv` records
 `just 1.57.0-1.hum1.bfin`. The `just` package comes from the base manifest and
@@ -447,6 +450,13 @@ it, so the diff cannot miss the change and the build fails closed if the
 added bytes go missing (`tests/test_package_resolution.py`). Apply the same
 rule to any future `sed -i` on a file an earlier layer already committed:
 add or remove bytes, or do the edit in the layer that first writes the file.
+
+The RPM database has the same problem when SQLite deletes rows but keeps its
+allocated pages. In the build behind #2104 the desktop layer recorded
+whiteouts for `meson` and `sassc` but omitted the updated `rpmdb.sqlite`, so
+the published image still reported the removed tools as installed. Give each
+RPM-changing layer its own `UTAH_RPMDB_EPOCH_OFFSET` below the build epoch.
+Layers that do not change the database retain its timestamp.
 
 ### Image provenance
 

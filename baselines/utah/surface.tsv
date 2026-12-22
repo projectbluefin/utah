@@ -1,7 +1,6 @@
 (unowned)	/usr/bin/brew-preinstall
 (unowned)	/usr/bin/chairlift-helper
 (unowned)	/usr/bin/luks-tpm2-autounlock
-(unowned)	/usr/bin/rechunker-group-fix
 (unowned)	/usr/bin/ublue-bling
 (unowned)	/usr/bin/ublue-bling-fastfetch
 (unowned)	/usr/bin/ublue-fastfetch
@@ -15,7 +14,6 @@
 (unowned)	/usr/bin/v4l2loopback-ctl
 (unowned)	/usr/lib/systemd/system/bluefin-migrate-var-home-passwd.service
 (unowned)	/usr/lib/systemd/system/bluefin-swapfile-init.service
-(unowned)	/usr/lib/systemd/system/bluefin-wallpaper-month.service
 (unowned)	/usr/lib/systemd/system/bootc-generic-growpart.service
 (unowned)	/usr/lib/systemd/system/bootc-unified-storage.service
 (unowned)	/usr/lib/systemd/system/bootc-unified-storage.timer
@@ -35,19 +33,16 @@
 (unowned)	/usr/lib/systemd/system/serial-getty@ttyS0.service
 (unowned)	/usr/lib/systemd/system/ublue-boot-timeout.service
 (unowned)	/usr/lib/systemd/system/ublue-system-setup.service
-(unowned)	/usr/lib/systemd/system/ublue-wallpaper-month.service
 (unowned)	/usr/lib/systemd/system/uupd-on-ac.service
 (unowned)	/usr/lib/systemd/system/uupd-resume.timer
 (unowned)	/usr/lib/systemd/user/bazaar.service
 (unowned)	/usr/lib/systemd/user/bluefin-dynamic-wallpaper.service
 (unowned)	/usr/lib/systemd/user/brew-preinstall.service
-(unowned)	/usr/lib/systemd/user/chairlift-setup.service
 (unowned)	/usr/lib/systemd/user/ublue-gtk3-theme-sync.service
 (unowned)	/usr/lib/systemd/user/ublue-user-setup.service
 (unowned)	/usr/sbin/brew-preinstall
 (unowned)	/usr/sbin/chairlift-helper
 (unowned)	/usr/sbin/luks-tpm2-autounlock
-(unowned)	/usr/sbin/rechunker-group-fix
 (unowned)	/usr/sbin/ublue-bling
 (unowned)	/usr/sbin/ublue-bling-fastfetch
 (unowned)	/usr/sbin/ublue-fastfetch
@@ -479,6 +474,7 @@ bootc	/usr/lib/systemd/system/bootc-fetch-apply-updates.service
 bootc	/usr/lib/systemd/system/bootc-fetch-apply-updates.timer
 bootc	/usr/lib/systemd/system/bootc-finalize-staged-hold.service
 bootc	/usr/lib/systemd/system/bootc-finalize-staged.service
+bootc	/usr/lib/systemd/system/bootc-log-boot.service
 bootc	/usr/lib/systemd/system/bootc-publish-rhsm-facts.service
 bootc	/usr/lib/systemd/system/bootc-root-setup.service
 bootc	/usr/lib/systemd/system/bootc-sysusers-shadow-sync.service
@@ -2669,6 +2665,8 @@ less	/usr/bin/less
 less	/usr/bin/lesspipe.sh
 less	/usr/sbin/less
 less	/usr/sbin/lesspipe.sh
+less-color	/usr/bin/archive_color
+less-color	/usr/sbin/archive_color
 libadwaita	/usr/bin/adwaita-1-demo
 libadwaita	/usr/sbin/adwaita-1-demo
 libatasmart	/usr/bin/skdump

@@ -140,7 +140,7 @@ files = [
   # and the login screen shows the Fedora wordmark instead of Bluefin (#378).
   "/etc/dconf/db/gdm.d/01-bluefin-gdm-logo",
   "/usr/share/glib-2.0/schemas/zz3-bluefin-unsupported-stuff.gschema.override",
-  # GTK3 apps follow the light/dark style (#1342): the user service that
+  # GTK3 apps follow the light/dark style (#1342): Common's user service that
   # switches gtk-theme between adw-gtk3 and adw-gtk3-dark, and the theme.
   "/usr/libexec/ublue-gtk3-theme-sync",
   "/usr/lib/systemd/user/ublue-gtk3-theme-sync.service",
@@ -273,11 +273,15 @@ files = [
   # manual updates, and the hardware-check config that replaces Common's
   # distrobox-only one (dakota-config-uupd; the binary is downloaded by the
   # Containerfile). file_contains below pins the units' contents.
+  # The polkit rule is required at Common's /usr/share path (#2061, common#1857),
+  # not Dakota's /etc copy: once dakota#2102 drops the /etc copy the /etc entry
+  # would fail the build, while the /usr/share entry passes whether or not the
+  # /etc copy is still present. The rule's contents are narrowed by common#1869.
   "/usr/bin/uupd",
   "/usr/lib/systemd/system/uupd.service",
   "/usr/lib/systemd/system/uupd.timer",
   "/usr/lib/systemd/system/uupd-manual.service",
-  "/etc/polkit-1/rules.d/uupd.rules",
+  "/usr/share/polkit-1/rules.d/uupd.rules",
   "/etc/uupd/config.json",
   # Dakota ships freedesktop-sdk's git-lfs with a system LFS filter; the
   # git-lfs RPM's %post writes it (`git lfs install --system`).
@@ -492,7 +496,7 @@ files = [
   'subject.isInGroup("wheel")',
   "subject.local",
 ]
-# Dakota's elements/bluefin/uupd.bst units: configure-services.sh installs
+# Dakota's elements/bluefin/uupd.bst units: dakota-config-uupd installs
 # upstream's daily timer over Common's four-a-day one, and adds the flag.
 "/usr/lib/systemd/system/uupd.timer" = [
   "OnCalendar=*-*-* 04:00:00",
@@ -502,6 +506,12 @@ files = [
 ]
 "/etc/uupd/config.json" = [
   '"bat-min-percent": 20',
+]
+# Common's narrowed rule (common#1869); configure-services.sh removes the
+# unrestricted /etc copy from dakota-config-uupd that would shadow it.
+"/usr/share/polkit-1/rules.d/uupd.rules" = [
+  "subject.local && subject.active",
+  'subject.isInGroup("wheel")',
 ]
 # Dakota parity (#1259): freedesktop-sdk components/git-lfs.bst appends this
 # [filter "lfs"] stanza to /etc/gitconfig; Hummingbird's git-lfs writes the
@@ -584,14 +594,19 @@ apps = [
   "org.mozilla.firefox",
 ]
 
-# Software decoders that must load, not merely be installed (#1116). Utah's
-# supported H.264 path is openh264dec; the factory's libav plugin is built
-# against ffmpeg-free, which registers no H.264 decoder, so avdec_h264 is not
-# part of the contract.
+# Software decoders that must load, not merely be installed (#1116). The
+# factory FFmpeg is built with every native encoder and decoder, as Dakota's
+# 0002-ffmpeg-enable-all-native-codecs.patch builds it (utah-packages#1448), so
+# gst-libav registers avdec_h264 and avdec_h265 and OpenH264 is no longer
+# shipped (#12).
 [media]
-# dav1ddec is gstreamer-plugins-rs's AV1 decoder (gstreamer1-plugin-dav1d), as
-# Dakota ships it (#12).
-decoders = ["openh264dec", "dav1ddec"]
+# avdec_* come from gst-libav over the factory FFmpeg; dav1ddec is
+# gstreamer-plugins-rs's AV1 decoder (gstreamer1-plugin-dav1d) and vp9dec is
+# gst-plugins-good's libvpx decoder, as Dakota ships them (#12).
+decoders = ["avdec_h264", "avdec_h265", "dav1ddec", "vp9dec"]
+# Native decoders `ffmpeg -decoders` must list. Fedora's allowlist build leaves
+# these four out, so their absence means a curated FFmpeg replaced the factory's.
+ffmpeg_decoders = ["h264", "hevc", "vc1", "vvc"]
 
 # Every [section] in schema_dir/*.gschema.override must name a schema some
 # *.gschema.xml there declares. glib-compile-schemas drops a section for a
@@ -602,6 +617,15 @@ decoders = ["openh264dec", "dav1ddec"]
 # too.
 [gsettings]
 schema_dir = "/usr/share/glib-2.0/schemas"
+# Extension dconf keyfiles whose [section] headers must match a `path=`
+# declared by an installed *.gschema.xml in schema_dir (#754, #2261).
+# 08-dakota-extension-defaults is installed at build time by
+# dakota-config-custom-command-menu-dconf (#1297), not checked into
+# system_files, so this guard runs in the composed image.
+dconf_files = [
+  "/etc/dconf/db/distro.d/04-bluefin-custom-command-menu",
+  "/etc/dconf/db/distro.d/08-dakota-extension-defaults",
+]
 
 # Override sections that may stay unresolved, with the reason. A listed schema
 # that becomes installed, or that no override names any more, fails the check.
@@ -614,6 +638,15 @@ schema_dir = "/usr/share/glib-2.0/schemas"
 # packages/base.toml nor Dakota (baselines/dakota/elements.tsv) ships
 # nautilus-open-any-terminal, so there is no parity gap to track.
 "com.github.stunkymonkey.nautilus-open-any-terminal" = "nautilus-open-any-terminal is not in Utah's or Dakota's package set"
+
+# Extension dconf sections that may stay unresolved, with the reason. A listed
+# section that matches an installed schema, or disappears from the checked
+# dconf files, fails the check so the list cannot go stale.
+[gsettings.unresolved_dconf_sections]
+# Utah dropped BudsLink-Companion (#1950); the pinned
+# dakota-config-custom-command-menu-dconf RPM still carries its section until
+# utah-packages#1446 catches dakota-config up past Dakota 7d663749.
+"org/gnome/shell/extensions/BudsLink-Companion" = "BudsLink-Companion was dropped (#1950); dakota-config still carries this section until utah-packages#1446 updates past Dakota 7d663749"
 
 # Effective values `gsettings get SCHEMA KEY` must print in the composed image.
 [gsettings.values]

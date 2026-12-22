@@ -255,6 +255,79 @@ class MediaDecoderTests(VerifyModeTests):
         self.assertNotIn("media decoders", out)
 
 
+class FfmpegDecoderTests(VerifyModeTests):
+    """[media].ffmpeg_decoders must be listed by `ffmpeg -decoders` (#12): a
+    curated allowlist FFmpeg drops h264/hevc/vc1/vvc while still installing.
+    The probe fails closed when ffmpeg is missing or cannot list."""
+
+    # Trimmed `ffmpeg -hide_banner -decoders` output: the flag legend ends at
+    # the rule, and its "V..... = Video" line must not count as a decoder.
+    LISTING = (
+        "Decoders:\n"
+        " V..... = Video\n"
+        " A..... = Audio\n"
+        " ------\n"
+        " V....D h264                 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\n"
+        " V....D hevc                 HEVC (High Efficiency Video Coding)\n"
+        " A....D aac                  AAC (Advanced Audio Coding)\n"
+    )
+
+    def contract_with(self, *names):
+        contract = base_contract()
+        contract["media"] = {"ffmpeg_decoders": list(names)}
+        return contract
+
+    def probe(self, *, returncode=0, stdout=LISTING, stderr="", missing=False):
+        calls = []
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            if missing:
+                raise FileNotFoundError(argv[0])
+            return subprocess.CompletedProcess(argv, returncode, stdout=stdout, stderr=stderr)
+
+        return calls, patch.object(desktop.subprocess, "run", run)
+
+    def test_listed_native_decoders_pass_and_are_counted(self):
+        calls, patched = self.probe()
+        with patched:
+            code, out, errors = self.verify(self.contract_with("h264", "hevc"))
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(calls, [["ffmpeg", "-hide_banner", "-decoders"]])
+        self.assertIn("2 FFmpeg decoders", out)
+
+    def test_an_unlisted_decoder_is_rejected_by_name(self):
+        _, patched = self.probe()
+        with patched:
+            errors = self.assert_rejected(
+                self.contract_with("h264", "vvc"),
+                naming="FFmpeg does not list native decoder 'vvc'",
+            )
+        self.assertNotIn("'h264'", errors)
+
+    def test_a_legend_letter_is_not_mistaken_for_a_decoder(self):
+        _, patched = self.probe()
+        with patched:
+            self.assert_rejected(
+                self.contract_with("="), naming="FFmpeg does not list native decoder '='"
+            )
+
+    def test_a_missing_ffmpeg_fails_closed(self):
+        _, patched = self.probe(missing=True)
+        with patched:
+            self.assert_rejected(
+                self.contract_with("h264"), naming="FFmpeg decoders cannot be listed: ffmpeg is missing"
+            )
+
+    def test_a_failing_ffmpeg_fails_closed(self):
+        _, patched = self.probe(returncode=1, stdout="", stderr="libavcodec.so.62: cannot open")
+        with patched:
+            self.assert_rejected(
+                self.contract_with("h264"),
+                naming="FFmpeg decoders cannot be listed: libavcodec.so.62: cannot open",
+            )
+
+
 class SelinuxModuleTests(VerifyModeTests):
     """[selinux].modules must be loaded in the image's policy store, as
     `semodule -l` lists it. The build is the only place to load one (#551),
@@ -556,13 +629,18 @@ class GSettingsTests(VerifyModeTests):
         self.schemas = self.root / SCHEMA_DIR.lstrip("/")
         shutil.copytree(GSETTINGS_FIXTURES, self.schemas)
 
-    def contract(self, allowed=None, values=None):
+    def contract(self, allowed=None, values=None, dconf_files=None, unresolved_dconf=None):
         contract = base_contract()
-        contract["gsettings"] = {
+        gsettings = {
             "schema_dir": SCHEMA_DIR,
             "unresolved_overrides": dict(self.ALLOWED if allowed is None else allowed),
             "values": dict(values or {}),
         }
+        if dconf_files is not None:
+            gsettings["dconf_files"] = list(dconf_files)
+        if unresolved_dconf is not None:
+            gsettings["unresolved_dconf_sections"] = dict(unresolved_dconf)
+        contract["gsettings"] = gsettings
         return contract
 
     def gsettings(self, *, stdout="true\n", returncode=0, stderr="", missing=False):
@@ -652,17 +730,111 @@ class GSettingsTests(VerifyModeTests):
                 naming="cannot be read: gsettings is missing",
             )
 
+    def test_matching_dconf_sections_pass_and_are_counted(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(
+            dconf_path,
+            "[org/example/dock]\n"
+            "disable-overview-on-startup=true\n\n"
+            "[org/example/dock/blur]\n"
+            "blur=true\n\n"
+            "[org/example/retired]\n"
+            "enabled=false\n",
+        )
+        code, out, errors = self.verify(
+            self.contract(
+                dconf_files=[dconf_path],
+                unresolved_dconf={"org/example/retired": "dropped upstream"},
+            )
+        )
+        self.assertEqual(code, 0, errors)
+        self.assertIn("2 GSettings override sections, 0 GSettings values, 2 dconf sections", out)
+
+    def test_a_dconf_section_without_an_installed_schema_path_is_rejected(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "[org/example/orphan]\nfoo=true\n")
+        self.assert_rejected(
+            self.contract(dconf_files=[dconf_path]),
+            naming="sets section [org/example/orphan], but no installed schema declares path '/org/example/orphan/'",
+        )
+
+    def test_a_missing_dconf_file_fails_closed(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.assert_rejected(
+            self.contract(dconf_files=[dconf_path]),
+            naming=f"dconf file is missing: {dconf_path}",
+        )
+
+    def test_an_empty_dconf_file_fails_closed(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "# comment only\n")
+        self.assert_rejected(
+            self.contract(dconf_files=[dconf_path]),
+            naming=f"dconf file has no sections: {dconf_path}",
+        )
+
+    def test_an_unparseable_dconf_file_fails_closed(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "not-a-section-header=1\n")
+        self.assert_rejected(
+            self.contract(dconf_files=[dconf_path]),
+            naming=f"unreadable dconf file {dconf_path}",
+        )
+
+    def test_an_allowed_dconf_section_whose_schema_is_installed_is_stale(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "[org/example/dock]\ndisable-overview-on-startup=true\n")
+        self.assert_rejected(
+            self.contract(
+                dconf_files=[dconf_path],
+                unresolved_dconf={"org/example/dock": "stale"},
+            ),
+            naming="allowed unresolved dconf section org/example/dock matches an installed schema now",
+        )
+
+    def test_an_allowed_dconf_section_no_longer_present_is_stale(self):
+        dconf_path = "/etc/dconf/db/distro.d/08-dakota-extension-defaults"
+        self.write(dconf_path, "[org/example/dock]\ndisable-overview-on-startup=true\n")
+        self.assert_rejected(
+            self.contract(
+                dconf_files=[dconf_path],
+                unresolved_dconf={"org/example/gone": "stale"},
+            ),
+            naming="allowed unresolved dconf section org/example/gone is not in any checked dconf file any more",
+        )
+
     def test_check_mode_rejects_malformed_gsettings_entries(self):
-        contract = self.contract(allowed={"org.example.store": " "}, values={"no-key": "true"})
+        contract = self.contract(
+            allowed={"org.example.store": " "},
+            values={"no-key": "true"},
+            dconf_files=["etc/dconf/relative"],
+            unresolved_dconf={"org/example/retired": " "},
+        )
         contract["gsettings"]["schema_dir"] = "usr/share/glib-2.0/schemas"
         errors = desktop.validate_contract(contract)
         self.assertIn("GSettings schema_dir must be absolute", errors)
+        self.assertIn("GSettings dconf_files must be a list of absolute paths", errors)
         self.assertIn("allowed unresolved override org.example.store needs a reason", errors)
+        self.assertIn("allowed unresolved dconf section org/example/retired needs a reason", errors)
         self.assertIn("GSettings value must be 'schema key' = \"value\": 'no-key'", errors)
+
+        dup_contract = self.contract(dconf_files=["/etc/dconf/a", "/etc/dconf/a"])
+        self.assertIn("GSettings dconf_files contains duplicate paths", desktop.validate_contract(dup_contract))
 
     def test_shipped_contract_allowlist_and_values(self):
         gsettings = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())["gsettings"]
         self.assertEqual(gsettings["schema_dir"], SCHEMA_DIR)
+        self.assertEqual(
+            gsettings["dconf_files"],
+            [
+                "/etc/dconf/db/distro.d/04-bluefin-custom-command-menu",
+                "/etc/dconf/db/distro.d/08-dakota-extension-defaults",
+            ],
+        )
+        self.assertEqual(
+            set(gsettings["unresolved_dconf_sections"]),
+            {"org/gnome/shell/extensions/BudsLink-Companion"},
+        )
         self.assertEqual(
             set(gsettings["unresolved_overrides"]),
             {"org.gnome.software", "com.github.stunkymonkey.nautilus-open-any-terminal"},
