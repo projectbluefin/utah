@@ -5,7 +5,7 @@
 | https://github.com/projectbluefin/utah | Image composition, extension pins, flavors, image faults; default issue destination |
 | https://github.com/projectbluefin/utah-packages | Package factory, RPM builds and package patches |
 | https://github.com/projectbluefin/common | Shared desktop defaults, setup hooks and Bluefin guidance |
-| https://github.com/projectbluefin/bluefin | Mirrored Bluefin package contract |
+| https://github.com/projectbluefin/bluefin | Bluefin classic; Utah's base manifest started as a copy of its package list and is no longer synced |
 | https://github.com/ublue-os/brew | Homebrew image layer and bootstrap (read-only for agents) |
 | https://gitlab.com/redhat/hummingbird/containers | Hummingbird base distribution; follow its contribution and reporting guidance |
 | https://github.com/projectbluefin/documentation | Website rendering and documentation wrapper |
