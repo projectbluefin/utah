@@ -1,7 +1,7 @@
 ---
 name: package-contract
-version: "2.1"
-last_updated: "2026-11-24"
+version: "2.2"
+last_updated: "2026-12-22"
 id: package-contract
 one_line_purpose: Maintain Utah's base manifest, overlay and Dakota parity triage.
 entry_point: docs/skills/package-contract.md
@@ -368,6 +368,19 @@ releases or emit missing-module errors with empty kernel names.
   requires a transaction summary and rejects dependency and repository errors.
 - `[unavailable]` entries still present in the install set are a validation
   error (`install-packages.py --check`).
+- Name concrete RPMs in manifests, never virtual `Provides` that multiple
+  `noarch` subpackages share. `utah-verify-rpm-contract` checks exact RPM
+  names (`rpm -q`), whereas `dnf5` resolves a virtual Provide to whichever
+  matching package wins its tie-break. When Hummingbird rebased `systemd` to
+  263 (#2287), `systemd-boot-unsigned` split into `noarch` per-arch packages
+  (`systemd-boot-unsigned-x64`, `systemd-boot-unsigned-aa64`) that both
+  provide `systemd-boot-unsigned` — `dnf5` picked `-aa64` alphabetically on
+  `x86_64`, passing `just check-repos` while failing the image build — and
+  `systemd-boot-update.service` and `systemd-imdsd.socket` moved out of
+  `systemd-udev`/`systemd` into `systemd-boot` and `systemd-imds`. When
+  Hummingbird rebases `systemd`, diff its subpackage filelists against
+  `contracts/bluefin-desktop.toml` `[services]` before assuming a single
+  package rename is the whole breakage.
 
 ## Dakota parity
 
@@ -413,7 +426,7 @@ describe the same image as its `surface.tsv`; after a refresh,
 [remove resolved triage entries](package-contract/references/factory-consumption.md#closing-baseline-gaps).
 
 Current counts, per the README "Parity with Dakota" section: 57 base manifest
-packages installed, 376 Utah additions (GNOME 51, base-image parity, device
+packages installed, 378 Utah additions (GNOME 51, base-image parity, device
 firmware, desktop services), 4 genuinely unavailable. After changing a manifest,
 run `python3 scripts/generate-site-data.py`, then
 `python3 scripts/check-doc-counts.py --write` to refresh both documents.
