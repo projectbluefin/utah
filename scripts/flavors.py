@@ -47,9 +47,9 @@ elif what == "releases":
     print(json.dumps([{"image": IMAGE[f], "source_tag": "testing", "target_tag": "stable"}
                       for f in flavors]))
 elif what == "needs-kernel":
-    # Every flavor builds on the kernel cache image: its distribution kernel is
-    # Fedora's rebuilt with the btrfs fs-verity fix (install-fedora-kernel.sh),
-    # and the OGC and NVIDIA flavors unpack their kernel and module from it too.
+    # Every flavor builds on the kernel cache image: it carries the base
+    # kernel's kernel-devel for the v4l2loopback build, and the OGC and NVIDIA
+    # flavors unpack their kernel and module from it too.
     print("true" if flavors else "false")
 elif what == "list-main":
     # main waits for the kernel cache like the rest. The build workflow still
