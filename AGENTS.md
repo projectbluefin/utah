@@ -32,8 +32,8 @@ just baselines                        # re-measure Dakota against Utah, rewrite 
 ```
 
 While you work, run the tests for what you changed
-(`python3 -m unittest tests.test_<name>`). Run `just check` and
-`pre-commit run --all-files` once, before you commit: CI does not run
+(`python3 -m unittest tests.test_<name>`). Run `just check`, and
+`pre-commit run` on your staged changes, once before you commit: CI does not run
 pre-commit. A change to the image is only proven by a build, and a change to
 boot, login or the desktop only by a VM; say which of these you did.
 
