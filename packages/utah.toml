@@ -853,14 +853,24 @@ packages = [
 # keys. The initramfs already carries the crypt and systemd-cryptsetup dracut
 # modules, so unlocking was never the gap; creating the volume was.
 #
-# systemd-boot-unsigned carries the boot manager binaries bootctl updates from.
-# bootupd stands down on systemd-boot systems by design ("managed with
-# bootctl"), so without this package a systemd-boot Utah -- for example one
-# switched over from Dakota -- can never update its ESP boot manager: bootctl
-# has nothing to install and the binaries freeze at whatever the previous
-# image carried (#363). It is the unsigned build, consistent with the alpha's
-# no-Secure-Boot posture; GRUB and shim stay the Secure Boot story and keep
-# flowing through bootupd.
+# systemd-boot and systemd-boot-unsigned-x64 carry the boot manager units and
+# binaries bootctl updates from (#363, #2287). In systemd 263, Hummingbird
+# split systemd-boot-update.service (and the other systemd-boot-* units plus
+# systemd-bless-boot) out of systemd-udev into systemd-boot, and split the
+# unsigned EFI payloads into per-architecture noarch packages
+# (systemd-boot-unsigned-x64 and systemd-boot-unsigned-aa64) that both Provide
+# systemd-boot-unsigned. Requesting the old virtual Provide made dnf5 pick
+# systemd-boot-unsigned-aa64 alphabetically on x86_64 and failed the RPM
+# contract check. bootupd stands down on systemd-boot systems by design
+# ("managed with bootctl"), so without both packages a systemd-boot Utah -- for
+# example one switched over from Dakota -- loses systemd-boot-update.service or
+# has no x64 binaries to update from. systemd-boot-unsigned-x64 stays the
+# unsigned build, consistent with the alpha's no-Secure-Boot posture; GRUB and
+# shim stay the Secure Boot story and keep flowing through bootupd.
+#
+# systemd-imds was also split out of systemd/systemd-udev in systemd 263; the
+# desktop contract enables systemd-imdsd.socket for Dakota parity (#1271,
+# #1272), so Utah requests the subpackage explicitly (#2287).
 #
 # Swap is Dakota's zswap over a disk-backed /var/swap/swapfile (#1224), not
 # zram: the server base ships no swap at all (#384), and Dakota drops GNOME
@@ -883,7 +893,9 @@ packages = [
     "cryptsetup",
     "flatpak",
     "fwupd",
-    "systemd-boot-unsigned",
+    "systemd-boot",
+    "systemd-boot-unsigned-x64",
+    "systemd-imds",
     "systemd-resolved",
     "tailscale",
 ]

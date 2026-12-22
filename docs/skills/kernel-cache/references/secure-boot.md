@@ -9,7 +9,7 @@ That chain is **Fedora's**, not Hummingbird's. `os-minimal` takes `shim-x64`,
 `grub2-efi-x64` and `kernel` from `fedora-44-updates`. Its README says
 "Fedora complements the kernel and lower-level stack", and Hummingbird's rpms
 repository has no kernel, shim or GRUB package and signs no EFI binary.
-Hummingbird builds `systemd` (including `systemd-boot-unsigned`). Its kernel
+Hummingbird builds `systemd` (including `systemd-boot` and `systemd-boot-unsigned-x64`). Its kernel
 import is a draft (redhat/hummingbird/rpms!4636).
 
 ## Inventory (ghcr.io/projectbluefin/utah:testing, sha256:0578bcb6, 2026-11-19)
@@ -97,7 +97,7 @@ All three are `scripts/secure-boot.sh`, installed as
   remove the rebuild as [kernel-cache.md](../../kernel-cache.md#the-patched-fedora-kernel)
   describes. `main` and `nvidia` then boot Fedora's signed kernel through
   Fedora's shim and get sched_ext back.
-- **Signed systemd-boot** is available: replace `systemd-boot-unsigned` in
+- **Signed systemd-boot** is available: replace `systemd-boot-unsigned-x64` in
   `packages/utah.toml`, drop `ConditionSecurity=!uefi-secureboot` from
   `systemd-boot-update.service.d/10-only-on-systemd-boot.conf`, and give the
   live ISO a shim-first ESP.
