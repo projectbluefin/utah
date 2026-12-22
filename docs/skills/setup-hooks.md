@@ -84,8 +84,8 @@ fi
 ```
 
 Utah's migrated privileged and user hooks carry this shim alongside their
-check/commit calls. Deliberate Framework skips (wrong vendor/product, karg
-already present) commit; unavailable DMI, missing rpm-ostree/brew and an
+check/commit calls. A deliberate Framework skip (another vendor)
+commits; unavailable DMI, missing brew and an
 unwritable Homebrew prefix remain transient. The prefix warning can recur for
 a non-admin account; that is intentional so a later permission or dependency
 change gets a retry.
@@ -107,9 +107,12 @@ use.
 | `05-bootupctl-adopt.sh` | Run `bootupctl adopt-and-update` on first boot so a switched-into-Utah system sees its on-disk shim and GRUB as managed by `bootupd`. Skips live sessions (`/sysroot` on `erofs`/`squashfs`), image variants without `bootupctl` installed, and systemd-boot layouts with no `/boot/grub2` to adopt — all without committing so a later switch retries. Tracked by #363; the GRUB guard by #741. |
 | `06-boot-log-label.sh` | `restorecon` `/var/log/boot.log` to the policy's `plymouthd_var_log_t` so `plymouthd` can append to it, verifying the on-disk label before committing (#689). SELinux-disabled and log-absent boots skip without stamping so a later boot retries. |
 | `10-tailscale.sh` | Set a non-root pkexec caller as the Tailscale operator. Missing Tailscale or an invalid/root caller defers without stamping; a failed `tailscale set` leaves no stamp and retries only with the read-only `version-script-check`/`-commit` API (older common images fall back to `version-script`, which stamps on check). Tracked by #19. |
-| `11-framework-ucsi-workaround.sh` | Append the `usbcore.autosuspend=-1` karg on Intel-Core-Ultra Frameworks. Wrong hardware or an already-applied karg commits a deliberate skip; missing DMI or rpm-ostree retries. |
 | `20-home-labels.sh` | Relabel `/var/home` once on systems installed before #261, repairing a mis-keyed active `file_contexts.homedirs` first (#474). Version 3 reruns machines whose homedirs an update re-keyed on `/var/home` after the version-2 repair (#575). |
 | `99-flatpaks.sh` | Remove stale Bluefin Firefox preferences and copy optional defaults. Version 2 reruns machines that stamped version 1 while the quoted removal glob was a no-op (#489). Successful copies and deliberate absence/architecture skips commit; body failures retry with the read-only API. Common's `system_files/bluefin/` profile supplies `/usr/share/ublue-os/firefox-config/01-bluefin-global.js`; the image desktop contract requires the actual payload, not merely a Containerfile COPY line. Pinned by `contracts/bluefin-desktop.toml` (`[flatpak].files`). |
+
+Fixes tied to one laptop model need no hook when a udev rule can match its DMI
+strings: `61-framework-usb-autosuspend.rules` replaced a hook that called
+`rpm-ostree`, which Utah does not ship, and so never took effect.
 
 `05-bootupctl-adopt.sh` is the canonical example of a transient-skip body:
 each guard (`command -v bootupctl`, the live-session check, the `/boot/grub2`
@@ -158,7 +161,7 @@ preferences survive, and version 2 commits. Run the suite with `just test`.
 `scripts/check-script-syntax.py`; there is no shellcheck gate in the Justfile
 or CI.
 
-`tests/test_migrated_setup_hook_contract.py` executes all four migrated hooks
+`tests/test_migrated_setup_hook_contract.py` executes the three migrated hooks
 against both library contracts using scratch filesystem roots. It proves
 successful bodies run once, body failures retry with the new pair, Framework
 deliberate skips stamp and transient skips recover. It uses real Firefox copy
