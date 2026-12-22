@@ -44,12 +44,14 @@ ignores a missing file — #2261):
   stays supplied by `dakota-config-custom-command-menu-dconf`, and remains
   wired into `[gsettings].dconf_files`. When extension submodules are checked
   out (`just check` runs `git submodule update --init --recursive`), it also
-  checks every checked-in keyfile under
-  `system_files/shared/etc/dconf/db/distro.d/` against the submodules'
-  `.gschema.xml` `path=` attributes (both sides normalized by stripping
-  surrounding slashes, because a schema path is
+  checks each section that starts with `org/gnome/shell/extensions/` in every
+  checked-in keyfile under `system_files/shared/etc/dconf/db/distro.d/` against
+  the submodules' `.gschema.xml` `path=` attributes (both sides normalized by
+  stripping surrounding slashes, because a schema path is
   `/org/gnome/shell/extensions/tilingshell/` while the section header is
-  `org/gnome/shell/extensions/tilingshell`).
+  `org/gnome/shell/extensions/tilingshell`). Sections outside that prefix, such
+  as `org/gnome/desktop/interface`, are skipped by this test; the in-image
+  verification above is what checks them.
 
 Keep the invariant true when touching either side: if an extension's schema
 `path=` moves, or a new extension default is added, the matching section header
