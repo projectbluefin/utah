@@ -36,8 +36,9 @@ account (or with a HOME under `/run/gdm/home`) whose SHELL is not listed in
 stamp once-only completion system-wide anyway, so the greeter has nothing to
 do. The first real login runs them (see `99-privileged.sh`).
 
-Every hook sources `/usr/lib/ublue/setup-services/libsetup.sh` (shipped by
-`projectbluefin/common` through the pinned `COMMON_IMAGE_SHA`).
+Hooks source `/usr/lib/ublue/setup-services/libsetup.sh` (shipped by
+`projectbluefin/common` through the pinned `COMMON_IMAGE_SHA`), except the user
+hooks `12-gnupg.sh` and `99-privileged.sh`, which need no stamp.
 
 ## The once-only contract
 
@@ -57,7 +58,7 @@ gate records the version *before* the body runs, so a failed body is skipped
 forever after. The new pair records only successful completion and therefore
 allows failed bodies to retry on the next boot.
 
-Two consequences to keep in mind when writing the body:
+Consequences to keep in mind when writing the body:
 
 1. **Use `set -e`.** Without it the hook runs on past a failed body and commits
    a completion that never happened.
@@ -95,7 +96,7 @@ for a body that moves files: it migrates the user's only real Ghostty config
 out of the flatpak's per-app directory, so a body that aborts part-way must get
 another attempt rather than burn the stamp on a half-done migration.
 
-## First-boot hook inventory
+## Privileged first-boot hook inventory
 
 Every hook in `privileged-setup.hooks.d/` runs in lexicographic order from
 `ublue-privileged-setup`. New hooks pick a number lower than 10 so they run
@@ -107,7 +108,7 @@ use.
 | `05-bootupctl-adopt.sh` | Run `bootupctl adopt-and-update` on first boot so a switched-into-Utah system sees its on-disk shim and GRUB as managed by `bootupd`. Skips live sessions (`/sysroot` on `erofs`/`squashfs`), image variants without `bootupctl` installed, and systemd-boot layouts with no `/boot/grub2` to adopt — all without committing so a later switch retries. Tracked by #363; the GRUB guard by #741. |
 | `06-boot-log-label.sh` | `restorecon` `/var/log/boot.log` to the policy's `plymouthd_var_log_t` so `plymouthd` can append to it, verifying the on-disk label before committing (#689). SELinux-disabled and log-absent boots skip without stamping so a later boot retries. |
 | `10-tailscale.sh` | Set a non-root pkexec caller as the Tailscale operator. Missing Tailscale or an invalid/root caller defers without stamping; a failed `tailscale set` leaves no stamp and retries only with the read-only `version-script-check`/`-commit` API (older common images fall back to `version-script`, which stamps on check). Tracked by #19. |
-| `11-framework-ucsi-workaround.sh` | Append the `usbcore.autosuspend=-1` karg on Intel-Core-Ultra Frameworks. Wrong hardware or an already-applied karg commits a deliberate skip; missing DMI or rpm-ostree retries. |
+| `11-framework-ucsi-workaround.sh` | Append the `usbcore.autosuspend=-1` karg on Intel-Core-Ultra Frameworks. Wrong hardware or an already-applied karg commits a deliberate skip; missing DMI retries. **Does nothing today:** it calls `rpm-ostree`, which Utah does not ship, so it warns and exits on every boot. |
 | `20-home-labels.sh` | Relabel `/var/home` once on systems installed before #261, repairing a mis-keyed active `file_contexts.homedirs` first (#474). Version 3 reruns machines whose homedirs an update re-keyed on `/var/home` after the version-2 repair (#575). |
 | `99-flatpaks.sh` | Remove stale Bluefin Firefox preferences and copy optional defaults. Version 2 reruns machines that stamped version 1 while the quoted removal glob was a no-op (#489). Successful copies and deliberate absence/architecture skips commit; body failures retry with the read-only API. Common's `system_files/bluefin/` profile supplies `/usr/share/ublue-os/firefox-config/01-bluefin-global.js`; the image desktop contract requires the actual payload, not merely a Containerfile COPY line. Pinned by `contracts/bluefin-desktop.toml` (`[flatpak].files`). |
 
@@ -115,7 +116,8 @@ use.
 each guard (`command -v bootupctl`, the live-session check, the `/boot/grub2`
 presence check) exits without committing so a later `bootc switch` that brings
 bootupctl in, moves off the live root, or provides a GRUB layout retries cleanly.
-verifies the real on-disk label, not merely that `restorecon` exited zero
+
+`20-home-labels.sh` verifies the real on-disk label, not merely that `restorecon` exited zero
 (#474): `file_contexts.subs_dist` aliases `/var/home` to `/home`, so a rule
 keyed on the wrong root is unreachable and `restorecon` silently relabels
 nothing. The hook detects that condition by comparing the active
@@ -139,31 +141,8 @@ rebuild and fails the build if `file_contexts.homedirs` changes. Build-time
 
 ## Tests
 
-`tests/test_setup_hook_version_contract.py` asserts the contract on
-`20-home-labels.sh`; `tests/test_bootupctl_adopt_hook.py` asserts the
-contract on `05-bootupctl-adopt.sh` and additionally drives the real hook
-against fake `libsetup.sh` and `bootupctl` stubs for the five state
-transitions (fresh install, re-run after commit, live session, missing
-`bootupctl`, systemd-boot layout without `/boot/grub2`).
-`tests/test_ghostty_hook.py` follows the same shape for
-`user-setup.hooks.d/30-ghostty.sh`, driving it against scratch homes for the
-fresh, migrate, already-symlinked and reverse-symlink (`~/.config/ghostty`
-pointing into the per-app dir) transitions, plus the two user-managed layouts
-the hook must not disturb: the per-app path symlinked at a dotfiles directory,
-and both paths symlinked at one. `tests/test_flatpaks_hook.py` executes real
-preference cleanup and copying in scratch roots; the migrated-hook suite also
-starts from a version-1 stamp and proves stale defaults are removed, user
-preferences survive, and version 2 commits. Run the suite with `just test`.
-`just check` syntax-checks every hook (`bash -n`) through
-`scripts/check-script-syntax.py`; there is no shellcheck gate in the Justfile
-or CI.
-
-`tests/test_migrated_setup_hook_contract.py` executes all four migrated hooks
-against both library contracts using scratch filesystem roots. It proves
-successful bodies run once, body failures retry with the new pair, Framework
-deliberate skips stamp and transient skips recover. It uses real Firefox copy
-operations against scratch destinations, never host `/var/lib/flatpak`.
-`tests/test_boot_log_label_hook.py` asserts the contract statically on
-`06-boot-log-label.sh` (#689): host-side tests cannot exercise restorecon or
-SELinux labels, so it checks skip/check/body/commit ordering, the
-`plymouthd_var_log_t` verification before the commit, and the compat shim.
+Run the suite with `just test`. The hook tests execute the real scripts in
+scratch roots against stub libraries, never the host's `/var/lib/flatpak`.
+`06-boot-log-label.sh` is checked statically only, because host tests cannot
+exercise restorecon. Tests name hooks individually, so a new hook needs its own
+test. `just check` syntax-checks hooks (`bash -n`); there is no shellcheck gate.

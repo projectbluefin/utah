@@ -12,7 +12,7 @@ order of their names; the first line that matches a unit wins.
 |---|---|---|
 | `00-`…`03-*.preset` | brew, uupd, common | vendor enables |
 | `80-hummingbird.preset` | Hummingbird | `disable dnf-makecache.timer`, `enable bootloader-update.service` |
-| `85-utah-desktop.preset` | Utah | overrides the base's 80/90 files: `enable systemd-boot-update.service`; `disable` sshd, multipathd, lm_sensors, Dakota's iSCSI set (plus Fedora's `iscsi-starter`/`iscsi-onboot`), the serial getty, `getty@` (kmscon owns the VTs), rpm-ostree and bootc-fetch-apply-updates |
+| `85-utah-desktop.preset` | Utah | overrides the base's 80/90 files: `enable systemd-boot-update.service`; `disable` sshd, multipathd, lm_sensors, Dakota's iSCSI set (plus Fedora's `iscsi-starter`/`iscsi-onboot`), the serial getty, `getty@` (kmscon owns the VTs), chronyd (timesyncd replaces it), rpm-ostree and bootc-fetch-apply-updates |
 | `90-default.preset`, `90-systemd.preset` | Hummingbird | Fedora's server enables and disables, upstream systemd's list |
 | `98-utah-enable-default.preset` | Utah | GNOME OS's and Dakota's disables, Utah's own disables, then `enable *` |
 | `99-default-disable.preset` | Hummingbird | `disable *`; never reached |
@@ -79,7 +79,7 @@ they are harmless: `ratbagd.service` (D-Bus alias), `selinux-check-proper-disabl
 (dakota-config-firstboot-date, #1265), `bootc-unified-storage.timer`,
 `brew-setup.service`, `cups.socket`,
 `dconf-update.service`, `flatpak-nuke-fedora.service`,
-`flatpak-preinstall.service`, `gdm.service`, `colord.service`,
+`flatpak-preinstall.service`, `gdm.service`, `kmsconvt@.service`,
 `accounts-daemon.service`, `ModemManager.service`,
 `power-profiles-daemon.service`, `rtkit-daemon.service`, `uresourced.service`,
 `upower.service`, `udisks2.service`, `polkit-agent-helper.socket`,
@@ -107,7 +107,9 @@ they are harmless: `ratbagd.service` (D-Bus alias), `selinux-check-proper-disabl
 (Dakota's legacy `/var/home` passwd migration, #1234; the `/home` bind
 mount itself is not shipped), `vmtoolsd.service` and `qemu-guest-agent.service` (#1232),
 and `nfs-client.target` (#1269).
-`[services].disabled` holds the network servers, sysstat, libvirt's sockets,
+`colord.service` is D-Bus activated and has no `[Install]` section, so listing
+it here breaks the build.
+`[services].disabled` holds the network servers listed in the contract, sysstat, libvirt's sockets,
 mdadm's timers, `systemd-homed-firstboot.service`, and the units
 enable-by-default must not reach.
 
@@ -155,7 +157,7 @@ containerd and runc are excluded: podman runs on crun.
 Key remapping is kanata plus ydotool, as on Dakota, and input-remapper is
 gone. The factory's `kanata` ships Dakota's `kanata.service` (DynamicUser,
 `input` group, `/dev/uinput`) and its `80-kanata.preset`
-(`disable kanata.service`); `85-utah-desktop.preset` and the contract's
+(`disable kanata.service`); `98-utah-enable-default.preset` and the contract's
 `disabled` list keep it off as well. The unit has
 `ConditionPathExists=/etc/kanata/kanata.kbd`, so opt in by writing that file
 and running `systemctl enable --now kanata`. `ydotool` brings Dakota's
@@ -208,7 +210,8 @@ The user side keeps a catch-all disable, as GNOME OS does (gnome-build-meta
 and the `configure-services.sh` user loop enable PipeWire, WirePlumber,
 xdg-user-dirs, obex, mpris-proxy, `speech-dispatcher.socket` and
 `xdg-desktop-portal-rewrite-launchers.service` (gnome-build-meta's
-`80-speechd.preset` and `80-xdg.preset`); `[services].user_enabled` asserts them.
+`80-speechd.preset` and `80-xdg.preset`); `[services].user_enabled` asserts most
+of them, but not obex or mpris-proxy.
 
 ### Syncthing and Sysprof (#1361)
 
