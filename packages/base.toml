@@ -10,15 +10,15 @@
 # Read by scripts/install-packages.py and scripts/verify-rpm-contract.py.
 #
 # Sections:
-#   [multimedia_overrides]   packages synced from fedora-multimedia repo
-#   [fedora]                 base Fedora packages, all versions
+#   [multimedia_overrides]   from Bluefin; nothing in Utah reads it
+#   [fedora]                 base packages, all versions
 #   [fedora_v43]             additions for Fedora 43 only
 #   [fedora_v44]             additions for Fedora 44 only
 #   [excluded]               packages removed from the base image
 
 [multimedia_overrides]
-# Replace mesa and friends with less-crippled versions from negativo17/fedora-multimedia.
-# Versions are pinned with `dnf5 versionlock` after install.
+# Bluefin replaces these with negativo17 builds. Utah does not enable that
+# repository; the ones it needs are requested in utah.toml [parity].
 packages = [
     "intel-gmmlib",
     "intel-mediasdk",
@@ -35,7 +35,7 @@ packages = [
 ]
 
 [fedora]
-# Base packages from Fedora repos — common to all supported Fedora versions.
+# Fedora package names, installed from utah-packages and Hummingbird.
 packages = [
     "adw-gtk3-theme",
     "adwaita-fonts-all",

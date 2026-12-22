@@ -198,7 +198,7 @@
         "improvement",
         "documentation"
       ],
-      "description": "The skill-improvement mandate for Utah \u2014 every session ships the work and the learning together. Use when completing a task and deciding whether to write or update a skill file.",
+      "description": "When a Utah change should also change a skill page, and where a learning goes. Use when deciding whether to write, update, split or delete a page under docs/skills.",
       "version": "1.0",
       "last_updated": "2026-10-07",
       "doc_type": "policy"

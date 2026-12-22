@@ -7,7 +7,7 @@ not harness bugs. Triage in this order; each step names where its evidence
 lives.
 
 The testsuite matrix gates promotion (#1329): `promote-to-testing` needs
-`resolve`, `gnome-setup` and `testsuite`, so one red
+`resolve`, `gnome-setup`, `testsuite` and `upgrade-lifecycle`, so one red
 leg leaves `:testing` where it is and records no E2E evidence for the run's
 digests. `:stable` only releases digests that carry that evidence. There is
 no override: fix the image, or fix or scope the scenario upstream.
@@ -43,7 +43,7 @@ because the kernel lacks `USER_NS` (likewise `/dev/uinput` missing means
 `INPUT_UINPUT` is off). Fix in `scripts/install-ogc-kernel.sh`
 (`required_config` + `scripts/config` + `require_config`), covered by
 `OgcKernelConfigGateTests`. Editing that script invalidates the kernel-cache
-tag and forces a ~45-minute rebuild by design.
+tag and forces a rebuild of a couple of hours by design.
 
 **`rpm -q` / missing binary.** The test expects an RPM Utah does not ship.
 Look the path up in `baselines/dakota/surface.tsv` and `baselines/GAP.md`: if

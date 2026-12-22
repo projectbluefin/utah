@@ -21,24 +21,12 @@ metadata:
 
 # Containerfile
 
-The canonical statement of layer discipline is the "Layer discipline" comment
-block at the top of `Containerfile`. It stays there; cite it, do not copy it.
-In summary:
+Layer discipline is explained once, in the "Layer discipline" comment block in
+`Containerfile`. Read it before editing. Sources are now copied only into
+throwaway stages (`inputs`, `artwork`, `v4l2loopback`) and bind mounted from
+there, so an extra COPY in one of those costs little; an extra RUN in the final
+stage still costs a full layer commit. More rules that the build depends on:
 
-- Every instruction commits a layer, and committing a layer walks the whole
-  root filesystem to produce the diff -- about ten seconds per layer before
-  the package transaction and forty seconds after it, once `/usr` is several
-  gigabytes. The eighteen one-file COPYs the build used to open with cost
-  three minutes on their own. So sources arrive in as few COPYs as their
-  distinct origins allow, and small RUN steps are folded into their
-  neighbours.
-- The per-image build arguments (`IMAGE_NAME`, `IMAGE_FLAVOR`, `VERSION`,
-  `SHA_HEAD_SHORT`, ...) are declared late, immediately before the first step
-  that reads them, and the labels that quote them come last. A build argument
-  is part of the cache key of every layer declared below it, whether that
-  layer uses it or not: with `VERSION` at the top, the package transaction
-  missed the registry layer cache on every commit, since `VERSION` carries
-  the date and the commit. Nothing above the branding step ever sees them.
 - The package repository is bind mounted, never copied:
   `RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages,ro`
   on the two steps that install from it. A `COPY --from=packages` used to put
@@ -60,8 +48,8 @@ In summary:
   through a bind mount, which is not part of the RUN cache key, and the ARG
   change alone does not bust the layer on CI's buildah -- a pin-only commit
   rebuilt nothing and shipped the previous factory's packages (#371). The
-  stamp rides a COPY before the transaction, and COPY content always keys the
-  cache. A test fails the build when the two disagree.
+  stamp also gives `verify-rpm-contract.py` its record of the factory digest. A
+  test fails the build when the two disagree.
 - Renovate's built-in Dockerfile extraction skips the composed package ARG.
   The repository's regex manager instead discovers the digest directly in
   `PACKAGE_IMAGE_SHA` and in the `.repo` stamp, with both occurrences grouped
@@ -129,16 +117,6 @@ In summary:
   against; `ghcr.io/qemus/qemu` (no RHHI equivalent); and every image that
   runs Utah itself (`check-repos`, `check-desktop-contract`, the install
   medium).
-- The digest-pinned `packages` stage is the package factory's RPM repository,
-  and it is **bind mounted, never copied**: `RUN --mount=type=bind,
-  from=packages,source=/repository,target=/etc/utah-packages,ro` feeds it to the
-  two RUN steps that install from it. A `COPY --from=packages /repository
-  /etc/utah-packages` committed the whole ~4 GB repository to a layer that
-  nothing removed -- two thirds of every published image and of every live ISO
-  (#128). The mount costs no layer. The flavor step flips `utah-packages.repo`
-  to `enabled=0` last, so later dnf calls on the image (the live ISO build's
-  included) do not fail on a `file://` baseurl that is no longer present. `just
-  check` asserts the mount and refuses a `COPY --from=packages`.
 
 ## Clock synchronization and TLS failures
 
@@ -159,30 +137,11 @@ cannot prove time sync; confirm it on a booted VM.
 
 ## Where the build time goes
 
-Measured on hosted `ubuntu-24.04` runners, one run, kernel cache hit. The
-figures are here so the next person does not have to re-derive them before
-deciding what is worth changing.
-
-| Stage | main | nvidia-gaming |
-| --- | ---: | ---: |
-| Runner setup (podman, btrfs storage) | 2 min | 2 min |
-| Pull base and the four source stages | 15 s | 1 min |
-| Eighteen one-file COPY layers (before this was fixed) | 3 min 10 s | 3 min 40 s |
-| Package transaction | 4 min | 4 min 20 s |
-| Extensions, services, branding, contract check | 55 s | 55 s |
-| Flavor step (OGC unpack, NVIDIA userspace) | 40 s, a no-op | 3 min 30 s |
-| Each further layer commit (shim, clean, lint) | 40 s | 45 s |
-| Export, scan, upload (reusable workflow, PR builds) | 3 min | 7 min |
-| **Job wall clock** | **17 min** | **24 min** |
-
-Two things follow. A layer commit walks the whole root filesystem, so the
-number of instructions in the Containerfile is a cost in its own right, which
-is why the sources arrive in as few COPYs as their origins allow and small RUN
-steps are folded into their neighbours. And the per-image build arguments
-(`VERSION` carries the date and the commit) are declared *after* the package
-transaction, because a build argument is part of the cache key of every layer
-declared below it: with them at the top, the registry layer cache could never
-have hit on the expensive layer.
+The package transaction is the most expensive layer, and every layer commit in
+the final stage after it costs roughly forty seconds more. On 2026-12-21 a
+testing build with a kernel cache hit took 33 minutes for both `main` and
+`nvidia-gaming`. Read the step timings of a recent run before deciding what is
+worth changing.
 
 ## Why the image is not sharded across runners
 
@@ -199,9 +158,7 @@ charge public repositories for, and not wall clock, which it does not help.
 
 The one genuinely serial dependency in the workflow, the kernel cache, is
 handled by splitting the matrix (see `docs/skills/flavors.md`) rather than by
-splitting the build. The kernel compile itself is sixteen of the cache job's
-twenty minutes on a four-core runner; the NVIDIA module build that follows it
-is two and a half, and only that part could run elsewhere.
+splitting the build.
 
 ## Registry layer cache
 
@@ -214,7 +171,11 @@ from where the build runs, which is the case until a testing-branch build has
 pushed once.
 
 The transaction's cache key is its COPY'd inputs: the manifests, the repo
-files (the `# factory-pin:` stamp among them, #371) and the install script.
+files (the `# factory-pin:` stamp among them, #371) and the install script,
+plus every ARG declared above it. `SOURCE_DATE_EPOCH` is one: `build-ghcr` sets
+it to the last commit that touched a build input (`scripts/`, `system_files/`,
+`config/` and others), so such a commit reruns the transaction even when the
+manifests did not change.
 Hummingbird's own repository is unpinned and rolling, so none of those move
 when it publishes, and the cache used to replay the same transaction until a
 base-image bump busted it. `build-ghcr` therefore resolves the repository's
@@ -222,8 +183,8 @@ base-image bump busted it. `build-ghcr` therefore resolves the repository's
 `ARG HUMMINGBIRD_REPO_DAY`, declared directly above the transaction. The day,
 not the raw revision: Hummingbird republishes several times a day, and keying
 on every publish would rebuild the most expensive layer on nearly every run.
-Unresolvable metadata warns and builds with `unresolved`; local builds keep
-the `unset` default.
+Unresolvable metadata warns and builds with `unresolved`; `build-local` and
+direct builds keep the `unset` default.
 
 ## Adding a script
 
@@ -249,8 +210,9 @@ name: it installs a filename containing the entire colon-separated pair.
 
 When a step needs a package the image must not ship, compile it in a stage of
 its own and hand over only the result. The `v4l2loopback` stage is the example
-(#291): it installs kernel-devel (from Koji, signature-checked against the
-committed `packages/RPM-GPG-KEY-fedora-44-primary`) plus Fedora 44 to resolve
+(#291): it installs kernel-devel (from the kernel cache, else from Koji,
+signature-checked against the committed
+`packages/RPM-GPG-KEY-fedora-44-primary`) plus Fedora 44 to resolve
 its build dependencies, compiles the module and `v4l2loopback-ctl` into
 `/out`, and the final stage bind mounts `/out` into the script-staging RUN
 (`RUN --mount=type=bind,from=v4l2loopback,...`) instead of COPYing it, so no
@@ -398,15 +360,9 @@ developer's own `just` is below the floor. `just` is listed in
 
 ```bash
 just check
-grep -c '^COPY\|^RUN' Containerfile
 ```
 
-The count stays at its current value (22 as of 2026-10-24: 14 for the shipped
-image, plus the four `v4l2loopback` and four `artwork` builder-stage
-instructions, which never reach it)
-unless the change justifies a new layer against the timings table above.
-Removing the package repository COPY dropped it from 13 to 12; a later change
-must earn its layer.
+A new RUN in the final stage needs a reason: it adds a layer commit.
 
 ### Native layer reproducibility
 
@@ -473,14 +429,13 @@ archive's built bytes.
 
 After extension installation, `--record-provenance` writes
 `/usr/share/utah/provenance.json`, including installed metadata versions and
-the image references actually passed to the build. For kernel flavors,
+the image references actually passed to the build. For every flavor,
 `build-ghcr` and `check-reproducible-build.sh` replace `BASE_IMAGE` with the
 cosign-verified kernel cache, so `base_image` identifies `utah-kernel-cache`,
 not the Hummingbird pin declared at the top of the Containerfile. The declared
 Hummingbird pin is not recorded separately in this file; inspect
 `Containerfile.kernel` at the recorded Utah commit (`utah.commit`) to find it.
-The `main` flavor uses the declared Hummingbird base unless explicitly
-overridden. Local unpinned image references have a null digest rather than
+Local unpinned image references have a null digest rather than
 borrowing the production pin.
 The `built` timestamp uses `SOURCE_DATE_EPOCH` (the reproducible build-input
 time), not wall-clock time. Keep this in the existing desktop RUN before

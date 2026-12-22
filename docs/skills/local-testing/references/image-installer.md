@@ -1,4 +1,4 @@
-# Image-based installer track (experimental)
+# Image-based installer track
 
 The GNOME OS-style install path of
 [ADR-0001](../../../adr/0001-image-based-installer.md), Utah's only install
@@ -396,8 +396,7 @@ stubs curl, but the shipped timer can reach the real endpoint at boot.
 
 `.github/workflows/image-installer.yml` runs nightly (07:41 UTC, after the
 testing build and Post-Testing E2E), on `workflow_dispatch`, and on pull
-requests that touch `iso/raw/**`, the workflow, or
-`tests/test_image_installer*.py`. Dispatch inputs: `image_ref` (exact
+requests that touch the paths in its `pull_request` filter. Dispatch inputs: `image_ref` (exact
 `ghcr.io/projectbluefin/<image>@sha256:...`), `all_flavors`, `install`
 (`gui` drives gnome-setup's window through a QEMU USB tablet at AT-SPI
 extents; `script` runs the same sysinstall call over SSH), `backend`

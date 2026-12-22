@@ -18,7 +18,7 @@ the build closure must therefore hold:
   base.toml is Utah's base manifest (frozen from projectbluefin/bluefin's
   `build_files/packages/base.toml`); dropping any of the three breaks
   Homebrew. `packages/utah.toml`
-  `[parity]` / `[unavailable]` / `[build]` / `[excluded]` must not
+  `[parity]` / `[unavailable]` / `[build]` must not
   redefine any of these three names -- if a Utah-only install needs an
   explicit override, it belongs in `[parity]` with a comment, never by
   shadowing the contract.
