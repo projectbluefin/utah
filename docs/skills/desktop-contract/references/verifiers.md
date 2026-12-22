@@ -12,7 +12,10 @@ or a CI artifact can be checked after the fact (recipe comment, `Justfile`,
   checks `ffmpeg -hide_banner -decoders` lists each `[media].ffmpeg_decoders`
   name; a missing element or decoder, or a missing `gst-inspect-1.0` or
   `ffmpeg`, fails the build. `[gsettings]`
-  checks that every schema override section resolves and reads the
+  checks that every schema override section resolves, checks that every
+  `[section]` in `[gsettings].dconf_files` resolves to an installed schema
+  `path=` (modulo `[gsettings.unresolved_dconf_sections]`;
+  [extension dconf defaults](extension-dconf-defaults.md)), and reads the
   `[gsettings.values]` with `gsettings get` ([extension schemas](extension-schemas.md)).
   `[selinux]` lists the policy modules `semodule -l` must report; the build
   loads them just before the verifier, and a missing module or a missing or

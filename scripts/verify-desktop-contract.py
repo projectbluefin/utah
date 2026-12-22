@@ -10,6 +10,7 @@ GSettings overrides, Flatpak policy, and required service enablement.
 from __future__ import annotations
 
 import argparse
+import configparser
 import json
 import re
 import subprocess
@@ -252,6 +253,76 @@ def override_section_errors(schema_dir: Path, allowed: dict[str, str]) -> tuple[
     return errors, resolved
 
 
+def dconf_section_path_errors(
+    schema_dir: Path, dconf_files: list[str], allowed: dict[str, str]
+) -> tuple[list[str], int]:
+    """Check that every [section] in each dconf keyfile matches an installed schema path.
+
+    dconf silently ignores a section header whose path no installed schema
+    declares, so keys under a mistyped or retired path fall back to compiled
+    defaults without error. Fails closed on missing, unreadable, or empty
+    keyfiles rather than letting `configparser.read` skip them silently.
+    `allowed` maps unresolved section paths to the reason; an entry that
+    resolves, or that no checked file names any more, is stale and also an
+    error. Returns the errors and the number of dconf sections that resolved.
+    """
+    errors: list[str] = []
+    declared_paths: set[str] = set()
+    for schema_file in sorted(schema_dir.glob("*.gschema.xml")):
+        try:
+            schemalist = ElementTree.parse(schema_file).getroot()
+        except (OSError, ElementTree.ParseError):
+            # Unreadable schemas are reported by override_section_errors.
+            continue
+        for schema in schemalist.iter("schema"):
+            schema_path = schema.get("path")
+            if schema_path:
+                declared_paths.add(schema_path.strip("/"))
+
+    seen_sections: dict[str, list[str]] = {}
+    for dconf_file in dconf_files:
+        path = Path(dconf_file)
+        if not path.is_file():
+            errors.append(f"dconf file is missing: {dconf_file}")
+            continue
+        config = configparser.ConfigParser(interpolation=None)
+        try:
+            config.read_string(path.read_text(encoding="utf-8"), source=dconf_file)
+        except (OSError, configparser.Error) as exc:
+            errors.append(f"unreadable dconf file {dconf_file}: {exc}")
+            continue
+        sections = config.sections()
+        if not sections:
+            errors.append(f"dconf file has no sections: {dconf_file}")
+            continue
+        for section in sections:
+            normalized = section.strip("/")
+            seen_sections.setdefault(normalized, []).append(dconf_file)
+
+    normalized_allowed = {key.strip("/"): reason for key, reason in allowed.items()}
+    resolved = 0
+    for section_path, files in sorted(seen_sections.items()):
+        if section_path in declared_paths:
+            resolved += len(files)
+        elif section_path not in normalized_allowed:
+            errors.append(
+                f"{', '.join(files)} sets section [{section_path}], but no installed schema"
+                f" declares path '/{section_path}/'; dconf silently ignores its keys"
+            )
+    for section_path in sorted(normalized_allowed):
+        if section_path in declared_paths:
+            errors.append(
+                f"allowed unresolved dconf section {section_path} matches an installed schema now;"
+                " remove it from the allowlist"
+            )
+        elif section_path not in seen_sections:
+            errors.append(
+                f"allowed unresolved dconf section {section_path} is not in any checked dconf file"
+                " any more; remove it from the allowlist"
+            )
+    return errors, resolved
+
+
 def gsettings_value_error(schema: str, key: str, expected: str) -> str | None:
     """Return why `gsettings get schema key` does not print expected, or None.
 
@@ -290,9 +361,20 @@ def validate_contract(contract: dict[str, Any]) -> list[str]:
     if gsettings is not None:
         if not str(gsettings.get("schema_dir", "")).startswith("/"):
             errors.append("GSettings schema_dir must be absolute")
+        dconf_files = gsettings.get("dconf_files")
+        if dconf_files is not None:
+            if not isinstance(dconf_files, list) or not all(
+                isinstance(file_name, str) and Path(file_name).is_absolute() for file_name in dconf_files
+            ):
+                errors.append("GSettings dconf_files must be a list of absolute paths")
+            elif len(dconf_files) != len(set(dconf_files)):
+                errors.append("GSettings dconf_files contains duplicate paths")
         for schema_id, reason in gsettings.get("unresolved_overrides", {}).items():
             if not isinstance(reason, str) or not reason.strip():
                 errors.append(f"allowed unresolved override {schema_id} needs a reason")
+        for section_path, reason in gsettings.get("unresolved_dconf_sections", {}).items():
+            if not isinstance(reason, str) or not reason.strip():
+                errors.append(f"allowed unresolved dconf section {section_path} needs a reason")
         for name, value in gsettings.get("values", {}).items():
             if not GSETTINGS_VALUE_KEY.match(name) or not isinstance(value, str):
                 errors.append(f"GSettings value must be 'schema key' = \"value\": {name!r}")
@@ -471,14 +553,25 @@ def main() -> int:
     # Malformed [gsettings] entries are already in errors from validate_contract.
     gsettings = contract.get("gsettings")
     resolved_overrides = 0
+    resolved_dconf = 0
+    dconf_files: list[str] = []
     gsettings_values = {}
     if gsettings is not None:
         schema_dir = Path(str(gsettings.get("schema_dir", "")))
+        raw_dconf_files = gsettings.get("dconf_files", [])
+        if isinstance(raw_dconf_files, list) and all(isinstance(f, str) for f in raw_dconf_files):
+            dconf_files = raw_dconf_files
+        unresolved_dconf = gsettings.get("unresolved_dconf_sections", {})
         if schema_dir.is_absolute() and schema_dir.is_dir():
             override_errors, resolved_overrides = override_section_errors(
                 schema_dir, gsettings.get("unresolved_overrides", {})
             )
             errors.extend(override_errors)
+            if dconf_files or unresolved_dconf:
+                dconf_errors, resolved_dconf = dconf_section_path_errors(
+                    schema_dir, dconf_files, unresolved_dconf
+                )
+                errors.extend(dconf_errors)
         elif schema_dir.is_absolute():
             errors.append(f"GSettings schema directory is missing: {schema_dir}")
         gsettings_values = gsettings.get("values", {})
@@ -501,8 +594,9 @@ def main() -> int:
     decoder_msg = f", {len(decoders)} media decoders" if decoders else ""
     ffmpeg_msg = f", {len(ffmpeg_decoders)} FFmpeg decoders" if ffmpeg_decoders else ""
     selinux_msg = f", {len(selinux_modules)} SELinux modules" if selinux_modules else ""
+    dconf_msg = f", {resolved_dconf} dconf sections" if dconf_files else ""
     gsettings_msg = (
-        f", {resolved_overrides} GSettings override sections, {len(gsettings_values)} GSettings values"
+        f", {resolved_overrides} GSettings override sections, {len(gsettings_values)} GSettings values{dconf_msg}"
         if gsettings is not None
         else ""
     )
