@@ -4,9 +4,10 @@ fedora-44-updates or, once updates has moved on, from Koji's signed copy.
 The kernel cache build broke when fedora-44-updates replaced the pinned base
 image's kernel (dnf: "No match for argument: kernel-devel-7.3.8-200.fc44").
 These tests run the real script against stub dnf, rpm and curl to pin the
-three outcomes: the repository has it, Koji has a copy signed by the Fedora 44
+outcomes: the repository has it, Koji has a copy signed by the Fedora 44
 key, and Koji's copy is unsigned or signed by another key (refused, nothing
-installed, nothing left for /utah-cache).
+installed, nothing left for /utah-cache), or Koji has pruned it (a hint to move
+BASE_IMAGE).
 """
 
 from __future__ import annotations
@@ -73,7 +74,9 @@ class FetchFedoraKernelDevelTests(unittest.TestCase):
         path.write_text("#!/usr/bin/env bash\n" f'echo "{name} $*" >> "{self.log}"\n' + textwrap.dedent(body))
         path.chmod(0o755)
 
-    def run_script(self, *, repo_has_it: bool, check_output: str = GOOD_CHECK, check_rc: int = 0):
+    def run_script(
+        self, *, repo_has_it: bool, check_output: str = GOOD_CHECK, check_rc: int = 0, koji_has_it: bool = True
+    ):
         self.stub(
             "dnf",
             f"""
@@ -99,7 +102,8 @@ class FetchFedoraKernelDevelTests(unittest.TestCase):
             "curl",
             """
             while [ $# -gt 0 ]; do [ "$1" = -o ] && { touch "$2"; shift; }; shift; done
-            """,
+            """
+            + ("" if koji_has_it else "echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22\n"),
         )
         env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", UTAH_DNF_CACHE=str(self.cache),
                    UTAH_FEDORA_KEY=str(KEY))
@@ -138,6 +142,14 @@ class FetchFedoraKernelDevelTests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.out / RPM_FILE).exists())
+        self.assertNotIn(f"dnf -y install {self.out / RPM_FILE}", calls)
+
+    def test_pruned_koji_copy_fails_with_a_base_image_hint(self):
+        result, calls = self.run_script(repo_has_it=False, koji_has_it=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("move BASE_IMAGE", result.stderr)
+        self.assertFalse((self.out / RPM_FILE).exists())
+        self.assertFalse(any(c.startswith("rpm -Kv") for c in calls), calls)
         self.assertNotIn(f"dnf -y install {self.out / RPM_FILE}", calls)
 
     def test_pinned_key_id_matches_the_committed_fedora_44_key(self):

@@ -87,8 +87,11 @@ base kernel is current there. The Fedora mirrors drop the package once a newer
 kernel supersedes it, so after that the script fetches the exact build's copy
 Fedora signed on Koji (`data/signed/6d9f90a6/`) and installs it only when
 `rpm -Kv` reports a good signature from the Fedora 44 key; an unsigned copy or
-one from another key fails the build. Moving `BASE_IMAGE` (Renovate does)
-remains the normal way to follow a new Fedora kernel.
+one from another key fails the build. Koji prunes the signed copies of
+superseded builds over time, so the fallback only bridges the gap until the
+next bump: once the copy is gone the build fails with a message to move
+`BASE_IMAGE`. Moving `BASE_IMAGE` (Renovate does) remains the normal way to
+follow a new Fedora kernel.
 
 The image-based installer builds a composefs medium only on a kernel with the
 fix and falls back to ostree on any other (`scripts/kernel_verity.py`: the

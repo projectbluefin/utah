@@ -31,7 +31,14 @@ if dnf -y --setopt=keepcache=1 install "kernel-devel-${kernel}"; then
 else
   url="${koji}/kernel/${version}/${release}/data/signed/${key_id}/${arch}/${rpm_file}"
   echo "fetch-fedora-kernel-devel: kernel-devel-${kernel} is not in the enabled repositories; fetching ${url}" >&2
-  curl -fsSL --retry 5 --retry-all-errors -o "$out/$rpm_file" "$url"
+  # Koji prunes the signed copies of superseded builds in time, so this path
+  # only bridges the weeks until the next BASE_IMAGE bump; when it is gone,
+  # say so instead of leaving a bare curl error.
+  if ! curl -fsSL --retry 5 --retry-all-errors -o "$out/$rpm_file" "$url"; then
+    rm -f "$out/$rpm_file"
+    echo "fetch-fedora-kernel-devel: Koji no longer serves the signed ${rpm_file}; move BASE_IMAGE to an image with a current Fedora kernel" >&2
+    exit 1
+  fi
   rpm --import "$key"
   # --define _pkgverify_level all fails a package with no signature at all;
   # the key id check pins which key made it.
