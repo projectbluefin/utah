@@ -696,6 +696,14 @@ class DesktopUnitEnablementTests(unittest.TestCase):
         self.assertIn("systemd-boot", services)
         self.assertIn("systemd-boot-unsigned-x64", services)
         self.assertNotIn("systemd-boot-unsigned", services)
+        # The image installs the resolved base + overlay list, so no manifest
+        # may add the generic or ARM name from another section either.
+        resolved = installer.contract(
+            ROOT / "packages/base.toml", ROOT / "packages/utah.toml", "44"
+        )
+        self.assertIn("systemd-boot-unsigned-x64", resolved)
+        self.assertNotIn("systemd-boot-unsigned", resolved)
+        self.assertNotIn("systemd-boot-unsigned-aa64", resolved)
 
     def test_systemd_imds_subpackage_matches_desktop_contract_socket(self):
         # systemd 263 moved systemd-imdsd.socket out of systemd/systemd-udev
