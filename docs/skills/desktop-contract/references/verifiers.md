@@ -4,7 +4,7 @@ The same verifier runs in the Containerfile and on demand, so a local image
 or a CI artifact can be checked after the fact (recipe comment, `Justfile`,
 `check-desktop-contract`):
 
-- **In the image build** — the desktop RUN step ends with
+- **In the image build** — the desktop RUN step runs
   `utah-verify-desktop-contract /usr/share/utah/bluefin-desktop.toml`, after
   branding and services are configured; a contract failure fails the build.
   The extension verifier runs earlier in the same step.

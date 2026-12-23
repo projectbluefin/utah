@@ -3,7 +3,7 @@ ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:7ab39d8c45
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:3cfdc3511f691a949680898a5359da9635c10c61b217e813f523fdbbaf04eb5f
+ARG PACKAGE_IMAGE_SHA=sha256:9b3beefbf6ede5e02145ea8753b1a186a0310601083c14d2c00c7ab2e62d87b6
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
@@ -302,10 +302,16 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     : > /etc/crypttab && \
     /usr/local/libexec/utah-install-packages \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
+    # The kernel cache base can carry older policy while the package
+    # transaction gets newer systemd through its split subpackages (#2308).
+    # Update the base policy from Hummingbird before rebuilding Utah's labels
+    # and adding Utah's local modules.
+    DNF="$(command -v dnf5 || command -v dnf)" && \
+    "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
+      selinux-policy selinux-policy-targeted && \
     IMAGE_FLAVOR=main /usr/local/libexec/utah-verify-rpm-contract \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
     /usr/local/libexec/utah-fix-home-labels && \
-    DNF="$(command -v dnf5 || command -v dnf)" && \
     "$DNF" clean all && rm -rf /var/cache/libdnf5 /var/cache/dnf && \
     rm -f /usr/lib/sysimage/libdnf5/transaction_history.sqlite \
           /usr/lib/sysimage/libdnf5/transaction_history.sqlite-shm \

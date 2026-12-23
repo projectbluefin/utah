@@ -18,7 +18,7 @@ errors must remain failures. Enrollment reports the unsupported capability
 without running `sudo` or `mokutil`: Utah has no module-signing certificate,
 and shipping one without signing the modules would not fix Secure Boot.
 Signing and enrollment remain tracked by #395. Common's guarded
-`check-idle-power-draw` stays unchanged until the factory supplies `powerstat`.
+`check-idle-power-draw` works unchanged: the image ships `powerstat`.
 These fallbacks do not add packages or enable Fedora runtime repositories.
 
 `report` is not a Utah override: it comes from Common and launches the Report a
