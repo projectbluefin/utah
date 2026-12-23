@@ -385,6 +385,9 @@ ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
 # mac_admin probe from plain services (#1198; the .cil says why not allow),
 # systemd_nsresourced_t's dac_read_search on its own domain (#1329), and
 # sshd-session's libselinux 3.12 search of the module store (#1979).
+# utah_coredumpd grants systemd_coredump_t rw_dir_perms on
+# systemd_coredump_var_run_t:dir so systemd-coredumpd can bind
+# /run/systemd/coredumpd/kernel (#2308).
 RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork-branding,ro \
     --mount=type=bind,from=common,source=/system_files/bluefin/usr/share/plymouth,target=/tmp/utah-common-plymouth,ro \
     mkdir -p /tmp/uupd && \
@@ -399,6 +402,7 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
     ENABLE_SSHD="${ENABLE_SSHD}" /usr/local/libexec/utah-configure-services && \
     /usr/local/libexec/utah-configure-branding && \
     semodule -n -i /usr/share/selinux/packages/utah/utah_bootc_probe.cil && \
+    semodule -n -i /usr/share/selinux/packages/utah/utah_coredumpd.cil && \
     /usr/local/libexec/utah-verify-desktop-contract /usr/share/utah/bluefin-desktop.toml && \
     /usr/local/libexec/utah-mirror-shim && \
     /usr/local/libexec/utah-verify-efi-chain && \

@@ -74,7 +74,7 @@ The TOML's sections are the contract's table of contents:
 - **`[media]`** — GStreamer decoders that must load, not merely be installed: `avdec_h264`/`avdec_h265` (gst-libav
   over the factory's all-native FFmpeg), `dav1ddec` (gstreamer-plugins-rs, as Dakota ships it) and `vp9dec`; and
   `ffmpeg_decoders`, the native decoders `ffmpeg -decoders` must list (`h264`, `hevc`, `vc1`, `vvc`; #12).
-- **`[selinux]`** — policy modules `semodule -l` must list, loaded by the build: `utah_bootc_probe` ([SELinux modules](desktop-contract/references/selinux-modules.md), #1198).
+- **`[selinux]`** — policy modules `semodule -l` must list, loaded by the build: `utah_bootc_probe` (#1198) and `utah_coredumpd` (#2308) ([SELinux modules](desktop-contract/references/selinux-modules.md)).
 - **`[services]`** — Utah enables every unit no preset turns off, as GNOME OS and Dakota do
   (#1233): `98-utah-enable-default.preset` carries GNOME OS's and Dakota's disables, Utah's own
   disables, then `enable *`, outranking Hummingbird's `99-default-disable`; `85-utah-desktop.preset`
