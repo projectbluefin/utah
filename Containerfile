@@ -302,10 +302,16 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     : > /etc/crypttab && \
     /usr/local/libexec/utah-install-packages \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
+    # The kernel cache base can carry older policy while the package
+    # transaction gets newer systemd through its split subpackages (#2308).
+    # Update the base policy from Hummingbird before rebuilding Utah's labels
+    # and adding Utah's local modules.
+    DNF="$(command -v dnf5 || command -v dnf)" && \
+    "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
+      selinux-policy selinux-policy-targeted && \
     IMAGE_FLAVOR=main /usr/local/libexec/utah-verify-rpm-contract \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
     /usr/local/libexec/utah-fix-home-labels && \
-    DNF="$(command -v dnf5 || command -v dnf)" && \
     "$DNF" clean all && rm -rf /var/cache/libdnf5 /var/cache/dnf && \
     rm -f /usr/lib/sysimage/libdnf5/transaction_history.sqlite \
           /usr/lib/sysimage/libdnf5/transaction_history.sqlite-shm \
