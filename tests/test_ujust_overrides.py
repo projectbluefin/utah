@@ -376,6 +376,15 @@ class UjustOverridesTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.calls(), f"devmode {action}\n")
 
+    def test_chairlift_covered_ide_and_font_recipes_removed(self):
+        distro = (ROOT / "system_files/shared/usr/share/ublue-os/just/90-distro.just").read_text()
+        devmode = (ROOT / "system_files/shared/usr/libexec/dakota-devmode").read_text()
+        self.assertNotIn("install-dev-ides", distro)
+        self.assertNotIn("install-dev-fonts", distro)
+        self.assertNotIn("dx-group", distro)
+        self.assertNotIn("zed-linux", distro)
+        self.assertNotIn("zed-linux", devmode)
+
 
 if __name__ == "__main__":
     unittest.main()
