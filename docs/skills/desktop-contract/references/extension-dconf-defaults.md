@@ -24,6 +24,10 @@ like they were written to orphan `@domain` paths. They were not: GSettings
 reads the schema `path`, and every shipped schema declares the short path the
 file already uses, so the file is correct.
 
+Every keyfile checked in under `system_files/shared/etc/dconf/db/distro.d/` must
+also be listed in `[gsettings].dconf_files`, or the in-image check would skip
+it; a unit test enforces this.
+
 Two guards enforce this invariant and fail closed if a keyfile is missing,
 unreadable, or empty (never relying on `configparser.read`, which silently
 ignores a missing file — #2261):
