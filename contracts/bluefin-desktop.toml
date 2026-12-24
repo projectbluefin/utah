@@ -663,9 +663,13 @@ dconf_files = [
 # module missing from the build cannot be added later.
 # utah_bootc_probe: dontaudit bootc's expected mac_admin probe from plain
 # services, two AVC denials every boot otherwise (#1198). Also dontaudit
-# systemd_nsresourced_t dac_read_search on its own domain (#1329).
+# systemd_nsresourced_t dac_read_search on its own domain (#1329) and
+# sshd_session_t searching the module store (#1979).
+# utah_coredumpd: allow systemd_coredump_t rw_dir_perms on
+# systemd_coredump_var_run_t:dir so systemd-coredumpd can bind
+# /run/systemd/coredumpd/kernel (#2308).
 [selinux]
-modules = ["utah_bootc_probe"]
+modules = ["utah_bootc_probe", "utah_coredumpd"]
 
 [services]
 enabled = [

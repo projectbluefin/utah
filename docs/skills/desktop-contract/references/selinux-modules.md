@@ -101,3 +101,35 @@ system, `iso/raw/raw_e2e.py` (Post-Testing E2E, `review_vm` and the
 candidate run) records every boot's SELinux denials, but fails only on denials
 from `bootc` or `chcon` and on `/boot`. A green run does not prove there were
 no others.
+
+## utah_coredumpd (#2308)
+
+systemd 263's `systemd-coredumpd.service` binds an `AF_UNIX` socket at
+`/run/systemd/coredumpd/kernel`. Upstream `fedora-selinux/selinux-policy`
+(`policy/modules/system/systemd.fc`, `systemd.te`) labels
+`/run/systemd/coredumpd(/.*)?` as `systemd_coredump_var_run_t` and grants
+`allow systemd_coredump_t systemd_coredump_var_run_t:sock_file manage_sock_file_perms;`,
+but omits the directory `rw_dir_perms` that `manage_sock_files_pattern` adds.
+Without directory write access, `bind()` fails with `EACCES`,
+`systemd-coredumpd.service` and `systemd-coredump-register.service` fail at
+boot, and the desktop testsuite's SELinux denial gate failed on all four
+flavors in Post-Testing E2E run 51224290782:
+
+```
+avc: denied { write } comm="systemd-coredum"
+     scontext=system_u:system_r:systemd_coredump_t:s0
+     tcontext=system_u:object_r:systemd_coredump_var_run_t:s0 tclass=dir
+```
+
+The module carries a single rule:
+`(allow systemd_coredump_t systemd_coredump_var_run_t (dir (add_name getattr ioctl lock open read remove_name search write)))`.
+
+- **allow, not dontaudit.** `systemd-coredumpd` cannot bind its socket without
+  directory write access; hiding the denial would leave core-dump collection
+  broken. It lives in its own module so `utah_bootc_probe.cil` remains
+  strictly `dontaudit`-only.
+- **Removal condition.** Drop `utah_coredumpd` once Hummingbird ships a
+  `selinux-policy-targeted` whose `systemd.te` switches `systemd_coredump_t`
+  on `systemd_coredump_var_run_t` to `manage_sock_files_pattern`.
+
+Pinned by `tests/test_selinux_coredumpd.py`.
