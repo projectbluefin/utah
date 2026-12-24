@@ -3,16 +3,17 @@
 The cadence is RFC'd in #336. What runs today:
 
 - Open pull requests against `main`, never `testing`. `sync-main-to-testing.yml`
-  resets `testing` to `main` on every push to `main` and again nightly on its
-  own `20 22 * * *` schedule. The `build` job dispatches `build.yml` only when
+  fast-forwards `testing` to `main` on every push to `main` and again nightly on
+  its own `20 22 * * *` schedule. The `build` job dispatches `build.yml` only when
   the commits the sync brought in touch an image path
   (`scripts/sync_needs_build.py`); nightly and manual runs always build. A push
   that touches only `README.md`, `docs/` (except `docs/agent/`), `site/`,
   `baselines/`, `tests/` or the installer track syncs `testing` without
   rebuilding the image (see
-  [kernel-and-build](kernel-and-build.md#sync-main-to-testing)). Because of
-  that reset, a commit merged straight into `testing` is
-  orphaned: #404 was lost this way and had to be re-landed. `build.yml` runs on
+  [kernel-and-build](kernel-and-build.md#sync-main-to-testing)). A
+  commit merged straight into `testing` makes the branches diverge. The sync
+  then refuses to force-reset and fails, which stops every new testing build
+  until someone resolves it. `build.yml` runs on
   every pull request and declares `push: branches: [testing]`, but that trigger
   is not how a `main` commit reaches the image tags: the sync pushes `testing`
   with the workflow's own `GITHUB_TOKEN`, and a `GITHUB_TOKEN` push starts no
@@ -21,8 +22,8 @@ The cadence is RFC'd in #336. What runs today:
   job returns, which is the path that actually produces the images.
 - `:testing` is the latest E2E-green commit, not the branch tip, and it only
   moves forward. The tags move in `post-testing-e2e.yml`, after every flavor's
-  `gnome-setup` install job (#1569) and the testsuite matrix
-  both pass (#1329), and only if the tested
+  `gnome-setup` install job (#1569), the testsuite matrix (#1329) and
+  `upgrade-lifecycle` pass, and only if the tested
   commit is the promoted commit or a descendant of it
   (`scripts/promotion-ratchet.py`; see `iso-e2e.md`). Merges to `main` while an
   E2E runs are safe and never block it: contribution is never paused to

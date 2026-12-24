@@ -260,7 +260,7 @@ contract and image-build CI run on its exact head instead of a contract-only
 dispatch. Hive review, required checks and the normal merge policy still
 govern landing, and no automated merge is enabled. Source metadata alone does
 not prove GNOME 51 runtime compatibility. Edit `.gitmodules` for source URL or branch changes; automation advances existing pins.
-Search Light was dropped: GNOME 51 removed `set_shader_source`, which its shader code calls, so it failed ISO tests. Only Dakota's extension set is enabled by default, and the installed set is Dakota's plus two recorded extras ([Dakota desktop defaults](desktop-contract/references/dakota-desktop-defaults.md)).
+Search Light was dropped: GNOME 51 removed `set_shader_source`, which its shader code calls, so it failed ISO tests. Only Dakota's extension set is enabled by default, and the installed set is Dakota's plus one extra ([Dakota desktop defaults](desktop-contract/references/dakota-desktop-defaults.md)).
 
 `scripts/verify-gnome-extensions.py` checks GNOME 51 support and provenance:
 
@@ -277,7 +277,6 @@ Search Light was dropped: GNOME 51 removed `set_shader_source`, which its shader
   `--record-provenance` (image) writes `/usr/share/utah/provenance.json`.
   See [Image provenance](containerfile.md#image-provenance).
 
-GSConnect's meson install skips `update_desktop_database`: Hummingbird and Utah lack `desktop-file-utils`.
 Extension schemas are global and common's overrides must resolve: see [extension schemas](desktop-contract/references/extension-schemas.md).
 
 Declaring GNOME 51 in `metadata.json` is necessary, not sufficient: the
@@ -285,15 +284,17 @@ GSConnect and Dash to Dock failures below passed the metadata check, built
 cleanly, and only showed up in a booted session's journal
 (`journalctl _UID=1000 | grep -i extension`). Blur needs a separate boot test.
 
-- **Blur my Shell** is pinned to upstream `master` (`8b30a8f5`), beyond v76;
-  it fixes popup first-open handling, modal blur, and excess allocation while
-  painting. Metadata declares GNOME 51, but boot testing is still required.
-- **GSConnect** tracks v74. v73 removed final
-  `GjsPrivate.DBusImplementation` subclassing that had stopped its daemon at
-  login; the build scans all sources for regressions. Upstream declares GNOME 51.
-- **Dash to Dock** tracks v110 on `master` (no EGO branch past v106); v106's
-  removed `pointerWatcher.js` import was replaced by `Meta.CursorTracker` on
-  Wayland; X11 keeps a guarded dynamic `PointerWatcher` import.
+The weekly updater moves these pins, so read the current version from the
+submodule; what to watch for stays the same:
+
+- **Blur my Shell** fixes popup first-open handling, modal blur and painting
+  allocation on upstream `master`, and still needs a boot test on each bump.
+- **GSConnect** v73 removed the final `GjsPrivate.DBusImplementation`
+  subclassing that had stopped its daemon at login; the build scans all
+  sources for regressions.
+- **Dash to Dock** tracks `master` (no EGO branch past v106). v106's removed
+  `pointerWatcher.js` import was replaced by `Meta.CursorTracker` on Wayland;
+  X11 keeps a guarded dynamic `PointerWatcher` import.
 
 `tests/test_gnome_extensions.py` checks the GSConnect and Dash to Dock pinned
 sources. On a booted VM, copy the changed tree under `bootc usr-overlay`,
@@ -304,16 +305,15 @@ budget; see [extension startup states](ci-workflows/references/iso-e2e.md#extens
 For a persistent failure, query `org.gnome.Shell.Extensions.GetExtensionErrors`
 with `gdbus call --session --dest org.gnome.Shell.Extensions --object-path
 /org/gnome/Shell/Extensions --method` and the UUID (#969); the LUKS test
-prints this diagnostic because the journal can miss it. SSH probes must
-set `XDG_RUNTIME_DIR=/run/user/<uid>`
-and `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus`, because SSH does
-not inherit the graphical session's D-Bus environment. Extension dconf
-defaults in `08-dakota-extension-defaults` use short schema paths, never the
-UUID folder name, and GNOME applies a dconf key only when a shipped schema
-declares that path. The guard in
-[`references/extension-dconf-defaults.md`](references/extension-dconf-defaults.md)
-(`tests/test_dakota_extension_defaults.py`) asserts every section header matches
-a `path=` the extensions ship; it skips when the submodules are not checked out.
+prints this diagnostic because the journal can miss it. SSH probes must set
+`XDG_RUNTIME_DIR=/run/user/<uid>` and
+`DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus` (SSH omits the
+session bus). Extension dconf defaults (`08-dakota-extension-defaults` from
+`dakota-config-custom-command-menu-dconf`, and `04-bluefin-custom-command-menu`)
+use short schema paths, never UUIDs; GNOME applies keys only when a schema
+declares that `path=`. `[gsettings].dconf_files` checks installed files
+in-image and `tests/test_dakota_extension_defaults.py` checks repo keyfiles and
+contract wiring ([extension dconf defaults](desktop-contract/references/extension-dconf-defaults.md)).
 
 ## The OS logo is an os-release key
 
@@ -329,22 +329,9 @@ the key and the files. To check without a build: `bootc usr-overlay`, append the
 ## The GDM greeter logo is Bluefin, not Fedora (#378)
 
 Without an `org.gnome.login-screen.logo` override, GDM shows the schema
-default — `/usr/share/pixmaps/fedora-gdm-logo.png`, shipped by
-`fedora-logos`. The greeter on every installed Utah therefore opened with
-the Fedora wordmark.
-
-A first attempt at the fix was a pixmap overlay: `common` already ships a
-Bluefin-branded `system_files/bluefin/usr/share/pixmaps/fedora-gdm-logo.png`,
-and Utah copies `common`'s full `system_files/bluefin/` tree into the
-image at `Containerfile:118` (`cp -a /tmp/utah-bluefin/. /`). That overlay
-would have replaced the Fedora wordmark without any dconf change. It is
-not effective in practice, however: `utah-install-packages` runs
-afterwards at `Containerfile:148-150`, and `baselines/utah/rpms.tsv` shows
-`fedora-logos 42.0.1-6.hum1` in the image — the package reinstalls its
-own `/usr/share/pixmaps/fedora-*.png` (GDM logo, plymouth logo,
-about-dialog logo, system-logo-white), clobbering every overlaid
-`pixmaps/fedora-*` file. The root-cause ticket is #398; this fix uses a
-second mechanism, not the pixmap overlay.
+default, `/usr/share/pixmaps/fedora-gdm-logo.png`. Do not overlay that path:
+`scripts/install-packages.py` erases every pixmap a logos RPM owns after the
+overlay lands. Utah uses its own file name and a dconf key instead.
 
 GDM uses its own dconf profile (`/etc/dconf/profile/gdm`, provided by the
 gdm RPM). Utah ships a single keyfile,
@@ -384,13 +371,12 @@ build.
 
 ## Services and login defaults
 
-Hummingbird defaults to a server preset and disables unlisted services, so
-the desktop policy is applied explicitly. `scripts/configure-services.sh`
-mirrors bluefin-lts's `40-services.sh`: it applies the desktop presets,
-enables GDM, firmware updates, Tailscale, uupd, user setup and resolved, keeps kanata opt-in,
-configures authselect, and removes the extension build toolchain before
-cleanup. Lid/sleep stay at logind defaults; Dakota-copied sysctl, WirePlumber
-and polkit defaults: [Dakota system defaults](desktop-contract/references/dakota-system-defaults.md).
+Presets decide which system units run; `scripts/configure-services.sh` applies
+them with `systemctl preset-all` and enables only user units by hand. See
+[Dakota services](desktop-contract/references/dakota-services.md) for which preset file
+a unit belongs in. kanata stays opt-in. Lid/sleep stay at logind defaults;
+Dakota-copied sysctl, WirePlumber and polkit defaults:
+[Dakota system defaults](desktop-contract/references/dakota-system-defaults.md).
 
 Hummingbird's base does not include `systemd-resolved` by default; it is listed
 under `[services]` in `packages/utah.toml` and configured in
@@ -415,35 +401,13 @@ launching still need runtime verification on the relevant network/hardware.
 
 ### The serial getty is masked (#103)
 
-Two Hummingbird defaults compose into a desktop bug. The base declares the
-serial console as a kernel argument in `/usr/lib/bootc/kargs.d/00-base.toml`
-(`console=ttyS0,115200n8`), and systemd-getty-generator instantiates
-`serial-getty@ttyS0.service` for every serial `console=` on the cmdline. On
-hardware with no serial port the agetty dies on EIO and respawns roughly every
-ten seconds for the whole session — 197 journal entries in one boot on the
-ThinkPad X230 that filed it, and a pointless wakeup each time on battery.
-Bluefin carries neither half, which is why it is silent.
-
-The karg cannot be withdrawn from this repository. bootc's `kargs.d` is
-additive only, and removing an argument the base image declared there is
-documented undefined behavior — so Utah pins the outcome instead of the cause
-and masks the unit from both directions the repo already uses:
-
-- `scripts/configure-services.sh` runs `systemctl mask serial-getty@ttyS0.service`
-  and writes the `/usr/lib/systemd/system/serial-getty@ttyS0.service` → `/dev/null`
-  symlink, the same `/etc` + `/usr/lib` pair the update timer uses so a
-  cross-vendor 3-way merge cannot resurrect it.
-- `85-utah-desktop.preset` carries `disable serial-getty@ttyS0.service`.
-  Presets are read in lexicographic order and the first match wins, so 85-*
-  outranks the base's `90-systemd.preset`.
-- `[services].masked` in `contracts/bluefin-desktop.toml` lists the unit, so
-  the in-image verifier fails the build if the mask is dropped.
-
-The mask names the instance, not `serial-getty@.service`: `ttyS0` is the port
-the base names, and a genuinely attached serial device on another port still
-gets its login. A mask is also the only lever that works here — the generator's
-`getty.target.wants` symlink is created in `/run` at boot, so it cannot be
-deleted at build time, and a preset entry alone would not stop it.
+Hummingbird's `console=ttyS0` karg makes systemd-getty-generator start
+`serial-getty@ttyS0.service`, which respawns every ten seconds on hardware
+without a serial port. bootc's `kargs.d` is additive only, so Utah cannot
+withdraw the karg and masks the unit instead. A preset line alone would not
+stop it, because the generator creates the symlink in `/run` at boot. Keep the
+mask on the `ttyS0` instance, so a serial device on another port still gets a
+login. `scripts/configure-services.sh` has the full reasoning.
 
 ### The newly added network daemons are held disabled (#869)
 
@@ -461,39 +425,14 @@ preset line and the contract entry.
 
 ### The fwupd-refresh unit pins a static user (#385)
 
-Hummingbird builds fwupd with `-Dsystemd_unit_user=""`, which expands the `@user@` template in `data/motd/fwupd-refresh.service.in` to `DynamicUser=yes`. Combined with the unit's `CacheDirectory=fwupdmgr`, every boot triggers systemd's pre-existing-public → `/var/cache/private/fwupdmgr` migration; in this bootc image the rename returns `EACCES` (a policy denial on `/var/cache`, not a plain-ownership problem), the unit exits 1, and firmware metadata never refreshes.
-
-The fix pins the unit to a static user so the migration code never runs.
-Both halves must land together — the drop-in alone leaves the service with no
-user, and the sysusers fragment alone leaves the unit running as a dynamic
-user and still failing:
-
-- `system_files/shared/usr/lib/systemd/system/fwupd-refresh.service.d/10-utah-fwupd-refresh-user.conf`
-  sets `User=fwupd-refresh` / `Group=fwupd-refresh` / `DynamicUser=no`,
-  plus the hardening directives that `DynamicUser=yes` would have implied
-  (`NoNewPrivileges=yes`, `PrivateTmp=yes`, `RemoveIPC=yes`,
-  `RestrictSUIDSGID=yes`, `ProtectSystem=strict`). `DynamicUser=no` is the
-  load-bearing directive: systemd's `exec_directory_is_private()`
-  (`src/core/execute.c`) gates the pre-existing-public → `/var/cache/private`
-  migration on `context->dynamic_user` alone, not on whether `User=` is set,
-  so without it the migration still fires and the unit still fails the same
-  way. `User=` + `DynamicUser=yes` is a documented legal combination
-  (`systemd.exec(5)`), but it is not the combination we want here. The user
-  name `fwupd-refresh` is load-bearing: upstream
-  `policy/org.freedesktop.fwupd.rules` grants `refresh-remote` /
-  `get-remotes` to `subject.user == "fwupd-refresh"` unconditionally, so
-  renaming the user would break refresh at the polkit layer.
-- `system_files/shared/usr/lib/sysusers.d/utah-fwupd-refresh.conf` allocates
-  the user with auto-allocated UID/GID. systemd-sysusers runs from
-  `systemd-sysusers.service` before `local-fs.target`, so by the time
-  `fwupd-refresh.timer` fires the user exists. `sysusers.d(5)` defaults
-  `HOME` to `/` when the HOME field is omitted.
-
-The daemon (`fwupd.service`) is unaffected: it runs as root with no
-`DynamicUser=` and uses `CacheDirectory=fwupd`, so its cache lives under
-`/var/cache/fwupd` directly with no dynamic-user migration path. Firmware
-flashing still goes through the daemon, which keeps its existing root
-lifecycle. The pairing is asserted by `FwupdRefreshDropInTests` in `tests/test_desktop_contract_service_edits.py`.
+Hummingbird's fwupd runs `fwupd-refresh.service` with `DynamicUser=yes`, whose
+cache migration fails with `EACCES` on every boot. Utah pins a static user in
+two files, which must land together: the drop-in
+`fwupd-refresh.service.d/10-utah-fwupd-refresh-user.conf` (its header has the
+full reasoning) and `sysusers.d/utah-fwupd-refresh.conf`. Keep
+`DynamicUser=no`, since setting `User=` alone does not stop the migration, and
+keep the name `fwupd-refresh`, since upstream's polkit rules grant refresh to
+that user. `FwupdRefreshDropInTests` asserts the pairing.
 
 ## Verification
 

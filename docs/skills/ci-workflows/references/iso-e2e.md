@@ -33,8 +33,10 @@ live-capable layer and the raw medium, bakes the Flatpaks, shrinks it, and
 recovery key, first boot (TPM2 unlock, branded Plymouth), gnome-initial-setup,
 the desktop and `bootc status`, then `bootc switch` to an earlier
 `testing-<date>-<sha>` digest (recovery-key unlock without the TPM) and
-`bootc rollback`. Every stage leaves a screenshot. SELinux stays enforcing;
-failed units and denials fail a boot. The medium and disks carry test
+`bootc rollback`. Every stage leaves a screenshot. Each boot's SELinux
+mode, failed units and denials go into `results.json`, but only some of them
+fail the run: contract `[services]` units, denials on `/boot` and from the
+bootc probe. A green run does not prove there were no others. The medium and disks carry test
 credentials and are never uploaded. Details:
 [image-installer](../../local-testing/references/image-installer.md).
 
@@ -82,7 +84,7 @@ add one only with a run that shows the flake.
 
 Every network step in the workflow (checkout, apt, GHCR login and pulls)
 carries its own `timeout-minutes`, so a wedged mirror or registry fails as a
-named step instead of holding the job to its 180-240 minute timeout. apt has
+named step instead of holding the job to its own long timeout. apt has
 taken up to 31 minutes on these runners and still succeeded (job
 135107979619), so apt steps get 40; checkout gets 10 and pulls 20.
 `tests/test_e2e_workflow_limits.py` fails a network step without one.
@@ -112,10 +114,9 @@ tip. `promote-to-testing` runs `scripts/promotion-ratchet.py`, in order:
    newer rebuild -> `refuse` with a `::warning` (out-of-order completion is
    expected, the run stays green and the evidence is kept); a commit that is
    neither an ancestor nor a descendant of the one `:testing` points at is a
-   divergence -- under testing -> squash -> main -> force-reset the commit
-   behind :testing is routinely squashed out of history (a squashed fix-up, a
-   rebase that dropped the commit the image was built from, projectbluefin/utah#1033),
-   so it can no longer be verified against. Only the newer side may win: if
+   divergence: the commit behind `:testing` is no longer in `main`'s history
+   (projectbluefin/utah#1033), so it can no longer be verified against. The sync
+   now refuses to force-reset, so this should be rare. Only the newer side may win: if
    the tested commit is strictly newer than the ghost, `:testing` is
    re-baselined forward to it with a `::warning`; if the tested commit is
    off-line and no newer, it refuses as an out-of-order completion; an image
@@ -157,22 +158,6 @@ only the dated tag (`publish_stream_tag: "false"`). The recording and tag steps
 run only from `main`: the release gate trusts these statuses, and a dispatch
 from another ref would run that branch's copy of this file. It still tests; it
 cannot publish evidence or move a tag.
-
-**Ghost baseline.** Under `testing` -> squash -> `main` -> force-reset, the
-commit behind a published `:testing` image is routinely squashed out of
-`main`'s history (a squashed fix-up, a rebase that dropped the commit the image
-was built from, projectbluefin/utah#1033). A `:testing` commit that is neither
-an ancestor nor a descendant of the tested commit -- GitHub `compare` reports
-`diverged` -- is exactly that squashed-away line, and the old logic refused such
-a promotion forever, freezing `:testing` on a commit the graph can no longer
-name. The ratchet now orders the two commits by committer date and lets only the
-newer side win: if the tested commit is strictly newer than the ghost, it is
-re-baselined forward to it (the latest E2E-green commit) with a `::warning`, so
-nothing moves off the verified line; if the tested commit is off-line and no
-newer -- a late out-of-order completion or an old build replayed by hand -- it
-refuses with a `::warning` and leaves the tags as they are. The `behind` case
-(the tested commit is a strict ancestor of what `:testing` points at) is refused
-first, so a re-baseline never moves a flavor backwards.
 
 **Recovery.** If `:testing` ever points at an image whose label cannot be
 read, every promotion fails closed until a maintainer retags `:testing` to a

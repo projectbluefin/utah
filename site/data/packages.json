@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20",
+  "generated_at": "2026-12-22",
   "generator": "scripts/generate-site-data.py",
   "groups": [
     {
@@ -468,7 +468,9 @@
         "flatpak",
         "fwupd",
         "nss-mdns",
-        "systemd-boot-unsigned",
+        "systemd-boot",
+        "systemd-boot-unsigned-x64",
+        "systemd-imds",
         "systemd-resolved",
         "tailscale"
       ],
@@ -490,7 +492,7 @@
     }
   ],
   "totals": {
-    "installed": 433,
+    "installed": 435,
     "unavailable": 4
   },
   "unavailable": [

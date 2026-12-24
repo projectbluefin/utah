@@ -1,156 +1,115 @@
-# Utah — Agent Operating Contract
+# Utah: guide for agents
 
 Utah composes [Bluefin](https://projectbluefin.io) on the Fedora Hummingbird
 `os-minimal` base. Its parity target is
-[Dakota](https://github.com/projectbluefin/dakota) (`ghcr.io/projectbluefin/dakota:testing`,
-Bluefin on GNOME OS): `baselines/GAP.md` measures what Dakota ships that Utah
-lacks, and structural differences are tracked under #1236. Experimental
-pre-alpha: it has a build, not users, and nothing is ready for real machines.
-It publishes `:testing` container images, a gnome-setup install medium
-(`utah-installer-latest.raw.xz`) built monthly from `:stable` by
-`projectbluefin/dakota-iso`, and a rolling `:stable` tag that
-`execute-release.yml` releases once the release gate passes: on a promotion
-merge, a manual run, or the daily 06:00 UTC check whenever `:testing` has
-moved on, with no minimum age and no human step (#336; see
-`docs/skills/ci-workflows/references/release-cadence.md`).
+[Dakota](https://github.com/projectbluefin/dakota) (Bluefin on GNOME OS):
+`baselines/GAP.md` lists what Dakota ships that Utah lacks, and #1236 tracks
+the structural differences. Utah is pre-alpha: it has a build, not users.
 
-## Read order
+It publishes `:testing` images, a monthly gnome-setup install medium, and a
+rolling `:stable` tag. **`:stable` is released without a human step** once the
+release gate passes, daily or on a promotion merge, so whatever merges to
+`main` can reach it
+([release cadence](docs/skills/ci-workflows/references/release-cadence.md)).
 
-1. This file — repo rules, build commands, and boundaries.
-2. [`docs/SKILL.md`](docs/SKILL.md) — task → source router.
-   `docs/skills/index.json` / `docs/skills/index.md` are the generated catalog
-   of the skills it routes to.
-3. [`projectbluefin/common`](https://github.com/projectbluefin/common)
-   `AGENTS.md` and `docs/skills/factory-onboarding.md` — the shared-contract
-   sidecar. Factory-wide rules; never overrides this repository's local
-   authority.
+[`docs/SKILL.md`](docs/SKILL.md) maps each task to the page that covers it.
+Read that page before changing its area. Rules shared by all Bluefin
+repositories are in
+[common's `AGENTS.md`](https://github.com/projectbluefin/common/blob/main/AGENTS.md);
+where they differ, this file wins.
 
-## Build, test, and lint
+## Commands
 
 ```bash
-just check                            # full static validation (run before every commit)
-just baselines                        # re-measure Dakota vs Utah, rewrite baselines/GAP.md (podman, gh)
-just check-repos                      # release names, Common Flatpak list, and package resolution (network)
-just build-ghcr utah testing main     # local image build -> localhost/utah:testing
+just check                            # static validation and unit tests; CI's first gate
+just check-repos                      # package resolution against the pinned repositories (network, podman)
+just build-ghcr utah testing main     # local image -> localhost/utah:testing (needs cosign)
 just check-desktop-contract           # in-image verifiers against a built image
-just generate-bootable-image testing  # bootc install to-disk -> output/bootable.raw
-just boot-vm                          # QEMU/noVNC; confirm GDM + GNOME Shell render
-sudo just medium testing              # gnome-setup install medium -> output/medium.raw (docs/skills/local-testing.md)
+just generate-bootable-image testing  # -> output/bootable.raw
+just boot-vm                          # QEMU with noVNC; look for GDM and GNOME Shell
+sudo just medium testing              # install medium -> output/medium.raw
+just baselines                        # re-measure Dakota against Utah, rewrite baselines/GAP.md
 ```
 
-`just check` is the gate CI runs first; a change that fails it fails the whole
-matrix. It needs the GNOME extension submodules initialized
-(`git submodule update --init --recursive`) or the extension contract check
-fails with missing `metadata.json` errors. It also runs the skill catalog
-checks (`scripts/check-skill-frontmatter.sh`, `scripts/check-skill-index.sh`,
-`python3 scripts/generate_skill_index.py --check`). Run `just check` and
-`pre-commit run --all-files` before every commit.
+While you work, run the tests for what you changed
+(`python3 -m unittest tests.test_<name>`). Run `just check`, and
+`pre-commit run` on your staged changes, once before you commit: CI does not run
+pre-commit. A change to the image is only proven by a build, and a change to
+boot, login or the desktop only by a VM; say which of these you did.
 
-## Invariants — do not break
+Two traps:
 
-- **`packages/base.toml` is Utah's own base manifest.** It was frozen from
-  `projectbluefin/bluefin` `build_files/packages/base.toml` and is edited by
-  hand; nothing syncs it from Bluefin classic. Dakota is the only parity
-  target: every item in `baselines/GAP.md` needs an entry in
-  `baselines/triage.toml` (`just check`), and adds or removes follow from it.
-- **Utah's overlay lives in `packages/utah.toml`** (`[gnome]`, `[parity]`,
-  `[build]`, `[unavailable]`). Every `[unavailable]` entry MUST carry a
-  tracking issue. A missing contract package is a build failure, never a
-  silent skip.
-- **`config/flavors.json` is the single source of the flavor set.** No
-  workflow or Justfile recipe may name `utah-nvidia` or `utah-gaming`
-  literally — `just check` fails on it. Retire a flavor by moving it under
-  `retired` with the reason.
-- **Containerfile ARG digests are pinned** (`BASE_IMAGE`, `PACKAGE_IMAGE_SHA`,
-  `COMMON_IMAGE_SHA`, `BREW_IMAGE_SHA`, `WALLPAPERS_IMAGE_SHA`,
-  `ARTWORK_BUILDER_IMAGE`). Do not bump them by hand unless the task is exactly
-  that. All six pins are Renovate-managed. `ARTWORK_BUILDER_IMAGE` is a signed
-  Red Hat Hardened Images builder (`registry.access.redhat.com/hi/`); CI
-  verifies it with `just verify-rhhi-signatures`. Utah's regex managers discover
-  `COMMON_IMAGE_SHA` independently and group `PACKAGE_IMAGE_SHA` with the
-  repository's `# factory-pin:` stamp as one Docker digest update, preserving
-  the package ARG indirection and local image override. `Containerfile` and
-  `Containerfile.kernel` must share the same `BASE_IMAGE` line; `just check`
-  asserts it. A `PACKAGE_IMAGE_SHA` bump must also move the `# factory-pin:`
-  stamp in `packages/utah-packages.repo` — the stamp is the transaction's
-  layer-cache key, the ARG alone does not bust it (#371).
-- **Artwork comes from `projectbluefin/artwork`, pinned.** Wallpapers come from
-  the `bluefin-wallpapers-gnome` image (`WALLPAPERS_IMAGE_SHA`, above) and
-  overlay Common's copy. The installer mascot, the GDM greeter logo source and
-  the command-menu icon are fetched at the one commit in `config/artwork.lock`
-  and verified against its sha256 by `scripts/fetch-artwork.sh`. That lock is
-  moved by hand, commit and checksums together: Renovate cannot recompute the
-  checksums. Do not commit art blobs for these paths.
-- **Layer discipline.** Read the comment block at the top of `Containerfile`
-  before editing it: sources arrive in as few COPYs as origins allow, small
-  RUN steps fold into neighbours, and per-image ARGs are declared late because
-  an ARG is part of the cache key of every layer below it.
-- **The kernel cache tag** is a hash of `Containerfile.kernel` (whole file),
-  `scripts/install-fedora-kernel.sh`, `scripts/install-ogc-kernel.sh`,
-  `scripts/install-nvidia.sh`, `packages/kernel-patches/*.patch`, the two repo
-  files and the two RPM keys (`scripts/kernel-cache-tag.sh`). Any edit to
-  those files — comments included — forces a cache rebuild of a couple of
-  hours. That is deliberate; just know it before you touch them.
-- **Every flavor builds on the kernel cache image**, `main` included: its
-  distribution kernel is Fedora's rebuilt with the btrfs fs-verity fix, a
-  temporary measure (`docs/skills/kernel-cache.md`). The Containerfile fails a
-  build on the pristine Hummingbird base.
-- **Build-time Utah scripts install as `/usr/local/libexec/utah-*`** via one
-  staged COPY and a rename loop in the Containerfile. Runtime helpers install
-  under `/usr/libexec/` because cleanup removes `/var/usrlocal`.
-- **`ENABLE_SSHD=1` is local-diagnostic only.** Never in a published image.
-- **Fedora repositories are never enabled at runtime.** Packages come from the
-  pinned `utah-packages` OCI repository and Hummingbird's own repository.
+- `generate-bootable-image` installs root's copy of `localhost/utah:testing`
+  when there is one, even if your rootless build is newer. Remove it first with
+  `sudo podman rmi localhost/utah:testing`.
+- `just build-local` turns SSH on (`ENABLE_SSHD=1`). That is for diagnosis; a
+  published image must never have it.
 
-## What agents must not touch
+## Rules the code does not explain
 
-- Any `ublue-os/*` repository — read-only, no writes of any kind.
-- GNOME Shell extension submodules under
-  `system_files/shared/usr/share/gnome-shell/extensions/` — vendored, managed
-  through `.gitmodules` pins.
+Packages:
 
-## PR rules
+- `packages/base.toml` is Utah's own list. It began as a copy of Bluefin
+  classic's and is not synced from it. `packages/utah.toml` holds everything
+  added or replaced on top.
+- Every item in `baselines/GAP.md` needs an entry in `baselines/triage.toml`,
+  and every `[unavailable]` package needs a tracking issue. A missing package
+  fails the build on purpose, so do not work around it by skipping the name.
+- Fedora repositories are never enabled in the image. Packages come from the
+  pinned `utah-packages` image and Hummingbird, because a Fedora build can
+  silently replace the one Utah tests.
 
-- Conventional Commits title (`feat:`, `fix:`, `docs:`, `ci:`, `chore:`).
-- One logical change per PR; run `just check` before every commit.
-- AI-authored commits include both attribution trailers:
-  ```
-  Assisted-by: <Model> via GitHub Copilot
-  Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-  ```
-- Ask before opening PRs autonomously; prepare the branch and diff first.
+Pins:
 
-## Self-Improvement
+- Renovate moves the image digests in `Containerfile`. Leave them alone unless
+  the pin is the task.
+- `PACKAGE_IMAGE_SHA` and the `# factory-pin:` line in
+  `packages/utah-packages.repo` move together. So do the `BASE_IMAGE` lines in
+  `Containerfile` and `Containerfile.kernel`: otherwise the NVIDIA module is
+  built for a kernel the image does not boot.
+- `config/artwork.lock` is moved by hand, commit and checksums together, since
+  Renovate cannot compute the checksums. Do not commit the artwork itself.
 
-Every session: ship the work AND update the relevant skill file in
-`docs/skills/`. Same PR. Not a follow-up.
+Build:
 
-`docs/SKILL.md` (the router) and `docs/skills/index.json` (the generated
-catalog) are canonical. When skills change — added, removed, or front-matter
-edited — regenerate the catalog with
-`python3 scripts/generate_skill_index.py --write`; `just check` and pre-commit
-fail on a stale catalog.
+- The files hashed by `scripts/kernel-cache-tag.sh` cost a kernel rebuild of a
+  couple of hours on any edit, comments included. Batch changes to them.
+- `config/flavors.json` is the only list of flavors. Workflows and recipes read
+  it through `scripts/flavors.py`. To retire a flavor, move it under `retired`
+  with the reason.
+- Every flavor builds on the kernel cache image, `main` included. The patched
+  Fedora kernel in it is temporary and due for removal
+  ([kernel cache](docs/skills/kernel-cache.md)).
+- Build-time scripts install as `/usr/local/libexec/utah-*`. Helpers needed at
+  runtime go in `/usr/libexec/`, because cleanup removes `/var/usrlocal`, which
+  `/usr/local` points to.
+- Read the "Layer discipline" comment in `Containerfile` before editing it.
 
-Banned:
-- No changelog files. Delete `IMPROVEMENTS.md`, `CHANGELOG.md`, `SESSION.md`
-  if found.
-- No session notes committed to the repo (`NOTES.md`, `PLAN.md`, `TODO.md`).
-- No "append here" docs. Route to `docs/skills/` instead.
+Off limits:
 
-Before marking work done:
-- [ ] Discovered a workaround, pattern, or convention?
-- [ ] Skill file updated (or created)?
-- [ ] Committed in this same PR?
+- `ublue-os/*` repositories are read-only: no issues, comments, pull requests
+  or pushes.
+- The GNOME Shell extensions under
+  `system_files/shared/usr/share/gnome-shell/extensions/` are submodules of
+  other projects. Do not edit their files; pins move through
+  `update-gnome-extensions.yml`.
 
-## Installed agent guidance
+## Pull requests
 
-Running images ship a separate, device-focused entry point at
-`/usr/share/utah/agent/AGENTS.md`, sourced from `docs/agent/`. See the
-[diagnosis skill](docs/skills/diagnosis.md) for its catalog and maintenance gate.
+- Prepare the branch and show the diff, then ask before opening a pull request,
+  unless you were already told to open it.
+- One logical change each, with a Conventional Commits title (`feat:`, `fix:`,
+  `docs:`, `ci:`, `chore:`).
+- Say in the commit which tool wrote it: `Assisted-by: <model> via <tool>`, plus
+  that tool's own `Co-authored-by` line if it has one.
+- Correct any page your change makes wrong, in the same pull request. Write down
+  something new only if the next person could not learn it from the code, the
+  tests or CI ([when to write a skill](docs/skills/skill-improvement.md)).
+- No changelogs, plans or session notes in the repository. The history is in git
+  and the issues.
+- After changing the front matter of a page in `docs/skills/`, run
+  `python3 scripts/generate_skill_index.py --write`. It rebuilds the catalog and
+  the `.claude/skills/` pointers that let Claude Code find the pages.
 
-## See also
-
-- [`README.md`](README.md) — user-facing overview and honest gap list.
-- [`docs/building.md`](docs/building.md) — the contributor build quickstart.
-- [`docs/skills/`](docs/skills/) — the canonical deep documentation, plus the
-  generated catalog (`index.json` / `index.md`).
+Running images ship a separate guide for agents on the machine, built from
+`docs/agent/`; see [diagnosis](docs/skills/diagnosis.md).

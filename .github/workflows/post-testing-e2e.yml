@@ -201,7 +201,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.resolve.outputs.suites) }}
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@9c4b9c2540b4edcd848d916be461f5c79045a60f # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@3e819ae73f6f3f6f040fb771aba97f9ef8caca90 # v1
     with:
       image: ${{ fromJSON(needs.resolve.outputs.digests)[matrix.image] }}
       compose_image: false
@@ -209,7 +209,7 @@ jobs:
       test_repository: projectbluefin/testsuite
       # The tests checked out must be the commit the e2e.yml above comes from,
       # or workflow and tests drift apart (#946). Renovate bumps both together.
-      test_ref: 9c4b9c2540b4edcd848d916be461f5c79045a60f # v1
+      test_ref: 3e819ae73f6f3f6f040fb771aba97f9ef8caca90 # v1
 
   # :testing is a ratchet over commits, not a mirror of the branch tip. The
   # tested digests become :testing when their commit is the promoted commit or
@@ -369,7 +369,7 @@ jobs:
       - name: Get repository-scoped mergeraptor token
         if: github.repository_owner == 'projectbluefin' && github.ref == 'refs/heads/main'
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           client-id: ${{ secrets.MERGERAPTOR_APP_ID }}
           private-key: ${{ secrets.MERGERAPTOR_PRIVATE_KEY }}
