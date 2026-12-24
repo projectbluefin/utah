@@ -130,7 +130,7 @@ shadow = { status = "waived", reason = "faillog; pam_faillock replaced it and fa
 # Server, legacy and network-administration pieces a desktop does not run.
 audit = { status = "waived", reason = "audispd remote and syslog plugins (audispd-plugins); server log forwarding, not a desktop feature" }
 avahi = { status = "waived", reason = "avahi-autoipd and avahi-dnsconfd; NetworkManager handles link-local addressing and DNS" }
-bootc = { status = "waived", reason = "bootc-integration-tests and system-reinstall-bootc; test and package-mode conversion tooling, not used on an installed image" }
+bootc = { status = "waived", reason = "system-reinstall-bootc: package-mode conversion tooling, not used on an installed image" }
 cups = { status = "waived", reason = "cups-lpd (LPD server), cups-printerapp (printer-application developer tools) and system-config-printer's launcher; GNOME Settings is the printer UI" }
 cyrus-sasl = { status = "waived", reason = "saslauthd server and SASL test tools; server-side" }
 e2fsprogs = { status = "waived", reason = "e2scrub needs LVM snapshots; compile_et and mk_cmds are developer toolchain (#1263)" }
