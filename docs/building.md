@@ -42,6 +42,9 @@ The image is tagged `localhost/utah:testing`. `generate-bootable-image` uses
 `bootc install to-disk` to create `output/bootable.raw`; `boot-vm` runs that disk
 with `ghcr.io/qemus/qemu` and serves the graphical console at the printed URL.
 Confirm that GDM starts and the GNOME Shell desktop renders in the web console.
+After a rebuild, remove root's older copy first (`sudo podman rmi
+localhost/utah:testing`): when root's storage already has that tag,
+`generate-bootable-image` installs it and ignores your new rootless build.
 Override `BASE_DIR`, `VM_RAM`, or `VM_CPUS` when needed. `boot-vm` prints the
 noVNC and SSH ports; SSH is available only when the image was built with
 `ENABLE_SSHD=1`. The generated local disk carries `utah.local`, which skips

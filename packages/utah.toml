@@ -65,9 +65,7 @@ packages = [
     "gvfs-mtp",
     "gvfs-afc",
     "gvfs-gphoto2",
-    # First-boot account setup, as on Bluefin and Dakota (#261). The
-    # installer's user step stays until an install is verified to boot into
-    # it; tests/test_installer_recipe.py allows dropping it after that.
+    # First-boot account setup, as on Bluefin and Dakota (#261).
     "gnome-initial-setup",
     # GNOME apps and integration from the factory (#263, #391). Flatpak-first:
     # gnome-system-monitor is deliberately absent because Mission Center is
@@ -118,7 +116,7 @@ libadwaita = "1"
 # Packages Bluefin's image carries without naming them in its base.toml, because
 # Fedora's Silverblue base supplies them, and which Hummingbird's repository
 # has but its server-shaped bootable base leaves out. Measured, not guessed:
-# the image-level parity report (#117, scripts/check-image-parity.py) listed
+# the image-level parity report (#117) listed
 # 277 such names against public-hummingbird-x86_64-rpms. CI's "Check package
 # availability" step resolves the real transaction against the pinned images,
 # and is the gate on every name here; a first-level Requires check is not
@@ -193,8 +191,10 @@ packages = [
     "ostree",
     "ostree-libs",
     # Explicitly install the published FFmpeg runtime closure and assert its
-    # factory identity below (#12). These are still the curated -free builds:
-    # keep OpenH264 until the factory publishes native H.264/HEVC decoders.
+    # factory identity below (#12). The factory builds it with every native
+    # encoder and decoder, as Dakota does (utah-packages#1448), so H.264 and
+    # HEVC decode natively through gst-libav and Utah no longer requests OpenH264.
+    # The packages keep their -free names until the factory renames them.
     "ffmpeg-free",
     "libavcodec-free",
     "libavdevice-free",
@@ -203,12 +203,8 @@ packages = [
     "libavutil-free",
     "libswresample-free",
     "libswscale-free",
-    # Playlist parsing and software H.264 decoding now have their dependency
-    # closures in the pinned factory (#383). Request the real codec explicitly
-    # so a noopenh264 compatibility library cannot satisfy the plugin alone.
+    # Playlist parsing has its dependency closure in the pinned factory (#383).
     "totem-pl-parser",
-    "gstreamer1-plugin-openh264",
-    "openh264",
     # Dakota runtime libraries intentionally skipped (#1264): c-ares is only a
     # build dependency of packages Utah does not ship, libbluray and libpaper
     # support is disabled in Utah's gvfs/FFmpeg and Ghostscript builds, and
@@ -314,8 +310,7 @@ packages = [
     "cups-ipptool",
     # Full driverless stack (#390): filters and the cups-browsed daemon from
     # the factory. cups-browsed.service is installed but not enabled, matching
-    # Fedora's preset; hplip/sane stay out until the factory builds them
-    # (utah-packages#308).
+    # Fedora's preset.
     "cups-browsed",
     "cups-filters",
     "ghostscript",
@@ -332,11 +327,7 @@ packages = [
     # utah-packages#311 is the source. Tracked by #451.
     "nvtop",
     # Base-image parity measured from the published Bluefin image rather than
-    # its manifest (baselines/GAP.md, #263). Bluefin inherits all of these from
-    # Silverblue; each resolves today against Hummingbird and the pinned
-    # factory image. Printing (cups), ModemManager, iPhone tools, sensors,
-    # poppler-utils and vim need dependencies the factory has not published
-    # yet (#263); they follow the next factory publish.
+    # its manifest (#263). Bluefin inherits all of these from Silverblue.
     "pciutils",
     "pipewire-utils",
     "pulseaudio-utils",
@@ -370,15 +361,8 @@ packages = [
     "pcsc-lite",
     "pcsc-lite-ccid",
     "setools-console",
-    # Network filesystems: base-image parity measured from the published
-    # Bluefin image (baselines/GAP.md, #263). Bluefin inherits the full samba
-    # closure from Silverblue; samba resolves today against the pinned
-    # utah-packages repository. samba-winbind and samba-winbind-clients do
-    # not yet resolve: they require libvarlink, which utah-packages does not
-    # currently ship (`nothing provides libvarlink.so.0()(64bit)`). cifs-utils,
-    # nfs-utils, rpcbind, autofs and davfs2 are also not yet in any enabled
-    # repository. All of these stay out until utah-packages builds their
-    # missing dependencies (#263).
+    # Network filesystems (#263). Bluefin inherits the full samba closure from
+    # Silverblue. The clients are listed further down; davfs2 is left out.
     "samba",
     # Screen reader stack Bluefin shipped (retired Bluefin baseline: orca 50.2,
     # speech-dispatcher 0.12.1) and the upstream testsuite asserts. Published
@@ -449,8 +433,8 @@ packages = [
     # (#1265). Each subpackage installs one element's files at the element's
     # paths; the desktop contract asserts the ones Utah relies on.
     # dakota-config-firstboot-date's ublue-firstboot-date.path waits for
-    # systemd-timesyncd's sync flag, so it records the install date only once
-    # timesyncd replaces chrony (#1228).
+    # systemd-timesyncd's sync flag, so it needs timesyncd rather than chrony
+    # (#1228).
     "dakota-config-composefs-loop-udisks-ignore",
     "dakota-config-custom-command-menu-dconf",
     "dakota-config-firstboot-date",
@@ -659,7 +643,7 @@ packages = [
     # video/mp4, video/webm, video/x-matroska and most other video types, and
     # GNOME's thumbnail factory uses one thumbnailer per MIME type.
     # gst-video-thumbnailer decodes through GStreamer, so H.264 previews go
-    # through openh264dec; ffmpegthumbnailer's ffmpeg-free has no H.264 (#1116).
+    # through gst-libav's avdec_h264 over the factory FFmpeg (#12).
     "gst-thumbnailers",
     # Command-line, device and security tools Dakota ships (#1359), measured
     # by `just baselines` on 2026-11-20 (baselines/GAP.md). The monitoring
@@ -762,7 +746,7 @@ packages = [
 [hardware]
 # Device firmware. Hummingbird's bootable base carries none: Bluefin inherits
 # linux-firmware from its Fedora Silverblue base, so the name never appears in
-# the parity contract this repository copies byte-for-byte, and nothing in the
+# base.toml, and nothing in the
 # image Requires it -- the transaction resolves without it and every gate
 # passed on an image that had no firmware at all (#97). A driver that wants a
 # blob then gets
@@ -855,14 +839,24 @@ packages = [
 # keys. The initramfs already carries the crypt and systemd-cryptsetup dracut
 # modules, so unlocking was never the gap; creating the volume was.
 #
-# systemd-boot-unsigned carries the boot manager binaries bootctl updates from.
-# bootupd stands down on systemd-boot systems by design ("managed with
-# bootctl"), so without this package a systemd-boot Utah -- for example one
-# switched over from Dakota -- can never update its ESP boot manager: bootctl
-# has nothing to install and the binaries freeze at whatever the previous
-# image carried (#363). It is the unsigned build, consistent with the alpha's
-# no-Secure-Boot posture; GRUB and shim stay the Secure Boot story and keep
-# flowing through bootupd.
+# systemd-boot and systemd-boot-unsigned-x64 carry the boot manager units and
+# binaries bootctl updates from (#363, #2287). In systemd 263, Hummingbird
+# split systemd-boot-update.service (and the other systemd-boot-* units plus
+# systemd-bless-boot) out of systemd-udev into systemd-boot, and split the
+# unsigned EFI payloads into per-architecture noarch packages
+# (systemd-boot-unsigned-x64 and systemd-boot-unsigned-aa64) that both Provide
+# systemd-boot-unsigned. Requesting the old virtual Provide made dnf5 pick
+# systemd-boot-unsigned-aa64 alphabetically on x86_64 and failed the RPM
+# contract check. bootupd stands down on systemd-boot systems by design
+# ("managed with bootctl"), so without both packages a systemd-boot Utah -- for
+# example one switched over from Dakota -- loses systemd-boot-update.service or
+# has no x64 binaries to update from. systemd-boot-unsigned-x64 stays the
+# unsigned build, consistent with the alpha's no-Secure-Boot posture; GRUB and
+# shim stay the Secure Boot story and keep flowing through bootupd.
+#
+# systemd-imds was also split out of systemd/systemd-udev in systemd 263; the
+# desktop contract enables systemd-imdsd.socket for Dakota parity (#1271,
+# #1272), so Utah requests the subpackage explicitly (#2287).
 #
 # Swap is Dakota's zswap over a disk-backed /var/swap/swapfile (#1224), not
 # zram: the server base ships no swap at all (#384), and Dakota drops GNOME
@@ -885,7 +879,9 @@ packages = [
     "cryptsetup",
     "flatpak",
     "fwupd",
-    "systemd-boot-unsigned",
+    "systemd-boot",
+    "systemd-boot-unsigned-x64",
+    "systemd-imds",
     "systemd-resolved",
     "tailscale",
 ]
@@ -902,8 +898,7 @@ packages = [
 [unavailable]
 # Parity gaps Utah cannot install from the repositories it enables.  A name
 # lands here when no enabled repository provides it, and also when the
-# factory publishes it but Utah cannot install it: the policy excludes
-# grub2*, and two input-method engines need packages nothing publishes.
+# factory publishes it but Utah cannot install it, as with grub2*, which the policy excludes.
 #
 # The gaps come in two kinds, and both count as parity debt:
 #
@@ -939,8 +934,10 @@ packages = [
 #   replaced the base's Fedora GRUB, the one paired with the base's Fedora
 #   shim, and installed systems could not boot. utah-packages.repo now
 #   excludes grub2*, which makes cdboot unavailable too. Nothing in Utah uses
-#   it (it is Bluefin parity). Returns when utah-packages#238 publishes a grub2
-#   built with efi_vendor=fedora. Tracked by #253.
+#   it (it is Bluefin parity). utah-packages#238 (efi_vendor=fedora) has merged,
+#   but the exclusion hides the name from check-repos, so nothing reports it as
+#   installable. Before lifting it, build and pass verify-efi-chain.sh.
+#   Tracked by #253.
 #
 # pipewire-libs-extra is supplied by the pinned September 10 factory candidate
 # and returns to the install contract (#35).
@@ -1109,8 +1106,6 @@ parity = [
     "libswscale-free",
     "gst-thumbnailers",
     "totem-pl-parser",
-    "gstreamer1-plugin-openh264",
-    "openh264",
     "ibus-typing-booster",
     "emoji-picker",
     # Bluefin tools consumed from the pinned factory (#263, #388, #392).

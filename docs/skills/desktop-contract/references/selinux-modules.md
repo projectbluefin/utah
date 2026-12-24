@@ -8,12 +8,28 @@ has no selinuxfs. The contract's `[selinux] modules` list is checked with
 `semodule -l`. If the module is missing, or semodule is missing or can't list
 modules, the build fails.
 
+`utah-swapfile.cil` is the exception: it sits one directory up,
+`scripts/configure-services.sh` loads it, and the contract does not list it
+([Dakota system defaults](dakota-system-defaults.md)).
+
 Load modules only at build time. Hummingbird keeps the module store at
 `store-root=/usr/lib/selinux`, which is read-only once booted. On an installed
 system, `semodule -i` and even `semodule -l` fail (#551). The store survives
 updates: ostree's per-deployment `semodule -N --refresh` rebuilds from the new
 image's store, and `utah-fix-home-labels --check` proves that this rebuild
 leaves the home-directory rules unchanged.
+
+`selinux-policy-targeted` installs its modules into the default store,
+`/var/lib/selinux/targeted`, where nothing reads them. Every rebuild
+(the package's own `semodule --refresh`, `utah-fix-home-labels`, and each
+`semodule -n -i` below) compiles the policy from `/usr/lib/selinux`, so a
+policy upgrade alone leaves the image enforcing the base image's policy while
+`rpm -q` reports the new one. After the build upgrades the policy,
+`utah-sync-selinux-store` (`scripts/sync-selinux-store.sh`) replaces the
+store's priority-100 modules with the packaged ones and rebuilds. Without it
+the 45.34 upgrade of #2309 changed nothing at boot, and the systemd 263
+denials it was meant to fix kept failing the SELinux gate (#2313). Pinned by
+`tests/test_sync_selinux_store.py`.
 
 ## utah_bootc_probe (#1198)
 
@@ -43,13 +59,13 @@ v2026.11.16 writes one such unit into every install:
 on the first boot. Every flavor of review run 44663789174 failed the gate on it
 (#1129).
 
-The module also carries a third rule for #1329:
+The module has four rules. One is for #1329:
 `(dontaudit systemd_nsresourced_t self (capability (dac_read_search)))`.
 systemd-nsresourced logs `{ dac_read_search } comm=systemd-nsresou` at boot,
 carries on without the capability, and the gate counted it and failed the utah and
-utah-nvidia flavors of Post-Testing E2E run 44791358885 (the gaming flavors passed). The two rules below are the bootc probe.
+utah-nvidia flavors of Post-Testing E2E run 44791358885 (the gaming flavors passed).
 
-The module is two rules for the probe, one per domain:
+Two are for the bootc probe, one per domain:
 `(dontaudit unconfined_service_t self (capability2 (mac_admin)))` and
 `(dontaudit initrc_t self (capability2 (mac_admin)))`.
 
@@ -64,7 +80,7 @@ The module is two rules for the probe, one per domain:
   invalid_context=...invalid_bootcinstall_testlabel_t` for the probe. That
   record is not an AVC, and the gate ignores it.
 
-A fourth rule is for #1979:
+The last is for #1979:
 `(dontaudit sshd_session_t policy_src_t (dir (search)))`. libselinux 3.12
 looks every runtime file up under a list of configuration roots, `/etc/selinux`
 then `/usr/lib/selinux`, and moves on to the next root on ENOENT or EACCES.
@@ -82,5 +98,38 @@ same fallback gets its own rule, with the run that shows it.
 Pinned by `tests/test_selinux_bootc_probe.py`. The verifier side is covered
 in `tests/test_desktop_contract_verify.py` (`SelinuxModuleTests`). On a booted
 system, `iso/raw/raw_e2e.py` (Post-Testing E2E, `review_vm` and the
-candidate run) records every boot's SELinux denials and fails a boot that has
-them.
+candidate run) records every boot's SELinux denials, but fails only on denials
+from `bootc` or `chcon` and on `/boot`. A green run does not prove there were
+no others.
+
+## utah_coredumpd (#2308)
+
+systemd 263's `systemd-coredumpd.service` binds an `AF_UNIX` socket at
+`/run/systemd/coredumpd/kernel`. Upstream `fedora-selinux/selinux-policy`
+(`policy/modules/system/systemd.fc`, `systemd.te`) labels
+`/run/systemd/coredumpd(/.*)?` as `systemd_coredump_var_run_t` and grants
+`allow systemd_coredump_t systemd_coredump_var_run_t:sock_file manage_sock_file_perms;`,
+but omits the directory `rw_dir_perms` that `manage_sock_files_pattern` adds.
+Without directory write access, `bind()` fails with `EACCES`,
+`systemd-coredumpd.service` and `systemd-coredump-register.service` fail at
+boot, and the desktop testsuite's SELinux denial gate failed on all four
+flavors in Post-Testing E2E run 51224290782:
+
+```
+avc: denied { write } comm="systemd-coredum"
+     scontext=system_u:system_r:systemd_coredump_t:s0
+     tcontext=system_u:object_r:systemd_coredump_var_run_t:s0 tclass=dir
+```
+
+The module carries a single rule:
+`(allow systemd_coredump_t systemd_coredump_var_run_t (dir (add_name getattr ioctl lock open read remove_name search write)))`.
+
+- **allow, not dontaudit.** `systemd-coredumpd` cannot bind its socket without
+  directory write access; hiding the denial would leave core-dump collection
+  broken. It lives in its own module so `utah_bootc_probe.cil` remains
+  strictly `dontaudit`-only.
+- **Removal condition.** Drop `utah_coredumpd` once Hummingbird ships a
+  `selinux-policy-targeted` whose `systemd.te` switches `systemd_coredump_t`
+  on `systemd_coredump_var_run_t` to `manage_sock_files_pattern`.
+
+Pinned by `tests/test_selinux_coredumpd.py`.

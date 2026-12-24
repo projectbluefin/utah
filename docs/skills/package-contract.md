@@ -1,7 +1,7 @@
 ---
 name: package-contract
-version: "2.1"
-last_updated: "2026-11-24"
+version: "2.2"
+last_updated: "2026-12-22"
 id: package-contract
 one_line_purpose: Maintain Utah's base manifest, overlay and Dakota parity triage.
 entry_point: docs/skills/package-contract.md
@@ -35,7 +35,9 @@ policy for changing them.
   `bb63fd1667eb84209e0af2cc3772ca96e8f6bda9` (2026-09-17) and is edited by
   hand; nothing syncs it from Bluefin classic. Keep its section layout
   (`[multimedia_overrides]`, `[fedora]`, `[fedora_vNN]`, `[excluded]`):
-  `scripts/install-packages.py` reads exactly those. Adds and removes follow
+  `scripts/install-packages.py` installs `[fedora]` and the matching
+  `[fedora_vNN]`, and removes `[excluded]`; nothing reads
+  `[multimedia_overrides]`. Adds and removes follow
   from the Dakota gap report (see "Dakota parity" below).
 - **`packages/utah.toml`** — Utah's overlay. Everything Utah needs *in
   addition to* or *instead of* the contract lives here. The full rules are in
@@ -59,18 +61,15 @@ policy for changing them.
   - `[unavailable]` — parity gaps none of Utah's enabled repositories
     provide, whether the name comes from `base.toml` or from a measured image
     baseline.
+  - `[swap]`, `[factory]`, `[repositories]` — packages that replace a base
+    package, packages whose installed release must be the factory's, and the
+    repository allowlist.
 
 Flatpak-first (standing policy): no RPM for an end-user app Utah ships as a
 Flatpak (`contracts/bluefin-desktop.toml` `[flatpak]`). Transitional native
 payloads need an inline drop condition in `packages/utah.toml`; the factory
 follows the same rule when importing recipes. Dakota parity installs `wget2`
 and `wget2-wget` (the `wget` link); the desktop file contract checks both commands.
-
-When a newer parity decision supersedes part of a historical package decision,
-update both the decision and any summary in the old record. Preserve unaffected
-decisions and point to the issue and current manifest that establish the change.
-Also remove superseded packages from historical wanted lists and implementation
-summaries, so those lists do not imply they are still pending.
 
 Utah requests available Dakota input packages in `[parity]` (#1256).
 Dakota's Anthy library is packaged as `anthy-unicode`; it can ship independently
@@ -89,10 +88,8 @@ existing Mozc and Unikey engines in the resolved install set.
 
 Wi-Fi needs both `[hardware]` firmware and the `[parity]` userspace stack:
 `NetworkManager-wifi`, `wpa_supplicant`, `wireless-regdb` and `iw`. These names
-are now in the install contract; the former factory dependency blocker is
-not a current gap. When a dependency lands, update both the nearby manifest
-comments and the README gap list. Keep package availability separate from
-runtime evidence: only testing device detection and association on the target
+are in the install contract. Package availability is not runtime evidence: only
+testing device detection and association on the target
 hardware establishes that its radio works.
 
 ## [unavailable] rules
@@ -106,14 +103,17 @@ It covers both kinds of parity gap: names in `base.toml`, and names a measured
 image ships outside that manifest (Dakota's gaps are triaged in
 `baselines/triage.toml`; `nss-mdns` came from the retired Bluefin image
 baseline). Each entry
-**MUST carry a tracking issue**: the list is the documented parity debt, not
+needs a tracking issue: the list is the documented parity debt, not
 a dumping ground for packages that are merely inconvenient (header comment,
 `packages/utah.toml`).
 
 The gate in `scripts/check-repo-availability.py` probes every entry with a real
 transaction against the pinned inputs, so an entry that becomes installable
 fails the build and names itself: that is the signal to move it into
-`[parity]`. A gap that is only written down in prose rots.
+`[parity]`. The probe cannot see a name the repository file itself excludes, so
+`grub2-efi-x64-cdboot` never triggers it. Check that one by hand:
+utah-packages#238 (`efi_vendor=fedora`) merged on 2026-09-24, and before lifting
+`excludepkgs=grub2*` the image must pass `scripts/verify-efi-chain.sh`.
 
 ## Media packages and codec parity
 
@@ -136,43 +136,45 @@ The four requested overrides and `gst-thumbnailers` are in `[factory].parity`;
 their installed releases must carry `.bfin` to prevent base substitution.
 Check new names with `just check-repos` and the image's `package-origins.txt`.
 
-The pinned factory (`ARG PACKAGE_IMAGE_SHA` in `Containerfile`) publishes `openh264` 2.7.0 and
-`gstreamer1-plugin-openh264` 1.28.6, plus `totem-pl-parser` and `uchardet`.
-Utah requests the plugin, real codec, and playlist parser by name and asserts
-their factory release identity. The plugin's library requirement alone is insufficient: older
-factory pins offered the `noopenh264` compatibility library instead of a
-working decoder. Recheck the digest-pinned repodata before carrying forward
-an older publication blocker.
+The pinned factory (`ARG PACKAGE_IMAGE_SHA` in `Containerfile`) publishes
+`totem-pl-parser` and `uchardet`; Utah requests the playlist parser by name and
+asserts its factory release identity. Recheck the digest-pinned repodata
+before carrying forward an older publication blocker.
 
 Utah also consumes libav, dav1d, bad-free and ugly-free GStreamer plugins,
 `gst-thumbnailers`, `gnome-epub-thumbnailer`, and the Papers thumbnailer.
 `gst-thumbnailers` replaced `ffmpegthumbnailer` (#1262), as on Dakota: both
 claim the same video MIME types, GNOME uses one thumbnailer per type, and
-only the GStreamer one can preview H.264 (through `openh264dec`).
+the GStreamer one previews H.264 through `avdec_h264`.
 Package installation does not prove codec functionality. On Intel hardware,
 run `vainfo` against the render device and confirm the iHD driver loads and
-advertises the expected decode profiles. Inspect `avdec_h264`, `openh264dec`,
-and `vah264dec` with `gst-inspect-1.0`, then test a known H.264 sample.
-The PR #919 decoder-load probe failed for H.264: the factory's `gstreamer1-plugin-libav` is built against `ffmpeg-free`, so `avdec_h264` never registers (#1116); `openh264dec` is the supported software H.264 path.
-`utah-verify-desktop-contract` loads each `[media].decoders` entry in `contracts/bluefin-desktop.toml` with `gst-inspect-1.0` and blocks the image build on failure; `avdec_h264` returns only when the factory ships full FFmpeg.
+advertises the expected decode profiles. Inspect `avdec_h264` and
+`vah264dec` with `gst-inspect-1.0`, then test a known H.264 sample.
 
-For #12, `[parity]` explicitly installs `ffmpeg-free` and its seven runtime
-libraries (`libav{codec,device,filter,format,util}-free`, `libswresample-free`,
-`libswscale-free`); `[factory].parity` rejects releases without `.bfin`.
-These names already appear in `baselines/utah/rpms.tsv`; making them explicit
-also puts each NEVRA and origin in the contract report. This protects source
-identity, not codec capability. The approved reversible path keeps the
-published FFmpeg build; do not remove OpenH264 or assert native H.264/HEVC,
-VC-1 or VVC until the factory actually enables and publishes those decoders.
-Keep #12 open for that remaining capability work and hardware/codec proof.
+For #12, the factory builds FFmpeg with every native encoder and decoder, as
+Dakota's `0002-ffmpeg-enable-all-native-codecs.patch` does
+(utah-packages#1448): no x264, x265, fdk-aac or OpenH264 is linked in. gst-libav
+registers one element per libavcodec decoder at load time, so `avdec_h264` and
+`avdec_h265` appear without rebuilding the plugin. Utah no longer requests
+`openh264` or `gstreamer1-plugin-openh264`; Dakota ships neither.
+`[parity]` explicitly installs `ffmpeg-free` and its seven runtime libraries
+(`libav{codec,device,filter,format,util}-free`, `libswresample-free`,
+`libswscale-free`; the factory keeps the `-free` names for now) and
+`[factory].parity` rejects releases without `.bfin`, so a Fedora allowlist
+build cannot take their place. `utah-verify-desktop-contract` loads each
+`[media].decoders` entry in `contracts/bluefin-desktop.toml` with
+`gst-inspect-1.0` and checks that `ffmpeg -hide_banner -decoders` lists every
+`[media].ffmpeg_decoders` entry (`h264`, `hevc`, `vc1`, `vvc`); either failure
+blocks the image build.
 
 ## Repository policy
 
 Runtime repositories are the pinned `utah-packages` repository (listed first)
-plus Hummingbird's own repository only. **Fedora repositories are never
+plus Hummingbird's own repository, and on NVIDIA flavors NVIDIA's container
+toolkit repository, which ships disabled. **Fedora repositories are never
 enabled at runtime** — they are bootstrap material for the package factory's
-buildroot, not a source of installed packages (Containerfile package-RUN
-comment, `Containerfile` ~L168; repo files copied at `Containerfile` L59).
+buildroot. The one Fedora RPM in the image is `generic-logos`, which the
+`Containerfile` downloads at a pinned version.
 `Containerfile.kernel`'s builder stage may use the pinned Fedora 44 repository
 (`packages/fedora-44.repo`) strictly as a builder-only toolchain.
 
@@ -207,7 +209,7 @@ A third axis, the **trust anchor**, is gated by `[repositories.gpgkeys]` (#617).
 entry lets a drop-in reroute the trust anchor to an attacker-controlled key
 server. All sections declaring `gpgkey=` must match `[repositories.gpgkeys]`;
 drop-ins cannot set `gpgkey=` on any section. Details and override rules live in
-[`references/repository-authenticity.md`](references/repository-authenticity.md).
+[`references/repository-authenticity.md`](package-contract/references/repository-authenticity.md).
 
 The install-source identity is single-sourced in `packages/*.repo`. Each repository
 participating in the package install transaction carries a `# utah-install: true`
@@ -293,13 +295,11 @@ transaction with `just check-repos` when changing this entry.
 `libsane-hpaio`, `system-config-printer-{libs,udev}`, `foo2zjs`, `c2esp`,
 `dymo-cups-drivers`, `printer-driver-brlaser`, `ptouch-driver`, `splix`,
 `mpage`, `libieee1284`). `braille-printer-app` and `paps` are unpublished.
-Bluefin ships no `system-config-printer` UI (GNOME Settings is it). The
-`[parity]` "Left out" comment in `packages/utah.toml` lists what is still
-blocked. Method:
+Bluefin ships no `system-config-printer` UI (GNOME Settings is it). Method:
 [`references/factory-consumption.md`](package-contract/references/factory-consumption.md).
 A metadata name match is only a preflight: require transaction resolution, then
 verify printer discovery/setup and scanning on hardware before claiming the
-cluster works. Keep #390 open until the remaining work is covered.
+cluster works.
 
 ## Supply-chain download verification
 
@@ -314,28 +314,13 @@ resolves a mutable latest release or downloads unverified executables.
 `scripts/install-packages.py` records exactly what its run resolved to
 `/usr/share/utah/contract.txt`, and `scripts/verify-rpm-contract.py` asserts
 *that file* in an image build rather than recomputing the set — the two
-drifted once, so a contract package was installed and never verified
-(install-packages.py:~125, verify-rpm-contract.py:~60). The manifest path in
+drifted once, so a contract package was installed and never verified. The manifest path in
 the verifier is only the off-image `--check` fallback and asserts nothing
 about installation.
 
-The install transaction follows a strict execution sequence tested in
-`tests/test_package_install.py`:
-1. **Contract record**: The resolved contract packages (excluding `[build]`
-   tooling and `[unavailable]` packages) are written to
-   `/usr/share/utah/contract.txt`. If the path is unwritable, the script warns
-   and continues (fails open).
-2. **Install**: DNF runs with `--disablerepo=*`, enables only marked
-   `# utah-install: true` repositories in ascending priority order, excludes
-   `PackageKit*`, and installs the contract plus `[build]` tooling.
-3. **Mark user**: `dnf mark user` marks all installed contract packages and
-   build dependencies as user-installed before excluded package removal. This
-   prevents DNF autoremove cascades from uninstalling contract packages (such as
-   `xdg-desktop-portal-gnome`).
-4. **Excluded removal**: `rpm -qa` is queried for packages declared in
-   `[excluded]`. Only those actually present are removed with
-   `dnf remove --no-autoremove`. Position after the subcommand is mandatory
-   for DNF5 compatibility.
+The order inside `install-packages.py` matters (record, install, mark as user
+installed, then remove `[excluded]`); its comments say why and
+`tests/test_package_install.py` holds it.
 
 On NVIDIA flavors (`IMAGE_FLAVOR=nvidia` or `nvidia-gaming`),
 `scripts/verify-rpm-contract.py` also asserts that the kernel module
@@ -367,6 +352,19 @@ releases or emit missing-module errors with empty kernel names.
   requires a transaction summary and rejects dependency and repository errors.
 - `[unavailable]` entries still present in the install set are a validation
   error (`install-packages.py --check`).
+- Name concrete RPMs in manifests, never virtual `Provides` that multiple
+  `noarch` subpackages share. `utah-verify-rpm-contract` checks exact RPM
+  names (`rpm -q`), whereas `dnf5` resolves a virtual Provide to whichever
+  matching package wins its tie-break. When Hummingbird rebased `systemd` to
+  263 (#2287), `systemd-boot-unsigned` split into `noarch` per-arch packages
+  (`systemd-boot-unsigned-x64`, `systemd-boot-unsigned-aa64`) that both
+  provide `systemd-boot-unsigned` — `dnf5` picked `-aa64` alphabetically on
+  `x86_64`, passing `just check-repos` while failing the image build — and
+  `systemd-boot-update.service` and `systemd-imdsd.socket` moved out of
+  `systemd-udev`/`systemd` into `systemd-boot` and `systemd-imds`. When
+  Hummingbird rebases `systemd`, diff its subpackage filelists against
+  `contracts/bluefin-desktop.toml` `[services]` before assuming a single
+  package rename is the whole breakage.
 
 ## Dakota parity
 
@@ -388,7 +386,7 @@ Utah keeps SELinux (#1226), the developer toolchain (#1263), library
 utilities GNOME OS ships unsplit, Flatpak-first apps
 such as Ghostty: #1270 keeps user apps as Flatpaks
 even where Dakota builds them natively), `unavailable` for names in `[unavailable]`, or
-`untriaged` with an `area`. The 2026-11-20 re-measure left none untriaged.
+`untriaged` with an `area`.
 Closing a gap means shipping the files Utah lacks,
 usually by adding the Fedora package to `base.toml` or `utah.toml`, then
 re-measuring and dropping the entry `check` reports as no longer a gap.
@@ -410,6 +408,10 @@ branch. See
 Never append rows from a newer image to an older snapshot: `image.txt` must
 describe the same image as its `surface.tsv`; after a refresh,
 [remove resolved triage entries](package-contract/references/factory-consumption.md#closing-baseline-gaps).
+If an item still has a gap after a refresh, check that its waiver reason names
+only the paths still missing. After a reason-only edit, run
+`python3 scripts/image-baseline.py gap` to regenerate the report from the
+committed snapshots.
 
 Current counts, per the README "Parity with Dakota" section: 57 base manifest
 packages installed, 378 Utah additions (GNOME 51, base-image parity, device

@@ -1,7 +1,7 @@
 ---
 name: ci-workflows
-version: "1.6"
-last_updated: "2026-11-29"
+version: "1.7"
+last_updated: "2026-12-21"
 id: ci-workflows
 one_line_purpose: Navigate Utah's build, promote, and sync workflow topology.
 entry_point: docs/skills/ci-workflows.md
@@ -52,8 +52,8 @@ post-build verification workflows, not the complete workflow inventory:
   and the manifest's `testsuite_sha` is read from that pin. No promotion tags or
   statuses move. Feature-branch dispatches fail closed: reviewed workflow code
   must land on main before proof. Same-job local ISO execution does not broaden
-  the external-image provenance verifier. DEBUG=0 media keeps the existing
-  SELinux-permissive live-media caveat; green is not release-ready evidence.
+  the external-image provenance verifier. Green is not
+  release-ready evidence.
 
 - `.github/workflows/build.yml` -- pull requests, merge queue groups
   (`merge_group`), pushes to `testing`, a manual dispatch. Top-level
@@ -133,8 +133,8 @@ post-build verification workflows, not the complete workflow inventory:
   candidate branch or fabricate required-check statuses.
   Hive's authenticated review, required checks, holds and soak still govern
   landing; this producer does not arm native auto-merge or relax those gates.
-  A successful image build is not proof of a reported rendering/CPU fix:
-  retain #992/#997 until actual runtime evidence addresses them.
+  A successful image build is not proof of a reported rendering/CPU fix; keep
+  such an issue open until runtime evidence addresses it.
 - `.github/workflows/image-baselines.yml` -- weekly and manual
   re-measurement of the Dakota and Utah image baselines (Dakota is the only
   parity target; see `baselines/README.md`). Like the
@@ -145,11 +145,9 @@ post-build verification workflows, not the complete workflow inventory:
 - `.github/workflows/post-testing-e2e.yml` -- successful non-PR testing builds
   explicitly dispatch this, or manually supply a successful testing build run ID.
   Its `promote-to-testing` job needs the `gnome-setup` install (every
-  flavor) and testsuite jobs; fisherman's jobs and the tacklebox ISO left
-  the pipeline (#1569). Only when all pass does it record per-digest evidence and move
+  flavor), `testsuite` and `upgrade-lifecycle` jobs. Only when all pass does it record per-digest evidence and move
   `:testing` through a monotonic ratchet; a red testsuite leg blocks
-  promotion, with no override (#1329). The promotion to `main` sets
-  `run_e2e: false`; the release gate requires that evidence for the exact
+  promotion, with no override (#1329). The release gate requires that evidence for the exact
   `:testing` digests and re-runs `smoke,common`. Its `documentation` job
   opens the README evidence-link PR with a repository-scoped Mergeraptor App
   token, minted only on trusted `main`, like the extension updater.
@@ -182,25 +180,12 @@ post-build verification workflows, not the complete workflow inventory:
   post-testing-e2e.yml: say "the installer E2E" instead. Details:
   [image-installer](local-testing/references/image-installer.md).
 - `.github/workflows/publish-installer.yml` -- weekly Monday 09:41 UTC and
-  manual dispatch, from `main` only (the signing identity is bound to that
-  ref). Ships the experimental
-  image-based installer's live medium to ghcr so people outside CI can try it
-  (docs/adr/0001-image-based-installer.md): per flavor it builds the same
-  live-capable layer and raw medium on the exact `:testing` digest as the
-  E2E track, but with no debug kargs, bakes the Flatpaks into the medium's
-  stateful /var, shrinks it, compresses the finished medium with
-  `zstd -19 --long=31`, writes a SHA-256 checksum, pushes both with oras
-  (v1.4.0) as an OCI artifact to the `staging` tag of
-  `ghcr.io/projectbluefin/<image>-installer`, signs the digest the registry
-  accepted with keyless `cosign sign` and verifies it against
-  `publish-installer.yml@refs/heads/main` -- the identity the README's
-  `cosign verify` names (#1726) -- and only then moves `testing` and
-  `testing-YYYYMMDD` to that digest. The checksum inside the artifact cannot
-  vouch for it: whoever replaces the artifact replaces the checksum too.
-  Like the E2E track it is deliberately non-blocking: not a required check,
-  not in `promote-to-testing`'s needs, no OS image tag moves. Top-level
-  `permissions: {}`; only the publish job gets `packages: write` and
-  `id-token: write`. `tests/test_image_installer.py` holds that.
+  manual dispatch, from `main` only, because the signing identity users verify
+  is bound to that ref. Builds the install medium on the exact `:testing`
+  digest without debug kargs, pushes and signs it, and moves its tags only
+  after verifying the signature. The checksum inside the artifact cannot vouch
+  for it: whoever replaces the artifact replaces the checksum too (#1726). See
+  [image-installer](local-testing/references/image-installer.md).
 - `.github/workflows/execute-release.yml` -- promotion pushes to `main`,
   manual dispatch and a daily 06:00 UTC check retag `:stable`. The daily run
   releases whenever `:testing` points at a different digest than `:stable` (or
@@ -214,34 +199,16 @@ post-build verification workflows, not the complete workflow inventory:
   the `testing` branch tip, then hands the reusable release the
   commit-addressed source tags it verified.
 - `.github/workflows/rollback-stable.yml` -- manual dispatch from trusted
-  `main` only. Leave `dry_run=true` to preview every active flavor's current
-  stable digest and proposed target. Supply a previous `testing-<yyyymmdd>-<sha>`
-  tag and a non-empty reason; a `sha256` digest is also accepted, but is applied
-  to every flavor, so normally use the shared dated tag. The read-only preflight
-  resolves each target once, verifies cosign with the same anchored reusable-build
-  identity as execute-release, and requires both trusted per-digest post-testing
-  and testsuite statuses through `promotion-ratchet.py`'s shared `require_status`.
-  Older images lacking either status are refused; no override is provided.
-  It does not require the dated tag still to name an old digest when given a
-  digest directly. Only explicitly disabling dry-run enables the write job.
-  All flavors must verify before any copy; copies use `--preserve-digests --all`
-  and the verified digest, never the input tag. Only the live write job shares
-  `utah-stable-release` concurrency with execute-release, so previews do not
-  queue behind releases or displace pending ones. Under that lock, the write
-  job checks that stable has not changed since preflight, then publishes a
-  non-latest audit prerelease with actor, reason, run link, build commits and
-  planned before/after digests before any copies. If publication fails, no
-  stable tag moves. It then copies and checks every destination. Registry
-  updates are not atomic: a failed copy or post-check may leave a partial set.
-  The audit records intent, not success; inspect the linked run and current
-  digests before retrying. It remains a conservative hold even if no copy
-  succeeds. Before a scheduled release, the daily check reads published rollback
-  prereleases. If any flavor's current `:testing` digest matches a `From`
-  digest for that flavor in an audit published after the last execute-release
-  retag, the check skips the release and links to the audit. An unreadable
-  audit history fails the check. A new digest can release on the normal
-  weekly schedule. Manual dispatch and promotion releases can still move
-  stable forward through the usual release gates. Tests live in
+  `main` only; `dry_run=true` previews. Give it a previous
+  `testing-<yyyymmdd>-<sha>` tag and a reason. A `sha256` digest is accepted
+  too, but applies to every flavor, so normally use the shared dated tag.
+  Images without both post-testing and testsuite evidence are refused, with no
+  override. Registry updates are not atomic: a failed copy can leave a partial
+  set. The audit prerelease is published before any copy, so it records intent,
+  not success; inspect the linked run and current digests before retrying.
+  While `:testing` still points at a rolled-back digest, that audit holds the
+  daily release, even if no copy succeeded. Manual dispatch and promotion
+  releases override the hold. Tests live in
   `tests/test_rollback_stable.py` and `tests/test_release_trigger.py`.
 - `.github/workflows/graduation-check.yml` -- weekly and manual
   measurement of advisory gates. `scripts/graduation-check.py` grades only
@@ -249,6 +216,12 @@ post-build verification workflows, not the complete workflow inventory:
   skipped jobs and neutral jobs are noise, while failures and both GitHub
   timeout spellings count against the bar. A ready report is advisory only;
   promotion still requires a maintainer to review and change enforcement.
+  `scripts/green_contract.py` (in `just check`) then requires a blocking gate
+  to be enforced by `promote-to-testing`: directly in `needs`, or, for a gate
+  in a reusable workflow, through the `needs` job that calls that workflow.
+  `composefs_lifecycle` graduated to blocking in #2267 through the
+  `gnome-setup` caller of `image-installer.yml`'s `e2e` job, while the
+  graduation check still measures that workflow's own runs.
 - `.github/workflows/prow.yml` -- slash commands on issues and pull requests,
   roster authorization via `projectbluefin/.project/.github/workflows/prow-authorize.yml`,
   issue transfers via `prow-transfer.yml`, and label syncing via
@@ -286,11 +259,6 @@ chunkah layer order: `scripts/check-reproducible-build.sh` compares native
 
 ## Merge queue
 
-Both required checks report on `merge_group`, so the ruleset's strict "branch
-must be up to date" policy can be replaced by a merge queue: the queue tests
-each pull request on top of `main` and the entries ahead of it instead of
-making every open pull request rebase and rebuild after each merge.
-
 Since 2026-11-18 `main` requires the merge queue (ruleset 22705160: squash,
 groups of up to 5, 120-minute check timeout, merge only when every check
 passes). Strict freshness is off since 2026-11-18, after the first queue group
@@ -324,42 +292,17 @@ Post-Testing E2E run on `main` failed instantly and `:testing` stopped moving).
 `post-testing-e2e.yml` names a real job, and `actionlint` reports `job-needs`
 for it.
 
-## Unattended landing with strict freshness
+## Unattended landing
 
 Arm GitHub's **native auto-merge** on a PR to land it unattended: Hive, a
 Renovate rule with platform automerge enabled, or a maintainer can do this.
 Merely opening a PR does not arm it. Required checks, reviews and the merge
-queue still apply; this automation does not bypass or relax them.
+queue still apply.
 
-`.github/workflows/update-armed-prs.yml` runs on every push to `main`, manual
-dispatch on `main`, and at minutes 17 and 47 each hour. It paginates open PRs
-targeting `main` and requests a **merge update**, never a rebase, only when
-native auto-merge is armed and `mergeStateStatus` is `BEHIND`. It skips drafts,
-`hold`, `do-not-merge` and `do-not-merge/*` labels, conflicted (`DIRTY`) PRs
-and other merge states. The fallback schedule catches auto-merge armed after
-the last push and mergeability still `UNKNOWN` when a push run inspected it.
-A newer run cancels its predecessor in a repository-wide concurrency group.
-
-Updates use a mergeraptor App installation token, not `GITHUB_TOKEN`: App
-updates trigger PR CI, whereas `GITHUB_TOKEN` updates suppress that event.
-The organization must expose `MERGERAPTOR_APP_ID` and
-`MERGERAPTOR_PRIVATE_KEY` to this repository and install the App with contents
-and pull-request write access. The workflow requests only those permissions,
-explicitly scopes the token to this repository (no organization-wide
-`owner`), leaves the job's `GITHUB_TOKEN` permissions empty, and lets the
-pinned token action revoke the token afterward. Only trusted main triggers
-can mint it; there is **no checkout or execution of PR code**, and PR metadata
-is handled as data by inline code, not interpolated into a shell command.
-
-The update API receives the observed head SHA, so an intervening author push
-rejects the stale request. One PR's update failure, including a fork that
-disallows maintainer edits, is recorded in the job summary without blocking
-other PRs. Discovery/authentication failure still fails the job. Conflicts,
-fork access and persistent update failures need the author or Hive to resolve;
-this job neither resolves conflicts nor arms auto-merge or merges a PR.
-Strict freshness stays on. Behavioral coverage lives in
-`tests/test_update_armed_prs.py`, which executes the workflow body against a
-fake API client without using live credentials.
+`.github/workflows/update-armed-prs.yml` updates armed PRs that GitHub reports
+as `BEHIND`. It uses a mergeraptor App token because `GITHUB_TOKEN` updates
+start no CI. With strict freshness off, GitHub does not normally report
+`BEHIND`, so expect it to do nothing. Conflicts need the author or Hive.
 
 ## Detailed workflow references
 - [Package snapshot proof](ci-workflows/references/package-snapshot.md)
@@ -395,9 +338,5 @@ for supported command forms and requirements-file rules.
 
 ```bash
 just check
-~/.local/bin/pre-commit run actionlint --all-files
+pre-commit run actionlint --all-files
 ```
-
-Front-matter presence checks feed `grep -q` with a here-string. With
-`pipefail`, an early reader exit can make a successful matching pipeline
-look unsuccessful when its writer receives SIGPIPE.

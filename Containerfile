@@ -3,15 +3,15 @@ ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:7ab39d8c45
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:bbcd5e836a0dc3abc13d358b4d31c83bbc2e6ea83e59464e1c04be387a3b15bc
+ARG PACKAGE_IMAGE_SHA=sha256:8ed09b5cec1c947cdd0457b2e5bce2a4c98c98a897d638c3b2147a732b3a3c8e
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:29b760ff88616dc873e383e90d5af4fa7e5a56536958734220089ddd053b8411
+ARG COMMON_IMAGE_SHA=sha256:09f700aa900a84160e60feb346d8a9d9ec9743378b32f7309807388108ce2f2b
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
-ARG BREW_IMAGE_SHA=sha256:76e03a8e391b7a333fa9a857ba930e9b8d95c674418db3d09888ce972382db88
+ARG BREW_IMAGE_SHA=sha256:f125ff47eccf26582d808605a6ec432e9c26fd1a98f1f45658fcd29e683abd4b
 # Bluefin wallpapers, taken straight from the artwork repository's own image
 # rather than only through Common's pin of it, so wallpaper freshness does not
 # wait on a Common release. It is the multi-arch index digest: the contents are
@@ -22,7 +22,7 @@ ARG WALLPAPERS_IMAGE_SHA=sha256:e8cf0f17d734099cf1381e8108518273493e258f11936831
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key
 # (`just verify-rhhi-signatures`); Renovate bumps it like the pins above.
-ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:11e32949ab49ef7437c8494a0e9da025e7e5d632222bc8ee22c49708f9e64a6b
+ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:2229558ba86daff9148f4175ef164de2f86d5a28a18cc6a9564d5b4ff8755621
 
 FROM ${COMMON_IMAGE_REF} AS common
 FROM ${BREW_IMAGE}@${BREW_IMAGE_SHA} AS brew
@@ -114,6 +114,7 @@ COPY scripts/install-packages.py \
      scripts/mirror-shim.sh \
      scripts/verify-efi-chain.sh \
      scripts/fix-home-labels.sh \
+     scripts/sync-selinux-store.sh \
      scripts/regenerate-initramfs.sh \
      iso/scripts/live-kernel.py \
      scripts/install-v4l2loopback.sh \
@@ -238,6 +239,7 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 mirror-shim.sh:utah-mirror-shim \
                 verify-efi-chain.sh:utah-verify-efi-chain \
                 fix-home-labels.sh:utah-fix-home-labels \
+                sync-selinux-store.sh:utah-sync-selinux-store \
                 regenerate-initramfs.sh:utah-regenerate-initramfs \
                 live-kernel.py:utah-live-kernel \
                 install-v4l2loopback.sh:utah-install-v4l2loopback; do \
@@ -302,10 +304,19 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     : > /etc/crypttab && \
     /usr/local/libexec/utah-install-packages \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
+    # The kernel cache base can carry older policy while the package
+    # transaction gets newer systemd through its split subpackages (#2308).
+    # Update the base policy from Hummingbird before rebuilding Utah's labels
+    # and adding Utah's local modules. The RPM writes its modules to
+    # /var/lib/selinux, not Hummingbird's /usr/lib/selinux store, so copy
+    # them into the store or every rebuild keeps the old policy (#2313).
+    DNF="$(command -v dnf5 || command -v dnf)" && \
+    "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
+      selinux-policy selinux-policy-targeted && \
+    /usr/local/libexec/utah-sync-selinux-store && \
     IMAGE_FLAVOR=main /usr/local/libexec/utah-verify-rpm-contract \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
     /usr/local/libexec/utah-fix-home-labels && \
-    DNF="$(command -v dnf5 || command -v dnf)" && \
     "$DNF" clean all && rm -rf /var/cache/libdnf5 /var/cache/dnf && \
     rm -f /usr/lib/sysimage/libdnf5/transaction_history.sqlite \
           /usr/lib/sysimage/libdnf5/transaction_history.sqlite-shm \
@@ -379,6 +390,9 @@ ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
 # mac_admin probe from plain services (#1198; the .cil says why not allow),
 # systemd_nsresourced_t's dac_read_search on its own domain (#1329), and
 # sshd-session's libselinux 3.12 search of the module store (#1979).
+# utah_coredumpd grants systemd_coredump_t rw_dir_perms on
+# systemd_coredump_var_run_t:dir so systemd-coredumpd can bind
+# /run/systemd/coredumpd/kernel (#2308).
 RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork-branding,ro \
     --mount=type=bind,from=common,source=/system_files/bluefin/usr/share/plymouth,target=/tmp/utah-common-plymouth,ro \
     mkdir -p /tmp/uupd && \
@@ -393,6 +407,7 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
     ENABLE_SSHD="${ENABLE_SSHD}" /usr/local/libexec/utah-configure-services && \
     /usr/local/libexec/utah-configure-branding && \
     semodule -n -i /usr/share/selinux/packages/utah/utah_bootc_probe.cil && \
+    semodule -n -i /usr/share/selinux/packages/utah/utah_coredumpd.cil && \
     /usr/local/libexec/utah-verify-desktop-contract /usr/share/utah/bluefin-desktop.toml && \
     /usr/local/libexec/utah-mirror-shim && \
     /usr/local/libexec/utah-verify-efi-chain && \

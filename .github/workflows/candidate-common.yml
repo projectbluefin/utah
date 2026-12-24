@@ -15,7 +15,7 @@ jobs:
     if: github.repository == 'projectbluefin/utah' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
-    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@a106d7bf332134f3ec1d885f6d1bd80f50cde2b2 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@9a8faac56515bf8a528472724b3de07724c36959 # v1
     with:
       mode: fail
 
@@ -332,10 +332,10 @@ jobs:
     # The reviewed testsuite v1 commit, the one post-testing-e2e.yml runs: this
     # job holds packages: write, so it must never call unmerged testsuite code.
     # Renovate moves the uses: digest and test_ref together.
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@81c024b967e897c09b0547f507f18e2f45b9aca7 # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@3e819ae73f6f3f6f040fb771aba97f9ef8caca90 # v1
     with:
       image: ${{ matrix.ref }}
       compose_image: false
       suites: ${{ matrix.suites }}
       test_repository: projectbluefin/testsuite
-      test_ref: 81c024b967e897c09b0547f507f18e2f45b9aca7 # v1
+      test_ref: 3e819ae73f6f3f6f040fb771aba97f9ef8caca90 # v1

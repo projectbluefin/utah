@@ -687,8 +687,37 @@ class DesktopUnitEnablementTests(unittest.TestCase):
             contract.get("services", {}).get("enabled", []),
         )
         overlay = tomllib.loads((ROOT / "packages/utah.toml").read_text())
+        services = overlay.get("services", {}).get("packages", [])
+        # systemd 263 split systemd-boot-update.service into systemd-boot and
+        # split systemd-boot-unsigned into per-arch noarch packages (-x64 and
+        # -aa64) that both Provide systemd-boot-unsigned (#2287). Requesting
+        # the old Provide picked -aa64 alphabetically on x86_64 and broke
+        # verify-rpm-contract; keep both concrete x64 subpackages in [services].
+        self.assertIn("systemd-boot", services)
+        self.assertIn("systemd-boot-unsigned-x64", services)
+        self.assertNotIn("systemd-boot-unsigned", services)
+        # The image installs the resolved base + overlay list, so no manifest
+        # may add the generic or ARM name from another section either.
+        resolved = installer.contract(
+            ROOT / "packages/base.toml", ROOT / "packages/utah.toml", "44"
+        )
+        self.assertIn("systemd-boot-unsigned-x64", resolved)
+        self.assertNotIn("systemd-boot-unsigned", resolved)
+        self.assertNotIn("systemd-boot-unsigned-aa64", resolved)
+
+    def test_systemd_imds_subpackage_matches_desktop_contract_socket(self):
+        # systemd 263 moved systemd-imdsd.socket out of systemd/systemd-udev
+        # into systemd-imds (#2287). The desktop contract enables the socket
+        # for Dakota parity (#1271, #1272), so [services] must request the
+        # subpackage explicitly.
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
         self.assertIn(
-            "systemd-boot-unsigned",
+            "systemd-imdsd.socket",
+            contract.get("services", {}).get("enabled", []),
+        )
+        overlay = tomllib.loads((ROOT / "packages/utah.toml").read_text())
+        self.assertIn(
+            "systemd-imds",
             overlay.get("services", {}).get("packages", []),
         )
 

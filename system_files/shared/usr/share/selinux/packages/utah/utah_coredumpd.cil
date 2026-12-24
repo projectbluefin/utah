@@ -1,0 +1,31 @@
+; Allow systemd-coredumpd to manage its kernel socket inside
+; /run/systemd/coredumpd (#2308).
+;
+; systemd 263's systemd-coredumpd.service binds an AF_UNIX socket at
+; /run/systemd/coredumpd/kernel. Upstream fedora-selinux/selinux-policy
+; (systemd.fc, systemd.te) labels /run/systemd/coredumpd(/.*)? as
+; systemd_coredump_var_run_t and grants:
+;
+;   allow systemd_coredump_t systemd_coredump_var_run_t:sock_file manage_sock_file_perms;
+;
+; but omits the matching directory permissions (rw_dir_perms from
+; manage_sock_files_pattern). Without directory write/add_name/remove_name,
+; bind() fails with EACCES, systemd-coredumpd.service and
+; systemd-coredump-register.service fail at boot, and the desktop testsuite's
+; SELinux denial gate fails on all four flavors (Post-Testing E2E run
+; 51224290782):
+;
+;   avc: denied { write } comm="systemd-coredum"
+;        scontext=system_u:system_r:systemd_coredump_t:s0
+;        tcontext=system_u:object_r:systemd_coredump_var_run_t:s0 tclass=dir
+;
+; allow, not dontaudit: hiding the denial would still leave systemd-coredumpd
+; unable to bind its socket. Scope is limited to systemd_coredump_t on
+; systemd_coredump_var_run_t:dir with rw_dir_perms (matching upstream's
+; manage_sock_files_pattern).
+;
+; Removal condition: drop this module once Hummingbird's selinux-policy-targeted
+; switches systemd_coredump_t on systemd_coredump_var_run_t from bare
+; sock_file manage_sock_file_perms to manage_sock_files_pattern (granting
+; rw_dir_perms on systemd_coredump_var_run_t:dir).
+(allow systemd_coredump_t systemd_coredump_var_run_t (dir (add_name getattr ioctl lock open read remove_name search write)))

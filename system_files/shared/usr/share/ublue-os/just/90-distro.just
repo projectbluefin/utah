@@ -186,7 +186,7 @@ install-dev-tools:
     #!/usr/bin/env bash
     set -euo pipefail
     echo "Utah ships Podman, Distrobox, Git and Skopeo in every image."
-    echo "This setup offers optional IDEs, development apps, virtualization, and fonts; it does not install Docker."
+    echo "This setup offers optional development apps and virtualization; it does not install Docker. Use ChairLift (Applications page) for IDEs and extra fonts."
     echo "No image switch, group changes, or reboot is needed."
     if [[ ! -t 0 || ! -t 1 ]]; then
         echo "Run ujust install-dev-tools in a terminal to choose optional tools." >&2
@@ -194,108 +194,20 @@ install-dev-tools:
     fi
     # Keep optional installs independent so one failure does not block the other.
     status=0
-    ujust install-dev-ides || status=$?
     ujust install-dev-flatpaks || status=$?
     if gum confirm "Include virtualization (Virtual Machine Manager + system libvirt)?"; then
         ujust setup-virtualization || status=$?
     fi
-    ujust install-dev-fonts || status=$?
     if [ "$status" -ne 0 ]; then
         echo "Some optional tools could not be installed; use the retry commands above." >&2
         exit "$status"
     fi
     echo "Optional developer setup finished. Run ujust devmode again to add tools or retry."
 
-# Compatibility entry point: Dakota no longer applies blanket developer groups
-[group('System')]
-dx-group:
-    @echo "Rootless Podman does not require docker group membership."
-    @echo "No group memberships were changed; no reboot is needed for this command."
-
-# Choose optional IDEs from Homebrew and GNOME Builder from Flathub
-[group('System')]
-install-dev-ides:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [[ ! -t 0 || ! -t 1 ]]; then
-        echo "Run ujust install-dev-ides in a terminal to choose IDEs." >&2
-        exit 1
-    fi
-    echo "Use the arrow keys to navigate and x to select IDEs, then Enter to install."
-    echo "Nothing is preselected. Press Escape or submit an empty selection to skip."
-    echo "Homebrew options use ublue-os/tap; GNOME Builder uses the existing system Flathub remote."
-    echo "JetBrains Toolbox manages IDE installations; it is not itself an IDE."
-    options=("Visual Studio Code (Homebrew)" "Visual Studio Code Insiders (Homebrew)"
-        "VSCodium (Homebrew)" "Antigravity IDE (Homebrew)")
-    # These tap casks currently download x86_64-only builds.
-    if [[ "$(uname -m)" == x86_64 ]]; then
-        options+=("Zed (Homebrew)" "JetBrains Toolbox (Homebrew)")
-    else
-        echo "Zed and JetBrains Toolbox are omitted: their tap casks currently target x86_64."
-    fi
-    options+=("GNOME Builder (Flatpak)")
-    if selections=$(gum choose --no-limit --selected="" --header="Choose optional IDEs" "${options[@]}"); then
-        [[ -n "$selections" ]] || { echo "IDE installation skipped."; exit 0; }
-    else
-        choice_status=$?
-        case "$choice_status" in
-            1|130) echo "IDE installation skipped."; exit 0 ;;
-            *) echo "IDE selection failed. Retry with: ujust install-dev-ides" >&2; exit "$choice_status" ;;
-        esac
-    fi
-    failed=()
-    while IFS= read -r selection; do
-        case "$selection" in
-            "Visual Studio Code (Homebrew)") cask=visual-studio-code-linux ;;
-            "Visual Studio Code Insiders (Homebrew)") cask=visual-studio-code-linux@insiders ;;
-            "VSCodium (Homebrew)") cask=vscodium-linux ;;
-            "Antigravity IDE (Homebrew)") cask=antigravity-ide-linux ;;
-            "Zed (Homebrew)") cask=zed-linux ;;
-            "JetBrains Toolbox (Homebrew)") cask=jetbrains-toolbox-linux ;;
-            "GNOME Builder (Flatpak)")
-                if flatpak info --system org.gnome.Builder >/dev/null 2>&1 || flatpak info --user org.gnome.Builder >/dev/null 2>&1; then
-                    echo "GNOME Builder is already installed; leaving it unchanged."
-                elif ! /usr/libexec/dakota-devmode flatpak-install org.gnome.Builder; then
-                    failed+=("$selection")
-                fi
-                continue
-                ;;
-            *) echo "Unknown IDE selection: $selection" >&2; failed+=("$selection"); continue ;;
-        esac
-        if /home/linuxbrew/.linuxbrew/bin/brew list --cask "ublue-os/tap/$cask" >/dev/null 2>&1; then
-            echo "$selection is already installed; leaving it unchanged."
-        elif ! /home/linuxbrew/.linuxbrew/bin/brew install --cask "ublue-os/tap/$cask"; then
-            failed+=("$selection")
-        fi
-    done <<< "$selections"
-    if [[ ${#failed[@]} -ne 0 ]]; then
-        printf 'Could not install: %s\n' "${failed[@]}" >&2
-        echo "Other selections were still attempted. Retry with: ujust install-dev-ides" >&2
-        exit 1
-    fi
-    echo "Selected IDE setup finished. Existing IDEs and user settings were not removed."
-
-# Install optional development Flatpaks (IDEs and virtualization are chosen separately)
+# Install optional development Flatpaks (virtualization is chosen separately)
 [group('System')]
 install-dev-flatpaks:
     @ADD_DEVMODE=1 ujust install-system-flatpaks 1 1
-
-# Install optional accessibility, office, and other fonts through Homebrew
-[group('System')]
-install-dev-fonts:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Includes OpenDyslexic Nerd Font (different family names from original OpenDyslexic)."
-    echo "This does not remove original OpenDyslexic fonts or change application font selections."
-    gum confirm "Install optional extra fonts through Homebrew?" || exit 0
-    if brew bundle install --file=/usr/share/ublue-os/homebrew/fonts.Brewfile; then
-        echo "Optional fonts installed."
-    else
-        status=$?
-        echo "Optional font installation failed; some fonts may have installed." >&2
-        echo "Developer tools are unaffected. Retry with: ujust install-dev-fonts" >&2
-        exit "$status"
-    fi
 
 # Install system flatpaks for rebasers
 [group('System')]
