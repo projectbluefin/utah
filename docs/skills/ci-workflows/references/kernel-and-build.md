@@ -155,3 +155,9 @@ hosted runners intermittently return non-standard HTTP status codes such as
 `--retry 8 --retry-all-errors --retry-max-time 600` (~255 s backoff) instead.
 `tests/test_check_download_integrity.py` dynamically scans those recipe and
 workflow globs for both flag-first and URL-first `curl` invocations.
+
+The pinned `git fetch` steps in `iso/raw/Containerfile` (`SYSTEMD_REPO`,
+`BP_REPO`, `GS_REPO`) similarly retry transient network/TLS errors up to 5
+times with exponential backoff via `git_fetch_retry` (run 51494775301 hit a
+GNOME GitLab TLS EOF fetching `blueprint-compiler`), covered by
+`tests/test_image_installer.py`.

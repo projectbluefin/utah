@@ -44,6 +44,11 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(name, "gnome-gitlab-5xx")
         self.assertIn("gnome-ponytail-daemon.git", evidence)
 
+    def test_the_gnome_gitlab_tls_error_that_cost_run_51494775301_is_infra(self):
+        name, evidence = rerun.classify(fixture("gnome-gitlab-tls.log"))
+        self.assertEqual(name, "gnome-gitlab-tls")
+        self.assertIn("blueprint-compiler.git", evidence)
+
     def test_product_failures_are_not_infra(self):
         # Real failing steps from E2E runs 44351106183 (testsuite SELinux
         # denial) and 44467894369 (lifecycle EFI mount check).
@@ -69,6 +74,9 @@ class ClassifyTests(unittest.TestCase):
                             "Could not resolve host: codeberg.org",
             "gnome-gitlab-5xx": "fatal: unable to access 'https://gitlab.gnome.org/ofourdan/"
                                 "gnome-ponytail-daemon.git/': The requested URL returned error: 503",
+            "gnome-gitlab-tls": "fatal: unable to access 'https://gitlab.gnome.org/GNOME/"
+                                "blueprint-compiler.git/': TLS connect error: "
+                                "error:0A000126:SSL routines::unexpected eof while reading",
             "libpod-lock": "Error: failed to open 2048 locks in /libpod_lock: file exists",
         }
         self.assertEqual(set(samples), {s.name for s in rerun.SIGNATURES})
@@ -81,6 +89,9 @@ class ClassifyTests(unittest.TestCase):
             # a missing GNOME GitLab repository is not an outage
             "fatal: unable to access 'https://gitlab.gnome.org/GNOME/gone.git/': "
             "The requested URL returned error: 404",
+            # a TLS error on an arbitrary host is not a recorded GNOME GitLab fault
+            "fatal: unable to access 'https://example.invalid/repo.git/': "
+            "TLS connect error: unexpected eof while reading",
             "Could not resolve host: github.com",                 # not the codeberg fault
             "Librepo error: Status code: 404 for repomd.xml",     # a missing repo, not a mirror outage
             "ghcr.io/projectbluefin/utah@sha256:5003abc pulled",  # digits in a digest

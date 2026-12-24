@@ -29,26 +29,43 @@ FROM ${BUILDER_IMAGE} AS sysinstall
 ARG SYSTEMD_REPO=https://github.com/hanthor/systemd.git
 # Full commit of hanthor/systemd (branch sysinstall-install-toggles).
 ARG SYSTEMD_REF=04591afb2a1307586683591da8f9d87c315fea27
-RUN dnf -y install --setopt=install_weak_deps=False \
+RUN set -euo pipefail; \
+    git_fetch_retry() { \
+        local dir="$1" repo="$2" ref="$3" attempt delay=5; \
+        for attempt in 1 2 3 4 5; do \
+            rm -rf "${dir}"; \
+            git init -q "${dir}"; \
+            if git -C "${dir}" fetch -q --depth 1 "${repo}" "${ref}"; then \
+                return 0; \
+            fi; \
+            if [ "${attempt}" -eq 5 ]; then \
+                echo "git fetch failed after ${attempt} attempts: ${repo} ${ref}" >&2; \
+                return 1; \
+            fi; \
+            echo "git fetch failed (attempt ${attempt}/5), retrying in ${delay}s: ${repo}" >&2; \
+            sleep "${delay}"; \
+            delay=$((delay * 2)); \
+        done; \
+    }; \
+    dnf -y install --setopt=install_weak_deps=False \
         git gcc meson ninja-build gperf diffutils patchelf pkgconf-pkg-config python3-jinja2 \
         libcap-devel libmount-devel libblkid-devel libfdisk-devel cryptsetup-devel \
-        openssl-devel tpm2-tss-devel libxcrypt-devel libselinux-devel libseccomp-devel && \
-    [[ "${SYSTEMD_REF}" =~ ^[0-9a-f]{40}$ ]] && \
-    git init -q /src && \
-    git -C /src fetch -q --depth 1 "${SYSTEMD_REPO}" "${SYSTEMD_REF}" && \
-    git -C /src checkout -q FETCH_HEAD && \
-    test "$(git -C /src rev-parse HEAD)" = "${SYSTEMD_REF}" && \
+        openssl-devel tpm2-tss-devel libxcrypt-devel libselinux-devel libseccomp-devel; \
+    [[ "${SYSTEMD_REF}" =~ ^[0-9a-f]{40}$ ]]; \
+    git_fetch_retry /src "${SYSTEMD_REPO}" "${SYSTEMD_REF}"; \
+    git -C /src checkout -q FETCH_HEAD; \
+    test "$(git -C /src rev-parse HEAD)" = "${SYSTEMD_REF}"; \
     meson setup /build /src --prefix=/usr --libdir=/usr/lib64 --buildtype=release \
         -Dmode=release -Dshared-lib-tag=utah-sysinstall -Dtests=false -Dman=disabled -Dhtml=disabled \
         -Dbootloader=disabled -Dukify=disabled -Dtranslations=false -Dpolkit=enabled \
-        -Dtpm2=enabled -Dlibcryptsetup=enabled -Dfdisk=enabled -Dblkid=enabled -Dopenssl=enabled && \
-    ninja -C /build systemd-sysinstall systemd-repart systemd-cryptenroll && \
+        -Dtpm2=enabled -Dlibcryptsetup=enabled -Dfdisk=enabled -Dblkid=enabled -Dopenssl=enabled; \
+    ninja -C /build systemd-sysinstall systemd-repart systemd-cryptenroll; \
     install -D -m 0755 -t /out/usr/libexec/utah-sysinstall \
-        /build/systemd-sysinstall /build/systemd-repart /build/systemd-cryptenroll && \
-    install -D -m 0755 -t /out/usr/lib64/utah-sysinstall /build/src/shared/libsystemd-shared-utah-sysinstall.so && \
-    patchelf --set-rpath /usr/lib64/utah-sysinstall /out/usr/libexec/utah-sysinstall/systemd-* && \
+        /build/systemd-sysinstall /build/systemd-repart /build/systemd-cryptenroll; \
+    install -D -m 0755 -t /out/usr/lib64/utah-sysinstall /build/src/shared/libsystemd-shared-utah-sysinstall.so; \
+    patchelf --set-rpath /usr/lib64/utah-sysinstall /out/usr/libexec/utah-sysinstall/systemd-*; \
     install -D -m 0644 -t /out/usr/share/polkit-1/actions \
-        /src/src/sysinstall/io.systemd.sysinstall.policy /src/src/cryptenroll/io.systemd.cryptenroll.policy && \
+        /src/src/sysinstall/io.systemd.sysinstall.policy /src/src/cryptenroll/io.systemd.cryptenroll.policy; \
     echo "${SYSTEMD_REF}" > /out/usr/libexec/utah-sysinstall/SOURCE_REF
 
 # gnome-setup (GNOME STF's installer; Rust, GTK 4, libadwaita, blueprint),
@@ -74,28 +91,44 @@ ARG GS_REF=dac255e97d897d17e14e91979de72c2908da236e
 ARG BP_REPO=https://gitlab.gnome.org/GNOME/blueprint-compiler.git
 # blueprint-compiler v0.22.2.
 ARG BP_REF=ed35ac74de0c1bb1f5e852410b97edd1f08904c9
-RUN dnf -y install --setopt=install_weak_deps=False \
+RUN set -euo pipefail; \
+    git_fetch_retry() { \
+        local dir="$1" repo="$2" ref="$3" attempt delay=5; \
+        for attempt in 1 2 3 4 5; do \
+            rm -rf "${dir}"; \
+            git init -q "${dir}"; \
+            if git -C "${dir}" fetch -q --depth 1 "${repo}" "${ref}"; then \
+                return 0; \
+            fi; \
+            if [ "${attempt}" -eq 5 ]; then \
+                echo "git fetch failed after ${attempt} attempts: ${repo} ${ref}" >&2; \
+                return 1; \
+            fi; \
+            echo "git fetch failed (attempt ${attempt}/5), retrying in ${delay}s: ${repo}" >&2; \
+            sleep "${delay}"; \
+            delay=$((delay * 2)); \
+        done; \
+    }; \
+    dnf -y install --setopt=install_weak_deps=False \
         git cargo rust meson ninja-build gcc gettext gettext-devel desktop-file-utils python3-gobject \
-        glib2-devel gtk4-devel libadwaita-devel gnome-desktop4-devel appstream-devel && \
-    [[ "${BP_REF}" =~ ^[0-9a-f]{40}$ ]] && \
-    git init -q /bp && \
-    git -C /bp fetch -q --depth 1 "${BP_REPO}" "${BP_REF}" && \
-    git -C /bp checkout -q FETCH_HEAD && \
-    test "$(git -C /bp rev-parse HEAD)" = "${BP_REF}" && \
-    meson setup /bp/build /bp --prefix=/usr && \
-    meson install -C /bp/build && \
-    [[ "${GS_REF}" =~ ^[0-9a-f]{40}$ ]] && \
-    git init -q /src && \
-    git -C /src fetch -q --depth 1 "${GS_REPO}" "${GS_REF}" && \
-    git -C /src checkout -q FETCH_HEAD && \
-    test "$(git -C /src rev-parse HEAD)" = "${GS_REF}" && \
-    meson setup /src/build /src --prefix=/usr --libdir=lib --buildtype=release && \
-    meson compile -C /src/build && \
-    meson install -C /src/build --destdir /out && \
-    install -d /out/usr/share/utah/gnome-setup && \
-    mv /out/usr/share/applications/org.gnome.Setup.desktop /out/usr/share/utah/gnome-setup/ && \
-    rm -rf /out/usr/lib/systemd/user /out/usr/lib/gnome-setup/definitions && \
-    ln -s /run/utah-live/repart.d /out/usr/lib/gnome-setup/definitions && \
+        glib2-devel gtk4-devel libadwaita-devel gnome-desktop4-devel appstream-devel; \
+    [[ "${BP_REF}" =~ ^[0-9a-f]{40}$ ]]; \
+    git_fetch_retry /bp "${BP_REPO}" "${BP_REF}"; \
+    git -C /bp checkout -q FETCH_HEAD; \
+    test "$(git -C /bp rev-parse HEAD)" = "${BP_REF}"; \
+    meson setup /bp/build /bp --prefix=/usr; \
+    meson install -C /bp/build; \
+    [[ "${GS_REF}" =~ ^[0-9a-f]{40}$ ]]; \
+    git_fetch_retry /src "${GS_REPO}" "${GS_REF}"; \
+    git -C /src checkout -q FETCH_HEAD; \
+    test "$(git -C /src rev-parse HEAD)" = "${GS_REF}"; \
+    meson setup /src/build /src --prefix=/usr --libdir=lib --buildtype=release; \
+    meson compile -C /src/build; \
+    meson install -C /src/build --destdir /out; \
+    install -d /out/usr/share/utah/gnome-setup; \
+    mv /out/usr/share/applications/org.gnome.Setup.desktop /out/usr/share/utah/gnome-setup/; \
+    rm -rf /out/usr/lib/systemd/user /out/usr/lib/gnome-setup/definitions; \
+    ln -s /run/utah-live/repart.d /out/usr/lib/gnome-setup/definitions; \
     echo "${GS_REF}" > /out/usr/share/utah/gnome-setup/SOURCE_REF
 
 FROM ${SOURCE_IMAGE}

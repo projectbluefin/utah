@@ -85,6 +85,12 @@ SIGNATURES = (
         "GNOME GitLab 503 cloning gnome-ponytail-daemon failed 12 testsuite legs (utah run 45673646964)",
     ),
     Signature(
+        "gnome-gitlab-tls",
+        re.compile(r"unable to access 'https://gitlab\.gnome\.org/\S*': "
+                   r"TLS connect error:"),
+        "GNOME GitLab TLS EOF fetching blueprint-compiler failed gnome-setup (utah run 51494775301)",
+    ),
+    Signature(
         "libpod-lock",
         re.compile(r"libpod_lock"),
         "podman lock exhaustion on hosted runners (tuna-os/tunaOS run 31766602231)",
