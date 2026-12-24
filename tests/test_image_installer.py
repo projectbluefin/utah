@@ -5,8 +5,11 @@ Split from the former single tests/test_image_installer.py; see docs/adr/0001 an
 
 import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -439,3 +442,88 @@ class BuilderImageTests(unittest.TestCase):
         self.assertEqual(rule["allowedVersions"], f"<={major}")
         # Fedora 43 reached end of life on 2026-12-02.
         self.assertGreaterEqual(major, 44)
+
+    def test_builder_git_fetches_retry_transient_failures_and_verify_commits(self):
+        text = (RAW / "Containerfile").read_text()
+        # Every pinned repository in iso/raw/Containerfile must go through
+        # git_fetch_retry rather than a bare one-shot git fetch (run 51494775301
+        # failed gnome-setup on a GNOME GitLab TLS EOF fetching blueprint-compiler).
+        self.assertIn('git_fetch_retry /src "${SYSTEMD_REPO}" "${SYSTEMD_REF}"', text)
+        self.assertIn('git_fetch_retry /bp "${BP_REPO}" "${BP_REF}"', text)
+        self.assertIn('git_fetch_retry /src "${GS_REPO}" "${GS_REF}"', text)
+        # Extract the helper definition from the Containerfile and exercise it
+        # in bash against stub git/sleep commands to prove retries recover and
+        # persistent failures still exit non-zero.
+        matches = re.findall(
+            r"git_fetch_retry\(\) \{.*?\};",
+            re.sub(r"\\\n", "\n", text),
+            re.S,
+        )
+        self.assertEqual(len(matches), 2)
+        self.assertEqual(matches[0], matches[1])
+        # No bare git fetch may sit outside git_fetch_retry.
+        outside_helpers = re.sub(
+            r"git_fetch_retry\(\) \{.*?\};",
+            "",
+            re.sub(r"\\\n", "\n", text),
+            flags=re.S,
+        )
+        self.assertNotRegex(outside_helpers, r"\bgit\b[^\n;]*\bfetch\b")
+        helper = matches[0]
+        ref = "ed35ac74de0c1bb1f5e852410b97edd1f08904c9"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            stub_bin = tmp_path / "bin"
+            stub_bin.mkdir()
+            (stub_bin / "sleep").write_text("#!/usr/bin/env bash\necho \"sleep $1\" >> \"$SLEEP_LOG\"\n")
+            (stub_bin / "sleep").chmod(0o755)
+            (stub_bin / "git").write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                "if [[ \"$1\" == \"-C\" ]]; then shift 2; fi\n"
+                "case \"$1\" in\n"
+                "  init) mkdir -p \"$3\" ;;\n"
+                "  fetch)\n"
+                "    n=$(cat \"$COUNT_FILE\" 2>/dev/null || echo 0)\n"
+                "    n=$((n + 1))\n"
+                "    echo \"$n\" > \"$COUNT_FILE\"\n"
+                "    if [ \"$n\" -le \"$FAIL_COUNT\" ]; then\n"
+                "      echo \"fatal: TLS connect error\" >&2\n"
+                "      exit 128\n"
+                "    fi\n"
+                "    ;;\n"
+                "  *) exit 1 ;;\n"
+                "esac\n"
+            )
+            (stub_bin / "git").chmod(0o755)
+            env = {
+                **os.environ,
+                "PATH": f"{stub_bin}:{os.environ.get('PATH', '')}",
+            }
+
+            # Recovers after two transient fetch failures with exponential backoff.
+            count_file = tmp_path / "count_recover"
+            sleep_log = tmp_path / "sleep_recover"
+            res = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c",
+                 f"{helper}\ngit_fetch_retry {tmp_path}/bp https://gitlab.gnome.org/GNOME/blueprint-compiler.git {ref}"],
+                env={**env, "COUNT_FILE": str(count_file), "SLEEP_LOG": str(sleep_log), "FAIL_COUNT": "2"},
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(count_file.read_text().strip(), "3")
+            self.assertEqual(sleep_log.read_text().splitlines(), ["sleep 5", "sleep 10"])
+
+            # Fails after exhausting all 5 attempts on a persistent error.
+            count_fail = tmp_path / "count_fail"
+            sleep_fail = tmp_path / "sleep_fail"
+            res = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c",
+                 f"{helper}\ngit_fetch_retry {tmp_path}/bp2 https://gitlab.gnome.org/GNOME/blueprint-compiler.git {ref}"],
+                env={**env, "COUNT_FILE": str(count_fail), "SLEEP_LOG": str(sleep_fail), "FAIL_COUNT": "10"},
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertEqual(count_fail.read_text().strip(), "5")
+            self.assertEqual(sleep_fail.read_text().splitlines(), ["sleep 5", "sleep 10", "sleep 20", "sleep 40"])

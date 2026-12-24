@@ -245,8 +245,9 @@ run that showed it, live in `SIGNATURES` in the script: runner shutdown or
 lost communication, a job with no log at all (HTTP 404/410), a registry 5xx,
 a Sigstore 5xx, `All mirrors were tried` / `Librepo error: Curl error`,
 `Could not resolve host: codeberg.org`, a GNOME GitLab 5xx on a `git clone`
-(run 45673646964: 12 testsuite legs, the gnome-ponytail-daemon clone), and
-`libpod_lock`. Add one only with a
+(run 45673646964: 12 testsuite legs, the gnome-ponytail-daemon clone), a GNOME
+GitLab TLS connect error on a `git fetch` (run 51494775301: `gnome-setup`
+fetching `blueprint-compiler`), and `libpod_lock`. Add one only with a
 run that shows it, and a fixture under `tests/fixtures/e2e-infra/`.
 
 When every failed job matches, the `rerun` job runs `gh run rerun --failed`
