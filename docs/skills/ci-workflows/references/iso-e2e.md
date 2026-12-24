@@ -180,9 +180,12 @@ screenshots never accumulate in `main`'s history. It then proposes a README
 PR (`scripts/update-e2e-readme.py`) whose evidence block shows the first
 boot's `14-first-boot-fastfetch.png`, pinned to that commit and served from
 `raw.githubusercontent.com` (`github.com/<repo>/raw/<sha>` answers 504 for the
-orphan record commit, so the README image never loaded). The job token only pushes
-the `verification` branch; trusted `main` alone mints a repository-scoped
-Mergeraptor App token to open the PR, so its pull_request checks run. A
+orphan record commit, so the README image never loaded). The caption says the
+linked run also carries independent desktop tests and the `:testing`
+promotion, neither of which gates this record, so a red promote step or
+testsuite leg reads as such instead of an install failure. The job token
+only pushes the `verification` branch; trusted `main` alone mints a
+repository-scoped Mergeraptor App token to open the PR, so its pull_request checks run. A
 missing App secret fails this job visibly without deleting test artifacts.
 
 For a deliberate rerun, dispatch Post-Testing E2E with `build_run_id` from a
