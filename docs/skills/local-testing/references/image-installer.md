@@ -220,9 +220,13 @@ or newer (7.4-rc1 excepted), or it is older than 7.2 without
 uses large data folios under that option). A fixed kernel gets composefs, any
 other kernel ostree; `composefs` forced on an unfixed kernel fails the build.
 The decision is in `raw-evidence/backend.json`, `results.json` (`backend`)
-and the job summary. This keeps composefs safe when Utah moves to Fedora's
-signed kernel (#1379), which lacks the fix today. Dispatch with `backend=ostree`
-for the ostree medium on any kernel.
+and the job summary. This keeps composefs safe on `auto` when Utah moves to
+Fedora's signed kernel (#1379), which lacks the fix today. Post-Testing E2E's
+`gnome-setup` caller passes `backend: composefs` explicitly because
+`composefs_lifecycle` is a blocking gate in `.github/green-criteria.yml`
+(#2270), so an unfixed kernel fails promotion rather than passing the composefs
+gate on `ostree`; demote that gate before moving to an unfixed kernel. Dispatch
+with `backend=ostree` for the ostree medium on any kernel.
 
 ### Offline Flatpaks
 

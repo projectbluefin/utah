@@ -111,6 +111,7 @@ class GnomeSetupGateTests(unittest.TestCase):
         self.assertEqual(set(self.job["needs"]), {"resolve", "verify-provenance"})
         self.assertEqual(self.job["uses"], "./.github/workflows/image-installer.yml")
         self.assertEqual(self.job["with"]["image_ref"], "${{ matrix.ref }}")
+        self.assertEqual(self.job["with"]["backend"], "composefs")
         self.assertFalse(self.job["strategy"]["fail-fast"])
 
     def test_fisherman_left_the_pipeline(self):

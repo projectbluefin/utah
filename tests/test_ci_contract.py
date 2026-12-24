@@ -154,31 +154,41 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self._check(criteria, workflow, ["resolve"]), [])
 
     def _check_called_gate(self, *, caller_extra=None, needs=("install",),
-                           promote_if=None, call_workflow=True):
-        criteria = """  - id: g
-    enforcement: blocking
-    gates:
-      - workflow: .github/workflows/reusable.yml
-        job: e2e"""
-        jobs = {}
+                           promote_if=None, call_workflow=True,
+                           gate_with=None, call_inputs=None,
+                           extra_jobs=None, reusable_on=None):
+        gate_entry = {
+            "workflow": ".github/workflows/reusable.yml",
+            "job": "e2e",
+        }
+        if gate_with is not None:
+            gate_entry["with"] = gate_with
+        criteria = yaml.safe_dump([{
+            "id": "g",
+            "enforcement": "blocking",
+            "gates": [gate_entry],
+        }])
+        jobs = dict(extra_jobs or {})
         if call_workflow:
             jobs["install"] = {
                 **(caller_extra or {}),
                 "uses": "./.github/workflows/reusable.yml",
             }
-        else:
+        elif not jobs:
             jobs["unrelated"] = {"runs-on": "ubuntu-26.04"}
         workflow = {"name": "x", "on": {"workflow_dispatch": {}}, "jobs": jobs}
         make_repo(self.root, criteria=criteria, workflow_text=workflow,
                   promote_needs=list(needs), promote_if=promote_if)
+        if reusable_on is None:
+            wc = {} if call_inputs is None else {"inputs": call_inputs}
+            reusable_on = {"workflow_call": wc, "workflow_dispatch": {}}
+        reusable = {
+            "name": "reusable",
+            "on": reusable_on,
+            "jobs": {"e2e": {"runs-on": "ubuntu-26.04"}},
+        }
         write(self.root / ".github" / "workflows" / "reusable.yml",
-              "name: reusable\n"
-              "on:\n"
-              "  workflow_call: {}\n"
-              "  workflow_dispatch: {}\n"
-              "jobs:\n"
-              "  e2e:\n"
-              "    runs-on: ubuntu-26.04\n")
+              yaml.safe_dump(reusable))
         return gc.check_spec(gc.load_spec(self.root), self.root)
 
     def test_blocking_gate_in_reusable_workflow_blocks_via_caller(self):
@@ -203,6 +213,134 @@ class RuleTests(unittest.TestCase):
         errors = self._check_called_gate(
             promote_if="!cancelled() && needs.resolve.result == 'success'")
         self.assertTrue(any("not required to succeed" in e for e in errors))
+
+    def test_blocking_gate_with_required_input_passes_when_caller_matches(self):
+        call_inputs = {"backend": {"type": "string", "default": "auto"}}
+        errors = self._check_called_gate(
+            gate_with={"backend": "composefs"},
+            call_inputs=call_inputs,
+            caller_extra={"with": {"backend": "composefs"}},
+        )
+        self.assertEqual(errors, [])
+
+    def test_blocking_gate_with_required_input_fails_on_auto_default(self):
+        # #2270: omitting backend lets image-installer.yml default to auto,
+        # which falls back to ostree on an unfixed kernel without exercising
+        # composefs.
+        call_inputs = {"backend": {"type": "string", "default": "auto"}}
+        errors = self._check_called_gate(
+            gate_with={"backend": "composefs"},
+            call_inputs=call_inputs,
+        )
+        self.assertTrue(
+            any("requires input 'backend'='composefs'" in e
+                and "resolves to 'auto'" in e for e in errors),
+            errors,
+        )
+
+    def test_blocking_gate_with_required_input_fails_on_wrong_caller_value(self):
+        call_inputs = {"backend": {"type": "string", "default": "auto"}}
+        errors = self._check_called_gate(
+            gate_with={"backend": "composefs"},
+            call_inputs=call_inputs,
+            caller_extra={"with": {"backend": "ostree"}},
+        )
+        self.assertTrue(
+            any("requires input 'backend'='composefs'" in e
+                and "resolves to 'ostree'" in e for e in errors),
+            errors,
+        )
+
+    def test_blocking_gate_with_required_input_accepts_matching_default(self):
+        call_inputs = {"backend": {"type": "string", "default": "composefs"}}
+        errors = self._check_called_gate(
+            gate_with={"backend": "composefs"},
+            call_inputs=call_inputs,
+        )
+        self.assertEqual(errors, [])
+
+    def test_blocking_gate_with_multiple_callers_requires_matching_caller_in_needs(self):
+        call_inputs = {"backend": {"type": "string", "default": "auto"}}
+        extra = {
+            "install-composefs": {
+                "uses": "./.github/workflows/reusable.yml",
+                "with": {"backend": "composefs"},
+            },
+        }
+        # Only the ostree caller is in needs; the composefs caller is not.
+        errors = self._check_called_gate(
+            gate_with={"backend": "composefs"},
+            call_inputs=call_inputs,
+            caller_extra={"with": {"backend": "ostree"}},
+            extra_jobs=extra,
+            needs=("install",),
+        )
+        self.assertTrue(
+            any("install-composefs" in e and "needs" in e for e in errors),
+            errors,
+        )
+        # Once the matching caller is also in needs and promote if:, it passes.
+        self.assertEqual(
+            self._check_called_gate(
+                gate_with={"backend": "composefs"},
+                call_inputs=call_inputs,
+                caller_extra={"with": {"backend": "ostree"}},
+                extra_jobs=extra,
+                needs=("install", "install-composefs"),
+            ),
+            [],
+        )
+        # If promote if: only checks the ostree caller, it fails.
+        errors = self._check_called_gate(
+            gate_with={"backend": "composefs"},
+            call_inputs=call_inputs,
+            caller_extra={"with": {"backend": "ostree"}},
+            extra_jobs=extra,
+            needs=("install", "install-composefs"),
+            promote_if="needs.install.result == 'success'",
+        )
+        self.assertTrue(
+            any("not required to succeed" in e for e in errors),
+            errors,
+        )
+
+    def test_gate_with_unknown_workflow_call_input_fails(self):
+        call_inputs = {"backend": {"type": "string", "default": "auto"}}
+        errors = self._check_called_gate(
+            gate_with={"nonexistent": "composefs"},
+            call_inputs=call_inputs,
+        )
+        self.assertTrue(
+            any("unknown workflow_call input 'nonexistent'" in e for e in errors),
+            errors,
+        )
+
+    def test_gate_with_on_workflow_without_workflow_call_fails(self):
+        errors = self._check_called_gate(
+            gate_with={"backend": "composefs"},
+            reusable_on={"workflow_dispatch": {}},
+        )
+        self.assertTrue(
+            any("has no workflow_call trigger" in e for e in errors),
+            errors,
+        )
+
+    def test_gate_with_non_mapping_fails(self):
+        errors = self._check_called_gate(gate_with=["backend=composefs"])
+        self.assertTrue(any("with: must be a mapping" in e for e in errors), errors)
+
+    def test_gate_with_does_not_conflate_bool_and_int(self):
+        call_inputs = {"flag": {"type": "boolean", "default": True}}
+        errors = self._check_called_gate(
+            gate_with={"flag": True},
+            call_inputs=call_inputs,
+            caller_extra={"with": {"flag": 1}},
+        )
+        self.assertTrue(
+            any("requires input 'flag'=True" in e and "resolves to 1" in e
+                for e in errors),
+            errors,
+        )
 
     def test_stale_schedule(self):
         criteria = """  - id: g

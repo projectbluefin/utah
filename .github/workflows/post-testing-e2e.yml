@@ -104,6 +104,9 @@ jobs:
   # from the exact digest each flavor tests, then live boot, GUI install into
   # LUKS2, first boot, gnome-initial-setup, bootc switch and rollback. It
   # replaced the fisherman luks, lifecycle and production-iso jobs.
+  # Pass backend: composefs explicitly because composefs_lifecycle is a
+  # blocking gate (.github/green-criteria.yml): a kernel lacking the btrfs
+  # fs-verity fix must fail this gate instead of falling back to ostree (#2270).
   gnome-setup:
     name: gnome-setup (${{ matrix.image }})
     needs: [resolve, verify-provenance]
@@ -116,6 +119,7 @@ jobs:
     uses: ./.github/workflows/image-installer.yml
     with:
       image_ref: ${{ matrix.ref }}
+      backend: composefs
 
   # Update a lived-in install of what users run today (:testing) to the tested
   # digest, then roll back (scripts/upgrade-lifecycle.py). Every other job
