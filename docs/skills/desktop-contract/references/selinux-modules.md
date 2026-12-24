@@ -19,6 +19,18 @@ updates: ostree's per-deployment `semodule -N --refresh` rebuilds from the new
 image's store, and `utah-fix-home-labels --check` proves that this rebuild
 leaves the home-directory rules unchanged.
 
+`selinux-policy-targeted` installs its modules into the default store,
+`/var/lib/selinux/targeted`, where nothing reads them. Every rebuild
+(the package's own `semodule --refresh`, `utah-fix-home-labels`, and each
+`semodule -n -i` below) compiles the policy from `/usr/lib/selinux`, so a
+policy upgrade alone leaves the image enforcing the base image's policy while
+`rpm -q` reports the new one. After the build upgrades the policy,
+`utah-sync-selinux-store` (`scripts/sync-selinux-store.sh`) replaces the
+store's priority-100 modules with the packaged ones and rebuilds. Without it
+the 45.34 upgrade of #2309 changed nothing at boot, and the systemd 263
+denials it was meant to fix kept failing the SELinux gate (#2313). Pinned by
+`tests/test_sync_selinux_store.py`.
+
 ## utah_bootc_probe (#1198)
 
 `bootc status` probes for `mac_admin` by running `chcon` with a label the

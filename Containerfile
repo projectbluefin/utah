@@ -114,6 +114,7 @@ COPY scripts/install-packages.py \
      scripts/mirror-shim.sh \
      scripts/verify-efi-chain.sh \
      scripts/fix-home-labels.sh \
+     scripts/sync-selinux-store.sh \
      scripts/regenerate-initramfs.sh \
      iso/scripts/live-kernel.py \
      scripts/install-v4l2loopback.sh \
@@ -238,6 +239,7 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 mirror-shim.sh:utah-mirror-shim \
                 verify-efi-chain.sh:utah-verify-efi-chain \
                 fix-home-labels.sh:utah-fix-home-labels \
+                sync-selinux-store.sh:utah-sync-selinux-store \
                 regenerate-initramfs.sh:utah-regenerate-initramfs \
                 live-kernel.py:utah-live-kernel \
                 install-v4l2loopback.sh:utah-install-v4l2loopback; do \
@@ -305,10 +307,13 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     # The kernel cache base can carry older policy while the package
     # transaction gets newer systemd through its split subpackages (#2308).
     # Update the base policy from Hummingbird before rebuilding Utah's labels
-    # and adding Utah's local modules.
+    # and adding Utah's local modules. The RPM writes its modules to
+    # /var/lib/selinux, not Hummingbird's /usr/lib/selinux store, so copy
+    # them into the store or every rebuild keeps the old policy (#2313).
     DNF="$(command -v dnf5 || command -v dnf)" && \
     "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
       selinux-policy selinux-policy-targeted && \
+    /usr/local/libexec/utah-sync-selinux-store && \
     IMAGE_FLAVOR=main /usr/local/libexec/utah-verify-rpm-contract \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
     /usr/local/libexec/utah-fix-home-labels && \
