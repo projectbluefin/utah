@@ -16,7 +16,11 @@ import is a draft (redhat/hummingbird/rpms!4636).
 
 Collected with `sbverify --list` on the EFI binaries and `modinfo` plus the
 module signature trailer on `.ko` files. Run the same against a new image to
-re-check.
+re-check. The November image shipped `systemd-bootx64.efi` in
+`systemd-boot-unsigned` with systemd 261. Starting with systemd 263,
+Hummingbird ships the x86_64 binary in `systemd-boot-unsigned-x64` (#2295).
+To identify the installed RPM that owns the file on the image being checked,
+run `rpm -qf /usr/lib/systemd/boot/efi/systemd-bootx64.efi` inside that image.
 
 | Component | Flavors | Signed by | Shim / lockdown verdict |
 | --- | --- | --- | --- |
