@@ -4,8 +4,11 @@ Split from the former single tests/test_image_installer.py; see docs/adr/0001 an
 """
 
 import configparser
+import contextlib
 import importlib.util
+import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -336,6 +339,122 @@ class LiveSessionDiagnosticsTests(unittest.TestCase):
         source = (RAW / "raw_e2e.py").read_text()
         self.assertIn("lambda: self.live_session_diagnose(runner, label)", source)
         self.assertIn("stall=self.live_session_stall", source)
+
+
+class FrozenShellTests(unittest.TestCase):
+    """A frozen GNOME Shell is named, and its stacks are kept.
+
+    In runs 50651560922 and 51726213689 the Shell froze at the first login and
+    the harness reported GSConnect and fastfetch instead.
+    """
+
+    UNANSWERED = "ssh root: 'gdbus call' failed (1): Error: Timeout was reached"
+
+    def setUp(self):
+        self.now = 0.0
+        clock = mock.Mock(monotonic=lambda: self.now, sleep=self.advance)
+        patcher = mock.patch.object(raw_e2e, "time", clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.harness = object.__new__(raw_e2e.Harness)
+        self.commands, self.saved = [], {}
+        self.harness.ssh = self.ssh
+        self.harness.save = self.saved.__setitem__
+        self.harness.debug_shot = lambda label: self.commands.append(f"shot {label}")
+
+    def advance(self, seconds):
+        self.now += seconds
+
+    def ssh(self, user, command, **kwargs):
+        self.commands.append(command)
+        return "stacks"
+
+    def runner(self, *answers):
+        """A session that gives these answers, the last one for ever; a call takes 25 s to time out."""
+        answers = list(answers)
+
+        def run(command):
+            answer = answers.pop(0) if len(answers) > 1 else answers[0]
+            if isinstance(answer, str):
+                self.advance(25)
+                raise raw_e2e.Fail(answer)
+            return "(<false>,)"
+        return run
+
+    def test_a_shell_that_never_answers_fails_the_boot_with_its_stacks(self):
+        self.harness.user_runner = lambda user: self.runner(self.UNANSWERED)
+        with self.assertRaisesRegex(raw_e2e.Fail, "first boot: the desktop is frozen.*shell-stacks-first-boot.txt"):
+            self.harness.require_shell("first boot")
+        self.assertGreaterEqual(self.now, raw_e2e.SHELL_GRACE)
+        self.assertEqual(self.saved, {"shell-stacks-first-boot.txt": "stacks"})
+        # The frozen frame first: the stacks command ends the Shell.
+        self.assertEqual(self.commands, ["shot shell-frozen-first-boot",
+                                         raw_e2e.shell_stacks_command(raw_e2e.USER)])
+
+    def test_a_shell_that_answers_late_or_fails_otherwise_is_left_alone(self):
+        for answers in ((None,), (self.UNANSWERED, self.UNANSWERED, None),
+                        ("ssh root: 'gdbus call' failed (1): Error: ServiceUnknown",)):
+            with self.subTest(answers=answers):
+                self.harness.user_runner = lambda user, answers=answers: self.runner(*answers)
+                self.harness.require_shell("first boot")
+                self.harness.live_shell_stacks(self.runner(*answers), "failure")
+        self.assertEqual((self.commands, self.saved), ([], {}))
+
+    def test_stacks_that_cannot_be_collected_do_not_hide_the_reason(self):
+        self.harness.user_runner = lambda user: self.runner(self.UNANSWERED)
+        self.harness.ssh = mock.Mock(side_effect=subprocess.TimeoutExpired("ssh", 600))
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(raw_e2e.Fail, "the desktop is frozen"):
+                self.harness.require_shell("first boot")
+
+    def test_a_frozen_live_session_keeps_its_stacks(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.harness.live_shell_stacks(self.runner(self.UNANSWERED), "failure")
+        self.assertEqual(self.saved, {"live-shell-stacks-failure.txt": "stacks"})
+        self.assertIn("GNOME Shell is frozen", out.getvalue())
+
+    def test_the_stacks_command_aborts_the_shell_then_reads_its_dump(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = Path(tmp) / "calls"
+            for name, body in (("pgrep", "echo 42"), ("ps", "echo thread-list"), ("sleep", ":"),
+                               ("sudo", 'echo "$*" >>"$CALLS"\n'
+                                # The dump is there on the third look, as when it is still being written.
+                                'case "$*" in coredumpctl*) [ "$(grep -c coredumpctl "$CALLS")" -ge 3 ] '
+                                '&& echo "Stack trace of thread 42";; esac')):
+                stub = Path(tmp) / name
+                stub.write_text(f"#!/bin/bash\n{body}\n")
+                stub.chmod(0o755)
+            out = subprocess.run(["bash", "-c", raw_e2e.shell_stacks_command("tester")], text=True,
+                                 capture_output=True, timeout=30,
+                                 env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "CALLS": str(calls)})
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("thread-list", out.stdout)
+            self.assertIn("Stack trace of thread 42", out.stdout)
+            self.assertEqual(calls.read_text().splitlines(),
+                             ["kill -ABRT 42"] + ["coredumpctl info --no-pager 42"] * 4)
+
+    def test_the_desktop_is_checked_before_its_screenshot_and_before_the_checks(self):
+        class Stop(Exception):
+            pass
+
+        harness = self.harness
+        harness.require_shell = mock.Mock(side_effect=Stop)
+        harness.welcome_dialog_gone = harness.close_overview = lambda *args: None
+        harness.shot = harness.copy_guest_scripts = mock.Mock()
+        with self.assertRaises(Stop):
+            harness.desktop_and_status("first boot", "14-first-boot")
+        with self.assertRaises(Stop):
+            harness.check_installed("first boot", "14-first-boot")
+        harness.shot.assert_not_called()
+
+    def test_setup_diagnostics_take_the_live_stacks_last(self):
+        order = []
+        for name in ("setup_dump", "shot", "live_session_diagnose", "grab_install_log",
+                     "grab_sysinstall_journal", "live_shell_stacks"):
+            setattr(self.harness, name, lambda *args, name=name: order.append(name))
+        self.harness.setup_diagnose(None, "failure")
+        self.assertEqual(order[-1], "live_shell_stacks")
+        self.assertIn("live_session_diagnose", order)
 
 
 class OptionalEncryptionTests(unittest.TestCase):

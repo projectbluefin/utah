@@ -73,6 +73,14 @@ coredumps (`coredumpctl list`, `coredumpctl info` for gnome-shell and
 gnome-setup), and the applications the accessibility bus lists. The whole
 boot's journal is still saved as `journal-failure.txt`.
 
+The same freeze also hits the installed desktop at login. There the harness
+asks the Shell for a D-Bus property before it trusts a desktop screenshot and
+again before the installed-system checks, and fails with "the desktop is
+frozen" once `SHELL_GRACE` seconds pass without an answer. In both stages a
+frozen Shell is then aborted so that systemd-coredump unwinds its threads:
+`evidence/live-shell-stacks-failure.txt` and `evidence/shell-stacks-<phase>.txt`
+name the functions it was stuck in. The kernel stack only says `futex_wait`.
+
 `promote-to-testing` needs `gnome-setup` and `testsuite` for every flavor
 (#1329, #1569) and `upgrade-lifecycle`: a red or skipped leg skips it, so
 nothing is recorded and no tag moves. Then it runs the ratchet described next.
