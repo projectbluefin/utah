@@ -414,7 +414,7 @@ only the paths still missing. After a reason-only edit, run
 committed snapshots.
 
 Current counts, per the README "Parity with Dakota" section: 57 base manifest
-packages installed, 378 Utah additions (GNOME 51, base-image parity, device
+packages installed, 376 Utah additions (GNOME 51, base-image parity, device
 firmware, desktop services), 4 genuinely unavailable. After changing a manifest,
 run `python3 scripts/generate-site-data.py`, then
 `python3 scripts/check-doc-counts.py --write` to refresh both documents.

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22",
+  "generated_at": "2026-12-25",
   "generator": "scripts/generate-site-data.py",
   "groups": [
     {
@@ -332,8 +332,6 @@
         "opensc",
         "openvpn",
         "orca",
-        "ostree",
-        "ostree-libs",
         "pam-u2f",
         "pam_oo7",
         "pamu2fcfg",
@@ -492,7 +490,7 @@
     }
   ],
   "totals": {
-    "installed": 435,
+    "installed": 433,
     "unavailable": 4
   },
   "unavailable": [
