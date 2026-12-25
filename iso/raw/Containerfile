@@ -9,7 +9,7 @@
 # The layers sit on top of a published Utah digest; the published image is
 # unchanged.
 ARG SOURCE_IMAGE=ghcr.io/projectbluefin/utah:testing@sha256:b3f562a1b97156bd5139f3093ba2abc756b3f6dd9f2b0ff1b91c58a90a35b08e
-ARG BUILDER_IMAGE=registry.fedoraproject.org/fedora:44@sha256:6bd89eced4fc98766abb5cced89899520fb4bed71e6c393e889b06bfb951bcd1
+ARG BUILDER_IMAGE=registry.fedoraproject.org/fedora:44@sha256:90e2fa9815ff49423117086992e7bd0dc0412239d26c27879047460ebe73de2c
 
 # systemd-sysinstall's Varlink API (io.systemd.SysInstall, which gnome-setup
 # drives) and systemd-cryptenroll's (io.systemd.CryptEnroll, its recovery key
