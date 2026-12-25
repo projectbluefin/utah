@@ -49,6 +49,12 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(name, "gnome-gitlab-tls")
         self.assertIn("blueprint-compiler.git", evidence)
 
+    def test_the_stale_fedora_mirrors_that_cost_run_51759566500_are_infra(self):
+        name, evidence = rerun.classify(fixture("fedora-stale-mirrors.log"))
+        self.assertEqual(name, "rpm-mirrors")
+        self.assertIn("Usable URL not found", evidence)
+        self.assertIn("updates-released-f44", evidence)
+
     def test_product_failures_are_not_infra(self):
         # Real failing steps from E2E runs 44351106183 (testsuite SELinux
         # denial) and 44467894369 (lifecycle EFI mount check).
@@ -94,6 +100,9 @@ class ClassifyTests(unittest.TestCase):
             "TLS connect error: unexpected eof while reading",
             "Could not resolve host: github.com",                 # not the codeberg fault
             "Librepo error: Status code: 404 for repomd.xml",     # a missing repo, not a mirror outage
+            # only Fedora's own metalink is a recorded stale-mirror fault
+            'Failed to download metadata (metalink: "https://example.invalid/metalink?repo=x") '
+            'for repository "x": Usable URL not found',
             "ghcr.io/projectbluefin/utah@sha256:5003abc pulled",  # digits in a digest
             "received unexpected HTTP status: 404 Not Found",     # a missing image is not transient
         ):

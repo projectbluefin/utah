@@ -70,8 +70,11 @@ SIGNATURES = (
     ),
     Signature(
         "rpm-mirrors",
-        re.compile(r"All mirrors were tried|Librepo error: Curl error"),
-        "dnf could reach no mirror for a package or metadata download",
+        re.compile(r"All mirrors were tried|Librepo error: Curl error"
+                   r"|Failed to download metadata \(metalink: \"https://mirrors\.fedoraproject\.org/"
+                   r"[^\"]*\"\) for repository \S+: Usable URL not found"),
+        "dnf could reach no mirror for a package or metadata download, or every Fedora mirror "
+        "served metadata that did not match the metalink checksum (utah run 51759566500)",
     ),
     Signature(
         "codeberg-dns",
