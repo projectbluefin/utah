@@ -310,9 +310,12 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     # (bootc-dev/bootc#2622, #1853). Hummingbird now publishes ostree >= 2026.7
     # (2026.8), so upgrade ostree and ostree-libs directly from Hummingbird
     # instead of taking the factory build or regressing to the base's 2026.4.
-    # Drop this line once BASE_IMAGE ships ostree >= 2026.7.
+    # Drop the upgrade once BASE_IMAGE ships ostree >= 2026.7; keep the version
+    # guard so a repo or base regression cannot silently leave 2026.4 behind.
     "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
       ostree ostree-libs && \
+    OSTREE_VER="$(rpm -q --qf '%{VERSION}' ostree)" && \
+    printf '%s\n' 2026.7 "$OSTREE_VER" | sort -VC && \
     # The kernel cache base can carry older policy while the package
     # transaction gets newer systemd through its split subpackages (#2308).
     # Update the base policy from Hummingbird before rebuilding Utah's labels

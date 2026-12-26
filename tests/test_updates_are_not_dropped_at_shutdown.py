@@ -25,6 +25,7 @@ gpt-auto's /boot, so nothing may mask or condition boot.automount.
 from __future__ import annotations
 
 import re
+import subprocess
 import tomllib
 import unittest
 from pathlib import Path
@@ -58,6 +59,37 @@ class UpdatesAreNotDroppedAtShutdown(unittest.TestCase):
         self.assertIsNotNone(upgrade, "Containerfile must upgrade ostree and ostree-libs from Hummingbird")
         self.assertGreater(upgrade.start(), install)
         self.assertLess(upgrade.end(), verify)
+
+        # dnf upgrade exits 0 with "Nothing to do" if the repo ever stops
+        # offering >= 2026.7, so Containerfile must fail the build unless
+        # rpm reports ostree >= 2026.7.
+        guard = re.search(
+            r'OSTREE_VER="\$\(rpm -q --qf \'%\{VERSION\}\' ostree\)" && \\\n'
+            r'\s+printf \'%s\\n\' 2026\.7 "\$OSTREE_VER" \| sort -VC\b',
+            text,
+        )
+        self.assertIsNotNone(guard, "Containerfile must enforce ostree >= 2026.7 after the upgrade")
+        self.assertGreater(guard.start(), upgrade.end())
+        self.assertLess(guard.end(), verify)
+
+        for version, expected_ok in (
+            ("2026.4", False),
+            ("", False),
+            ("2026.7", True),
+            ("2026.8", True),
+            ("2026.10", True),
+        ):
+            result = subprocess.run(
+                ["sort", "-VC"],
+                input=f"2026.7\n{version}\n",
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(
+                result.returncode == 0,
+                expected_ok,
+                f"sort -VC for ostree {version!r}: rc={result.returncode}",
+            )
 
     def test_nothing_masks_or_conditions_boot_automount(self):
         # Composefs boots mount the ESP on /boot through gpt-auto. A mask or
