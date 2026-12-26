@@ -295,6 +295,27 @@ class UjustOverridesTests(unittest.TestCase):
         self.assertIn("utah(-nvidia)?(-gaming)?", body)
         self.assertNotIn("dakota", body.lower())
 
+    def test_mount_drive_resolves_symlinks_in_the_mount_point(self):
+        # /mnt is a symlink to /var/mnt on Utah, and systemd refuses to mount
+        # on a path that contains one.
+        root = self.root.resolve()
+        (root / "var/mnt").mkdir(parents=True)
+        (root / "mnt").symlink_to("var/mnt")
+        (self.bin / "realpath").symlink_to(shutil.which("realpath"))
+        self.mock("gum", 'case "$*" in\n'
+                  '*/dev/*) echo /dev/vdb1 ;;\n'
+                  f'*/mnt/data*) echo "{root}/mnt/data" ;;\n'
+                  '*) echo ext4 ;;\nesac')
+        self.mock("systemd-escape", 'echo "systemd-escape $*" >> "$CALLS"; echo data.mount')
+        self.mock("sudo", 'echo "sudo $*" >> "$CALLS"\n'
+                  'if [[ "$1" == tee ]]; then cat >> "$CALLS"; fi')
+        result = self.run_recipe("mount-drive")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"systemd-escape --path --suffix=mount {root}/var/mnt/data\n", self.calls())
+        self.assertIn(f"sudo mkdir -p {root}/var/mnt/data\n", self.calls())
+        self.assertIn(f"\nWhere={root}/var/mnt/data\n", self.calls())
+        self.assertIn("sudo systemctl enable --now data.mount\n", self.calls())
+
     def setup_bluefin_cli(self):
         self.mock("bluefin-cli", 'echo "bluefin-cli $*" >> "$CALLS"')
         self.home = self.root / "home"
