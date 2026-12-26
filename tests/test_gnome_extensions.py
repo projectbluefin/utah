@@ -31,6 +31,115 @@ GSCONNECT = EXTENSIONS / "gsconnect@andyholmes.github.io"
 DASH_TO_DOCK = EXTENSIONS / "dash-to-dock@micxgx.gmail.com"
 FINAL_SUBCLASS = "extends GjsPrivate.DBusImplementation"
 
+_JS_COMMENT_OR_STRING = re.compile(
+    r"'(?:\\.|[^'\\\n])*'"
+    r'|"(?:\\.|[^"\\\n])*"'
+    r"|`(?:\\.|[^`\\])*`"
+    r"|//[^\n]*"
+    r"|/\*[\s\S]*?\*/",
+)
+_POINTER_WATCHER_SPEC = r"""['"`][^'"`\n]*ui/pointerWatcher\.js['"`]"""
+_POINTER_WATCHER_REF = re.compile(
+    rf"{_POINTER_WATCHER_SPEC}|\bimports\.ui\.pointerWatcher\b"
+)
+_WAYLAND_CALL = r"Meta\.is_wayland_compositor(?:\?\.)?\(\)(?:\s*\?\?\s*true)?"
+_NO_EXPR_CONTINUATION = r"(?=[;\n]|$)(?!\s*(?:&&|\|\||\?\?|\?|[=!<>]))"
+_WAYLAND_VAR_DECL = re.compile(
+    rf"\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*\(?\s*{_WAYLAND_CALL}\s*\)?\s*{_NO_EXPR_CONTINUATION}"
+)
+_X11_VAR_DECL = re.compile(
+    rf"\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*!\s*\(?\s*{_WAYLAND_CALL}\s*\)?\s*{_NO_EXPR_CONTINUATION}"
+)
+
+
+def _strip_js_comments(source: str) -> str:
+    """Strip JS comments while preserving string/template literals and line numbers."""
+
+    def _replace(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if token.startswith("//"):
+            return ""
+        if token.startswith("/*"):
+            newlines = token.count("\n")
+            return "\n" * newlines if newlines else " "
+        return token
+
+    return _JS_COMMENT_OR_STRING.sub(_replace, source)
+
+
+def _unguarded_pointer_watcher_imports(source: str) -> list[str]:
+    """Return offending lines for pointerWatcher.js references without a Wayland guard.
+
+    Static imports/exports, legacy imports, and unguarded dynamic `import(...)`
+    calls all fail to load on GNOME 51 (which is Wayland-only and removed
+    `ui/pointerWatcher.js`). Only a dynamic `import(...)` explicitly skipped
+    when `Meta.is_wayland_compositor` indicates Wayland is accepted.
+    """
+    code = _strip_js_comments(source)
+    refs = list(_POINTER_WATCHER_REF.finditer(code))
+    if not refs:
+        return []
+
+    wayland_decls = _WAYLAND_VAR_DECL.findall(code)
+    x11_decls = _X11_VAR_DECL.findall(code)
+    all_decls = re.findall(r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\b", code)
+    wayland_vars = {
+        name for name in wayland_decls if all_decls.count(name) == wayland_decls.count(name)
+    }
+    x11_vars = {
+        name for name in x11_decls if all_decls.count(name) == x11_decls.count(name)
+    }
+
+    wayland_atoms = [_WAYLAND_CALL]
+    if wayland_vars:
+        wayland_atoms.append(
+            r"\b(?:" + "|".join(re.escape(v) for v in sorted(wayland_vars)) + r")\b"
+        )
+    wayland_expr = r"(?:\(\s*)?(?:" + "|".join(wayland_atoms) + r")(?:\s*\))?"
+
+    x11_atoms = [rf"!\s*{wayland_expr}"]
+    if x11_vars:
+        x11_atoms.append(
+            r"\b(?:" + "|".join(re.escape(v) for v in sorted(x11_vars)) + r")\b"
+        )
+    x11_expr = r"(?:\(\s*)?(?:" + "|".join(x11_atoms) + r")(?:\s*\))?"
+
+    dyn_import = rf"(?:await\s+)?import\s*\(\s*(?P<spec>{_POINTER_WATCHER_SPEC})\s*\)"
+    expr_prefix = r"(?:^|(?<![=!<>])=|=>|[({,;]|\breturn\b)\s*"
+    simple_stmt_prefix = r"(?:return\s+|[A-Za-z_$][\w$.]*\s*=\s*)?"
+
+    guarded_patterns = (
+        # isWayland ? null : await import(...)
+        re.compile(rf"{expr_prefix}{wayland_expr}\s*\?\s*[^;:?{{}}]+?\s*:\s*{dyn_import}"),
+        # !isWayland ? await import(...) : null
+        re.compile(rf"{expr_prefix}{x11_expr}\s*\?\s*{dyn_import}\s*:"),
+        # !isWayland && await import(...)
+        re.compile(rf"{expr_prefix}{x11_expr}\s*&&\s*{dyn_import}"),
+        # if (!isWayland) { ... await import(...) ... }
+        re.compile(rf"\bif\s*\(\s*{x11_expr}\s*\)\s*\{{[^{{}}]*?{dyn_import}"),
+        # if (!isWayland) PointerWatcher = await import(...)
+        re.compile(rf"\bif\s*\(\s*{x11_expr}\s*\)\s*{simple_stmt_prefix}{dyn_import}"),
+        # if (isWayland) { ... } else { ... await import(...) ... }
+        re.compile(
+            rf"\bif\s*\(\s*{wayland_expr}\s*\)\s*(?:\{{[^{{}}]*\}}|[^{{;]+;)"
+            rf"\s*else\s*(?:\{{[^{{}}]*?|{simple_stmt_prefix}){dyn_import}"
+        ),
+    )
+
+    allowed_spans = {
+        match.span("spec")
+        for pattern in guarded_patterns
+        for match in pattern.finditer(code)
+    }
+
+    source_lines = source.splitlines()
+    violations = []
+    for ref in refs:
+        if ref.span() not in allowed_spans:
+            line_no = code.count("\n", 0, ref.start()) + 1
+            violations.append(f"line {line_no}: {source_lines[line_no - 1].strip()}")
+    return violations
+
 
 class GnomeExtensionPatchTests(unittest.TestCase):
     def test_extension_state_helpers_follow_last_state_and_accept_active_states(self):
@@ -78,18 +187,154 @@ class GnomeExtensionPatchTests(unittest.TestCase):
         sources = sorted(DASH_TO_DOCK.rglob("*.js"))
         if not sources:
             self.skipTest("dash-to-dock submodule not initialized")
-        # A static import of the removed module fails to load on GNOME 51.
-        # The pinned dash-to-dock's guarded dynamic import is X11-only
-        # (`isWayland ? null : await import(...)`); GNOME 51 is Wayland-only,
-        # so that module never loads there and must not trip this test.
-        removed = re.compile(
-            r"^\s*(?:import|export)\b[^;]*?(?:from\s*)?"
-            r"['\"]resource:///org/gnome/shell/ui/pointerWatcher\.js['\"]",
-            re.M,
-        )
+        # Both static imports/exports and unguarded dynamic imports of
+        # ui/pointerWatcher.js fail to load on GNOME 51. Only a dynamic import
+        # guarded by a Wayland check (skipped on Wayland-only GNOME 51) is safe.
         for path in sources:
-            with self.subTest(path=path.name):
-                self.assertIsNone(removed.search(path.read_text(encoding="utf-8")))
+            with self.subTest(path=str(path.relative_to(DASH_TO_DOCK))):
+                self.assertEqual(
+                    _unguarded_pointer_watcher_imports(path.read_text(encoding="utf-8")),
+                    [],
+                )
+
+    def test_pointer_watcher_guard_rejects_static_and_unguarded_dynamic_imports(self):
+        spec = "'resource:///org/gnome/shell/ui/pointerWatcher.js'"
+        rejected = (
+            ("static import", f"import * as PointerWatcher from {spec};"),
+            ("static export", f"export * as PointerWatcher from {spec};"),
+            ("side-effect import", f"import {spec};"),
+            (
+                "multiline static import",
+                f"import {{\n    getPointerWatcher,\n}} from {spec};",
+            ),
+            (
+                "top-level unguarded dynamic import",
+                f"const X = await import({spec});",
+            ),
+            (
+                "bare dynamic import double quotes",
+                'import("resource:///org/gnome/shell/ui/pointerWatcher.js");',
+            ),
+            (
+                "indirect dynamic import via path variable",
+                f"const mod = {spec};\nconst X = await import(mod);",
+            ),
+            ("legacy gjs import", "const PointerWatcher = imports.ui.pointerWatcher;"),
+            (
+                "inverted ternary loads on wayland",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                f"const PointerWatcher = isWayland ? await import({spec}) : null;",
+            ),
+            (
+                "negated wayland ternary loads on wayland",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                f"const PointerWatcher = !isWayland ? null : await import({spec});",
+            ),
+            (
+                "unsafe fallback defaults to x11",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? false;\n"
+                f"const PointerWatcher = isWayland ? null : await import({spec});",
+            ),
+            (
+                "unbacked guard variable",
+                "const isWayland = false;\n"
+                f"const PointerWatcher = isWayland ? null : await import({spec});",
+            ),
+            (
+                "weakened guard with logical and",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                f"const PointerWatcher = flag && isWayland ? null : await import({spec});",
+            ),
+            (
+                "weakened guard across newline",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                f"const PointerWatcher = flag &&\n    isWayland ? null : await import({spec});",
+            ),
+            (
+                "commented-out guard",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                "// isWayland ? null :\n"
+                f"const PointerWatcher = await import({spec});",
+            ),
+            (
+                "import after if block",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                "if (!isWayland) {\n    doSomething();\n}\n"
+                f"const PointerWatcher = await import({spec});",
+            ),
+            (
+                "guarded import plus second unguarded import",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                f"const A = isWayland ? null : await import({spec});\n"
+                f"const B = await import({spec});",
+            ),
+        )
+        for label, source in rejected:
+            with self.subTest(case=label):
+                self.assertTrue(_unguarded_pointer_watcher_imports(source))
+
+    def test_pointer_watcher_guard_allows_wayland_guarded_dynamic_imports(self):
+        spec = "'resource:///org/gnome/shell/ui/pointerWatcher.js'"
+        allowed = (
+            (
+                "upstream dash-to-dock ternary",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                "const PointerWatcher = isWayland\n"
+                "    ? null\n"
+                f"    : await import({spec});",
+            ),
+            (
+                "inline Meta.is_wayland_compositor ternary",
+                f"const PointerWatcher = (Meta.is_wayland_compositor?.() ?? true) ? null : await import({spec});",
+            ),
+            (
+                "negated ternary",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                f"const PointerWatcher = !isWayland ? await import({spec}) : null;",
+            ),
+            (
+                "short-circuit logical and",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                f"const PointerWatcher = !isWayland && await import({spec});",
+            ),
+            (
+                "braced if guard",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                "let PointerWatcher = null;\n"
+                "if (!isWayland) {\n"
+                f"    PointerWatcher = await import({spec});\n"
+                "}",
+            ),
+            (
+                "single-statement if guard",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                "let PointerWatcher = null;\n"
+                "if (!isWayland)\n"
+                f"    PointerWatcher = await import({spec});",
+            ),
+            (
+                "if-else guard",
+                "const isWayland = Meta.is_wayland_compositor?.() ?? true;\n"
+                "let PointerWatcher = null;\n"
+                "if (isWayland) {\n"
+                "    PointerWatcher = null;\n"
+                "} else {\n"
+                f"    PointerWatcher = await import({spec});\n"
+                "}",
+            ),
+            (
+                "x11 const binding",
+                "const isX11 = !(Meta.is_wayland_compositor?.() ?? true);\n"
+                f"const PointerWatcher = isX11 ? await import({spec}) : null;",
+            ),
+            (
+                "comment mentioning removed module",
+                f"// GNOME 51 removed {spec} on Wayland.",
+            ),
+        )
+        for label, source in allowed:
+            with self.subTest(case=label):
+                self.assertEqual(_unguarded_pointer_watcher_imports(source), [])
 
 
 class ExtensionSchemaTests(unittest.TestCase):
