@@ -18,6 +18,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -159,6 +161,33 @@ class GateJobConclusionTests(unittest.TestCase):
                           side_effect=lambda url, token: {"jobs": jobs}):
             self.assertIsNone(gc._run_gate_conclusion("t", run, "e2e"))
 
+    def test_failure_beats_skipped_sibling_leg(self):
+        jobs = [
+            {"name": "e2e (fedora)", "conclusion": "skipped"},
+            {"name": "e2e (rhel)", "conclusion": "failure"},
+        ]
+        run = {"jobs_url": "https://api.github.com/repos/o/r/actions/runs/1/jobs"}
+        with patch.object(gc, "_http_get_json",
+                          side_effect=lambda url, token: {"jobs": jobs}):
+            self.assertEqual(gc._run_gate_conclusion("t", run, "e2e"), "failure")
+
+    def test_run_jobs_pagination_fetches_all_pages(self):
+        pages = [
+            {
+                "total_count": 2,
+                "jobs": [{"name": "e2e (utah)", "conclusion": "success"}],
+            },
+            {
+                "total_count": 2,
+                "jobs": [{"name": "e2e (utah-gaming)", "conclusion": "failure"}],
+            },
+        ]
+        run = {"jobs_url": "https://api.github.com/repos/o/r/actions/runs/1/jobs"}
+        with patch.object(gc, "_http_get_json", side_effect=pages) as mock_get:
+            self.assertEqual(gc._run_gate_conclusion("t", run, "e2e"), "failure")
+        self.assertEqual(mock_get.call_count, 2)
+        self.assertIn("page=2", mock_get.call_args_list[1].args[0])
+
 
 class FetchWorkflowRunsTests(unittest.TestCase):
     def test_run_started_at_populates_started_at(self):
@@ -210,6 +239,368 @@ class MainTests(unittest.TestCase):
                                      0)
 
         self.assertIn("READY to promote: composefs_lifecycle", output.getvalue())
+
+    def test_main_does_not_graduate_gate_with_unmatched_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "image-installer.yml").write_text(yaml.safe_dump({
+                "name": "Image-based installer",
+                "on": {
+                    "workflow_call": {
+                        "inputs": {
+                            "backend": {"type": "string", "default": "auto"},
+                        },
+                    },
+                    "schedule": [{"cron": "41 7 * * *"}],
+                },
+                "jobs": {"e2e": {"runs-on": "ubuntu-26.04"}},
+            }))
+            (wf_dir / "post-testing-e2e.yml").write_text(yaml.safe_dump({
+                "name": "Post-Testing E2E",
+                "on": {"workflow_dispatch": {}},
+                "jobs": {
+                    "gnome-setup": {
+                        "uses": "./.github/workflows/image-installer.yml",
+                    },
+                },
+            }))
+            (root / ".github" / "green-criteria.yml").write_text(yaml.safe_dump({
+                "graduation": {
+                    "required_consecutive_passes": 2,
+                    "maximum_failure_rate": 0.1,
+                    "lookback_runs": 20,
+                },
+                "criteria": [{
+                    "id": "composefs_lifecycle",
+                    "enforcement": "advisory",
+                    "gates": [{
+                        "workflow": ".github/workflows/image-installer.yml",
+                        "job": "e2e",
+                        "with": {"backend": "composefs"},
+                    }],
+                }],
+            }))
+            output = io.StringIO()
+            with patch.object(gc, "_http_get_json",
+                              side_effect=AssertionError("must not query API")), \
+                    patch("sys.stdout", output), \
+                    patch.object(Path, "resolve", return_value=root):
+                self.assertEqual(
+                    gc.main(["--repo", "o/r", "--token", "t"]), 0)
+
+        self.assertIn("not ready: composefs_lifecycle", output.getvalue())
+        self.assertIn("consecutive_passes: 0", output.getvalue())
+
+
+class GateWithCallerTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.wf_dir = self.root / ".github" / "workflows"
+        self.wf_dir.mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _write_workflow(self, name: str, data: dict):
+        (self.wf_dir / name).write_text(yaml.safe_dump(data))
+
+    def _write_installer(self, backend_default="auto", extra_inputs=None,
+                         with_workflow_call=True):
+        inputs = {"backend": {"type": "string", "default": backend_default}}
+        if extra_inputs:
+            inputs.update(extra_inputs)
+        on = {"schedule": [{"cron": "41 7 * * *"}], "workflow_dispatch": {}}
+        if with_workflow_call:
+            on["workflow_call"] = {"inputs": inputs}
+        self._write_workflow("image-installer.yml", {
+            "name": "Image-based installer",
+            "on": on,
+            "jobs": {
+                "resolve": {"runs-on": "ubuntu-26.04"},
+                "e2e": {
+                    "name": "e2e (${{ matrix.image }}${{ matrix.encryption == 'off' && ', unencrypted' || '' }})",
+                    "runs-on": "ubuntu-26.04",
+                },
+            },
+        })
+
+    def test_queries_matching_caller_workflow_and_grades_called_legs(self):
+        self._write_installer()
+        self._write_workflow("post-testing-e2e.yml", {
+            "name": "Post-Testing E2E",
+            "on": {"workflow_dispatch": {}},
+            "jobs": {
+                "gnome-setup": {
+                    "name": "gnome-setup (${{ matrix.image }})",
+                    "uses": "./.github/workflows/image-installer.yml",
+                    "with": {"backend": "composefs"},
+                },
+                "gnome-setup-ostree": {
+                    "name": "gnome-setup-ostree (${{ matrix.image }})",
+                    "uses": "./.github/workflows/image-installer.yml",
+                    "with": {"backend": "ostree"},
+                },
+            },
+        })
+        gate = {
+            "workflow": ".github/workflows/image-installer.yml",
+            "job": "e2e",
+            "with": {"backend": "composefs"},
+        }
+        urls_seen = []
+
+        def fake_get(url, token):
+            urls_seen.append(url)
+            if "/workflows/post-testing-e2e.yml/runs" in url:
+                return {
+                    "workflow_runs": [
+                        {
+                            "id": 202,
+                            "status": "completed",
+                            "run_started_at": "2026-12-21T08:00:00Z",
+                            "jobs_url": "https://api.github.com/runs/202/jobs",
+                        },
+                        {
+                            "id": 201,
+                            "status": "completed",
+                            "run_started_at": "2026-12-21T06:00:00Z",
+                            "jobs_url": "https://api.github.com/runs/201/jobs",
+                        },
+                    ],
+                }
+            if "/runs/202/jobs" in url:
+                return {"jobs": [
+                    {"name": "gnome-setup (utah) / resolve", "conclusion": "failure"},
+                    {"name": "gnome-setup (utah) / e2e (utah)", "conclusion": "success"},
+                    {"name": "gnome-setup (utah-gaming) / e2e (utah-gaming)", "conclusion": "success"},
+                    {"name": "gnome-setup-ostree (utah) / e2e (utah)", "conclusion": "failure"},
+                ]}
+            if "/runs/201/jobs" in url:
+                return {"jobs": [
+                    {"name": "gnome-setup (utah) / e2e (utah)", "conclusion": "failure"},
+                    {"name": "gnome-setup-ostree (utah) / e2e (utah)", "conclusion": "success"},
+                ]}
+            raise AssertionError(f"unexpected URL: {url}")
+
+        with patch.object(gc, "_http_get_json", side_effect=fake_get):
+            runs = gc.fetch_gate_runs("t", "o", "r", gate, 20, self.root)
+
+        self.assertFalse(any("image-installer.yml" in u for u in urls_seen))
+        self.assertEqual([r["conclusion"] for r in runs], ["success", "failure"])
+        self.assertEqual([r["run_id"] for r in runs], [202, 201])
+
+    def test_ignores_caller_falling_back_to_auto_default(self):
+        self._write_installer(backend_default="auto")
+        self._write_workflow("post-testing-e2e.yml", {
+            "name": "Post-Testing E2E",
+            "on": {"workflow_dispatch": {}},
+            "jobs": {
+                "gnome-setup": {
+                    "uses": "./.github/workflows/image-installer.yml",
+                },
+            },
+        })
+        gate = {
+            "workflow": ".github/workflows/image-installer.yml",
+            "job": "e2e",
+            "with": {"backend": "composefs"},
+        }
+        with patch.object(gc, "_http_get_json",
+                          side_effect=AssertionError("must not query API")):
+            runs = gc.fetch_gate_runs("t", "o", "r", gate, 20, self.root)
+        self.assertEqual(runs, [])
+
+    def test_ignores_caller_with_wrong_input_value(self):
+        self._write_installer(backend_default="auto")
+        self._write_workflow("post-testing-e2e.yml", {
+            "name": "Post-Testing E2E",
+            "on": {"workflow_dispatch": {}},
+            "jobs": {
+                "gnome-setup": {
+                    "uses": "./.github/workflows/image-installer.yml",
+                    "with": {"backend": "ostree"},
+                },
+            },
+        })
+        gate = {
+            "workflow": ".github/workflows/image-installer.yml",
+            "job": "e2e",
+            "with": {"backend": "composefs"},
+        }
+        with patch.object(gc, "_http_get_json",
+                          side_effect=AssertionError("must not query API")):
+            runs = gc.fetch_gate_runs("t", "o", "r", gate, 20, self.root)
+        self.assertEqual(runs, [])
+
+    def test_accepts_caller_inheriting_matching_default(self):
+        self._write_installer(backend_default="composefs")
+        self._write_workflow("post-testing-e2e.yml", {
+            "name": "Post-Testing E2E",
+            "on": {"workflow_dispatch": {}},
+            "jobs": {
+                "gnome-setup": {
+                    "uses": "./.github/workflows/image-installer.yml",
+                },
+            },
+        })
+        gate = {
+            "workflow": ".github/workflows/image-installer.yml",
+            "job": "e2e",
+            "with": {"backend": "composefs"},
+        }
+        responses = [
+            {
+                "workflow_runs": [{
+                    "id": 10,
+                    "status": "completed",
+                    "run_started_at": "2026-12-21T08:00:00Z",
+                    "jobs_url": "https://api.github.com/runs/10/jobs",
+                }],
+            },
+            {"jobs": [{"name": "gnome-setup / e2e (utah)", "conclusion": "success"}]},
+        ]
+        with patch.object(gc, "_http_get_json", side_effect=responses):
+            runs = gc.fetch_gate_runs("t", "o", "r", gate, 20, self.root)
+        self.assertEqual([r["conclusion"] for r in runs], ["success"])
+
+    def test_multiple_caller_workflows_merged_newest_first(self):
+        self._write_installer()
+        for wf_name in ("alpha-caller.yml", "beta-caller.yml"):
+            self._write_workflow(wf_name, {
+                "name": wf_name,
+                "on": {"workflow_dispatch": {}},
+                "jobs": {
+                    "install": {
+                        "uses": "./.github/workflows/image-installer.yml",
+                        "with": {"backend": "composefs"},
+                    },
+                },
+            })
+        gate = {
+            "workflow": ".github/workflows/image-installer.yml",
+            "job": "e2e",
+            "with": {"backend": "composefs"},
+        }
+
+        def fake_get(url, token):
+            if "alpha-caller.yml/runs" in url:
+                return {"workflow_runs": [
+                    {"id": 1, "status": "completed",
+                     "run_started_at": "2026-12-21T10:00:00Z",
+                     "jobs_url": "https://api.github.com/runs/1/jobs"},
+                    {"id": 2, "status": "completed",
+                     "run_started_at": "2026-12-21T06:00:00Z",
+                     "jobs_url": "https://api.github.com/runs/2/jobs"},
+                ]}
+            if "beta-caller.yml/runs" in url:
+                return {"workflow_runs": [
+                    {"id": 3, "status": "completed",
+                     "run_started_at": "2026-12-21T08:00:00Z",
+                     "jobs_url": "https://api.github.com/runs/3/jobs"},
+                ]}
+            if "/runs/2/jobs" in url:
+                return {"jobs": [{"name": "install / e2e (utah)", "conclusion": "failure"}]}
+            return {"jobs": [{"name": "install / e2e (utah)", "conclusion": "success"}]}
+
+        with patch.object(gc, "_http_get_json", side_effect=fake_get):
+            runs = gc.fetch_gate_runs("t", "o", "r", gate, 20, self.root)
+
+        self.assertEqual([r["run_id"] for r in runs], [1, 3, 2])
+        self.assertEqual([r["conclusion"] for r in runs],
+                         ["success", "success", "failure"])
+
+    def test_rejects_unknown_input_missing_workflow_call_and_non_mapping(self):
+        self._write_installer()
+        self._write_workflow("post-testing-e2e.yml", {
+            "name": "Post-Testing E2E",
+            "on": {"workflow_dispatch": {}},
+            "jobs": {
+                "gnome-setup": {
+                    "uses": "./.github/workflows/image-installer.yml",
+                    "with": {"backend": "composefs"},
+                },
+            },
+        })
+        for bad_with in ({"nonexistent": "composefs"}, ["backend=composefs"]):
+            gate = {
+                "workflow": ".github/workflows/image-installer.yml",
+                "job": "e2e",
+                "with": bad_with,
+            }
+            with patch.object(gc, "_http_get_json",
+                              side_effect=AssertionError("must not query API")):
+                self.assertEqual(
+                    gc.fetch_gate_runs("t", "o", "r", gate, 20, self.root), [])
+
+        self._write_installer(with_workflow_call=False)
+        gate = {
+            "workflow": ".github/workflows/image-installer.yml",
+            "job": "e2e",
+            "with": {"backend": "composefs"},
+        }
+        with patch.object(gc, "_http_get_json",
+                          side_effect=AssertionError("must not query API")):
+            self.assertEqual(
+                gc.fetch_gate_runs("t", "o", "r", gate, 20, self.root), [])
+
+    def test_does_not_conflate_bool_and_int(self):
+        self._write_installer(extra_inputs={"flag": {"type": "boolean", "default": False}})
+        self._write_workflow("post-testing-e2e.yml", {
+            "name": "Post-Testing E2E",
+            "on": {"workflow_dispatch": {}},
+            "jobs": {
+                "install": {
+                    "uses": "./.github/workflows/image-installer.yml",
+                    "with": {"flag": 1},
+                },
+            },
+        })
+        gate = {
+            "workflow": ".github/workflows/image-installer.yml",
+            "job": "e2e",
+            "with": {"flag": True},
+        }
+        with patch.object(gc, "_http_get_json",
+                          side_effect=AssertionError("must not query API")):
+            self.assertEqual(
+                gc.fetch_gate_runs("t", "o", "r", gate, 20, self.root), [])
+
+    def test_matches_custom_caller_display_name(self):
+        self._write_installer()
+        self._write_workflow("post-testing-e2e.yml", {
+            "name": "Post-Testing E2E",
+            "on": {"workflow_dispatch": {}},
+            "jobs": {
+                "install": {
+                    "name": "Composefs E2E (${{ matrix.image }})",
+                    "uses": "./.github/workflows/image-installer.yml",
+                    "with": {"backend": "composefs"},
+                },
+            },
+        })
+        gate = {
+            "workflow": ".github/workflows/image-installer.yml",
+            "job": "e2e",
+            "with": {"backend": "composefs"},
+        }
+        responses = [
+            {"workflow_runs": [{
+                "id": 7,
+                "status": "completed",
+                "run_started_at": "2026-12-21T08:00:00Z",
+                "jobs_url": "https://api.github.com/runs/7/jobs",
+            }]},
+            {"jobs": [
+                {"name": "Composefs E2E (utah) / e2e (utah)", "conclusion": "success"},
+                {"name": "Other E2E (utah) / e2e (utah)", "conclusion": "failure"},
+            ]},
+        ]
+        with patch.object(gc, "_http_get_json", side_effect=responses):
+            runs = gc.fetch_gate_runs("t", "o", "r", gate, 20, self.root)
+        self.assertEqual([r["conclusion"] for r in runs], ["success"])
 
 
 if __name__ == "__main__":

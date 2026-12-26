@@ -223,8 +223,13 @@ post-build verification workflows, not the complete workflow inventory:
   `composefs_lifecycle` graduated to blocking in #2267 through the
   `gnome-setup` caller of `image-installer.yml`'s `e2e` job; `gnome-setup`
   passes `backend: composefs` explicitly (#2270) so a kernel without the btrfs
-  fs-verity fix fails the gate rather than silently falling back to `ostree`,
-  while the graduation check still measures that workflow's own runs.
+  fs-verity fix fails the gate rather than silently falling back to `ostree`.
+  When a gate declares `with:` inputs on a reusable workflow, both
+  `scripts/graduation-check.py` and `scripts/detect-dead-gates.py` resolve
+  matching caller workflows and jobs via `scripts/green_gate_callers.py` and
+  grade only the `<caller> / <job>` legs from callers whose effective `with:`
+  inputs satisfy the gate, returning no runs instead of counting standalone
+  runs of the reusable workflow when no caller matches (#2278).
 - `.github/workflows/prow.yml` -- slash commands on issues and pull requests,
   roster authorization via `projectbluefin/.project/.github/workflows/prow-authorize.yml`,
   issue transfers via `prow-transfer.yml`, and label syncing via
