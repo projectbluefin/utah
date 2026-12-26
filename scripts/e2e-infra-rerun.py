@@ -63,6 +63,11 @@ SIGNATURES = (
         "GHCR blob 500 in two testsuite legs (utah run 44538634534)",
     ),
     Signature(
+        "registry-timeout",
+        re.compile(r'Get "https://ghcr\.io/[^"]*": dial tcp \S+: i/o timeout'),
+        "GHCR did not answer `bootc switch` in upgrade-lifecycle (utah run 51977497371)",
+    ),
+    Signature(
         "sigstore-5xx",
         re.compile(r"(?:rekor|fulcio|tuf-repo-cdn)\.sigstore\.dev\S*.*"
                    r"(?:\b5\d\d\b|Bad Gateway|Service Unavailable)"),

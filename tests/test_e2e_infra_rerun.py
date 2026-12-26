@@ -55,6 +55,11 @@ class ClassifyTests(unittest.TestCase):
         self.assertIn("Usable URL not found", evidence)
         self.assertIn("updates-released-f44", evidence)
 
+    def test_the_ghcr_timeout_that_cost_run_51977497371_is_infra(self):
+        name, evidence = rerun.classify(fixture("ghcr-timeout.log"))
+        self.assertEqual(name, "registry-timeout")
+        self.assertIn("pinging container registry ghcr.io", evidence)
+
     def test_product_failures_are_not_infra(self):
         # Real failing steps from E2E runs 44351106183 (testsuite SELinux
         # denial) and 44467894369 (lifecycle EFI mount check).
@@ -71,6 +76,8 @@ class ClassifyTests(unittest.TestCase):
                                "the runner service is stopped, or a manually started runner is canceled.",
             "registry-5xx": 'Error: logging into "ghcr.io": invalid status code from registry '
                             "503 (Service Unavailable)",
+            "registry-timeout": 'error: Switching: pinging container registry ghcr.io: '
+                                'Get "https://ghcr.io/v2/": dial tcp 192.0.2.1:443: i/o timeout',
             "sigstore-5xx": "Error: signing: POST https://rekor.sigstore.dev/api/v1/log/entries: "
                             "502 Bad Gateway",
             "rpm-mirrors": "Error: Failed to download metadata for repo 'hummingbird': "
@@ -98,6 +105,10 @@ class ClassifyTests(unittest.TestCase):
             # a TLS error on an arbitrary host is not a recorded GNOME GitLab fault
             "fatal: unable to access 'https://example.invalid/repo.git/': "
             "TLS connect error: unexpected eof while reading",
+            # only GHCR is a recorded registry timeout
+            'Get "https://example.invalid/v2/": dial tcp 192.0.2.1:443: i/o timeout',
+            # a guest with broken DNS may be the image's own defect
+            'Get "https://ghcr.io/v2/": dial tcp: lookup ghcr.io: no such host',
             "Could not resolve host: github.com",                 # not the codeberg fault
             "Librepo error: Status code: 404 for repomd.xml",     # a missing repo, not a mirror outage
             # only Fedora's own metalink is a recorded stale-mirror fault
