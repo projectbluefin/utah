@@ -300,11 +300,13 @@ nothing claims it at generator time, and on the ostree backend that stacks
 its automount over ostree's `/sysroot/boot` bind. Before ostree 2026.7, after
 the 120 s idle timeout `ostree-finalize-staged` could not remount it and
 dropped the staged deployment (bootc-dev/bootc#2622). ostreedev/ostree#3690
-(2026.7) finalizes through the boot fd instead, and Utah takes ostree and
-ostree-libs from the factory (`[parity]`, `[factory].parity`) until
-Hummingbird ships 2026.7. The `boot.automount.d` stopgap from #1823 is gone:
-`just upgrade-lifecycle` with the 150 s idle passed on an image with ostree
-2026.7 and no drop-in (#1853). Do not reintroduce a mask or condition on
+(2026.7) finalizes through the boot fd instead. Hummingbird now publishes
+ostree 2026.8, so Utah no longer takes ostree from the factory (`[parity]`,
+`[factory].parity`) and upgrades `ostree` and `ostree-libs` from
+`public-hummingbird-x86_64-rpms` in `Containerfile` until `BASE_IMAGE` carries
+>= 2026.7. The `boot.automount.d` stopgap from #1823 is gone: `just
+upgrade-lifecycle` with the 150 s idle passed on an image with ostree 2026.7
+and no drop-in (#1853). Do not reintroduce a mask or condition on
 `boot.automount` in the installed image; composefs boots mount the ESP there.
 The live ISO's `iso/raw/src/usr/lib/systemd/system/boot.automount.d/50-utah-live.conf`
 is separate and stays; `tests/test_image_installer.py` requires it.

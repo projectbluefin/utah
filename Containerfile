@@ -304,13 +304,24 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     : > /etc/crypttab && \
     /usr/local/libexec/utah-install-packages \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
+    DNF="$(command -v dnf5 || command -v dnf)" && \
+    # The pinned kernel cache base (os-minimal 7ab39d8) still carries ostree
+    # 2026.4, which drops staged updates once the /boot automount idles out
+    # (bootc-dev/bootc#2622, #1853). Hummingbird now publishes ostree >= 2026.7
+    # (2026.8), so upgrade ostree and ostree-libs directly from Hummingbird
+    # instead of taking the factory build or regressing to the base's 2026.4.
+    # Drop the upgrade once BASE_IMAGE ships ostree >= 2026.7; keep the version
+    # guard so a repo or base regression cannot silently leave 2026.4 behind.
+    "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
+      ostree ostree-libs && \
+    OSTREE_VER="$(rpm -q --qf '%{VERSION}' ostree)" && \
+    printf '%s\n' 2026.7 "$OSTREE_VER" | sort -VC && \
     # The kernel cache base can carry older policy while the package
     # transaction gets newer systemd through its split subpackages (#2308).
     # Update the base policy from Hummingbird before rebuilding Utah's labels
     # and adding Utah's local modules. The RPM writes its modules to
     # /var/lib/selinux, not Hummingbird's /usr/lib/selinux store, so copy
     # them into the store or every rebuild keeps the old policy (#2313).
-    DNF="$(command -v dnf5 || command -v dnf)" && \
     "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
       selinux-policy selinux-policy-targeted && \
     /usr/local/libexec/utah-sync-selinux-store && \
