@@ -1,0 +1,59 @@
+BOOT_IMAGE=(hd0,gpt2)/bootc_composefs-09729d5c46b408158d055f8a4afee550cc2478a88ab9b0c4628649c5aae0e521e8fc9cd459770fa9ba4673d8f3f1bb031953579340794ece6c11ba95092ccef3/vmlinuz root=UUID=515a5c7f-fc8d-45cc-9729-ac5f72a56cb4 rootflags=subvol=/ rw boot=UUID=b2390fb6-d9d3-4e81-bd7b-581f1c8a7b82 rhgb quiet composefs.digest=v1-sha512-12:09729d5c46b408158d055f8a4afee550cc2478a88ab9b0c4628649c5aae0e521e8fc9cd459770fa9ba4673d8f3f1bb031953579340794ece6c11ba95092ccef3 systemd.mount-extra=UUID=b2390fb6-d9d3-4e81-bd7b-581f1c8a7b82:/boot:auto:ro console=tty1 console=ttyS0,115200n8 plymouth.ignore-serial-consoles zswap.enabled=1 zswap.compressor=zstd zswap.max_pool_percent=20 zswap.shrinker_enabled=1 rd.luks.uuid=a587b26d-f452-46af-8764-423e126de63f rd.luks.options=a587b26d-f452-46af-8764-423e126de63f=tpm2-device=auto,discard
+
+btrfs /dev/mapper/luks-a587b26d-f452-46af-8764-423e126de63f
+ext4 /dev/vda2 ro,relatime,seclabel
+NAME                                          FSTYPE      FSVER LABEL      UUID                                 FSAVAIL FSUSE% MOUNTPOINTS
+sr0                                                                                                                            
+vda                                                                                                                            
+|-vda1                                        vfat        FAT32 EFI-SYSTEM 1970-333D                                           
+|-vda2                                        ext4        1.0   boot       b2390fb6-d9d3-4e81-bd7b-581f1c8a7b82  621.6M    29% /boot
+`-vda3                                        crypto_LUKS 2     luks-root  a587b26d-f452-46af-8764-423e126de63f                
+  `-luks-a587b26d-f452-46af-8764-423e126de63f btrfs             root       515a5c7f-fc8d-45cc-9729-ac5f72a56cb4   36.3G    20% /var
+                                                                                                                               /etc
+                                                                                                                               /sysroot
+Enforcing
+luks-a587b26d-f452-46af-8764-423e126de63f UUID=a587b26d-f452-46af-8764-423e126de63f none tpm2-device=auto,discard
+active
+active
+apiVersion: org.containers.bootc/v1
+kind: BootcHost
+metadata:
+  name: host
+spec:
+  image:
+    image: ghcr.io/projectbluefin/utah:testing
+    transport: registry
+  bootOrder: default
+status:
+  staged: null
+  booted:
+    image:
+      image:
+        image: ghcr.io/projectbluefin/utah:testing
+        transport: registry
+      version: testing-20261226-1720df1
+      timestamp: 2026-12-26T17:55:26.339600208Z
+      imageDigest: sha256:68c8c8c0558129810bbd81e10993f2ae7aad9aef2b9add4b5d1ff46baa69bd50
+      architecture: amd64
+    cachedUpdate: null
+    incompatible: false
+    pinned: false
+    softRebootCapable: false
+    downloadOnly: false
+    store: null
+    ostree: null
+    composefs:
+      verity: 09729d5c46b408158d055f8a4afee550cc2478a88ab9b0c4628649c5aae0e521e8fc9cd459770fa9ba4673d8f3f1bb031953579340794ece6c11ba95092ccef3
+      bootType: Bls
+      bootloader: grub
+      bootDigest: f2aba9efd122e64095e6f3fd316fb1c7fa9086d870718e6a4cc00736e6290959
+      missingVerityAllowed: false
+  rollback: null
+  rollbackQueued: false
+  type: null
+  usrOverlay: null
+  readOnly: false
+== /etc/resolv.conf
+lrwxrwxrwx. 1 root root system_u:object_r:net_conf_t:s0 37 Dec 26 18:27 /etc/resolv.conf -> /run/systemd/resolve/stub-resolv.conf
+/run/systemd/resolve/stub-resolv.conf
+== SELinux denials

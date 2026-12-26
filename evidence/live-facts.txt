@@ -1,0 +1,17 @@
+BOOT_IMAGE=(hd0,gpt3)/bootc_composefs-09729d5c46b408158d055f8a4afee550cc2478a88ab9b0c4628649c5aae0e521e8fc9cd459770fa9ba4673d8f3f1bb031953579340794ece6c11ba95092ccef3/vmlinuz root=UUID=63addebc-b6cd-4618-9408-4a6f75aa8151 rootflags=subvol=/ boot=UUID=b51e45e4-a67f-4ba8-b55e-5e9319b23fd5 rhgb quiet composefs.digest=v1-sha512-12:09729d5c46b408158d055f8a4afee550cc2478a88ab9b0c4628649c5aae0e521e8fc9cd459770fa9ba4673d8f3f1bb031953579340794ece6c11ba95092ccef3 systemd.mount-extra=UUID=b51e45e4-a67f-4ba8-b55e-5e9319b23fd5:/boot:auto:ro console=tty1 console=ttyS0,115200n8 plymouth.ignore-serial-consoles zswap.enabled=1 zswap.compressor=zstd zswap.max_pool_percent=20 zswap.shrinker_enabled=1 ro utah.live utah.live.debug systemd.journald.forward_to_console=1 plymouth.enable=0 rd.plymouth=0 utah.live.installer=gnome-setup
+
+overlay overlay ro,relatime,seclabel,lowerdir=/sysroot,upperdir=/run/systemd/overlay-sysroot/upper,workdir=/run/systemd/overlay-sysroot/work,uuid=on
+overlay ro,relatime,seclabel,lowerdir=/proc/self/fd/5::/proc/self/fd/6,redirect_dir=on,metacopy=on,verity=require
+Enforcing
+NAME    SIZE RO TYPE FSTYPE LABEL      PARTLABEL  MOUNTPOINTS
+sr0    1024M  1 rom                               
+vda     9.1G  1 disk                              
+├─vda1    1M  1 part                   BIOS-BOOT  
+├─vda2  512M  1 part vfat   EFI-SYSTEM EFI-SYSTEM 
+├─vda3    1G  1 part ext4   boot       boot       
+└─vda4  7.6G  1 part btrfs  root       root       
+vdb      48G  0 disk                              
+== /etc/resolv.conf
+lrwxrwxrwx. 1 root root system_u:object_r:net_conf_t:s0 37 Dec 26 18:24 /etc/resolv.conf -> /run/systemd/resolve/stub-resolv.conf
+/run/systemd/resolve/stub-resolv.conf
+== SELinux denials
