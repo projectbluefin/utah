@@ -1,0 +1,10 @@
+2026-12-26T17:47:49.0182824Z ##[group]Run set -euo pipefail
+2026-12-26T17:51:05.1671686Z [upgrade-lifecycle] prepare_disk: passed (196.1s)
+2026-12-26T17:52:12.8096128Z [upgrade-lifecycle] boot_a: passed (67.6s)
+2026-12-26T17:53:16.6867295Z [upgrade-lifecycle] seed: passed (63.9s)
+2026-12-26T17:56:17.6185119Z [upgrade-lifecycle] stage_b: failed (180.9s)
+2026-12-26T17:56:20.3006872Z [upgrade-lifecycle] cleanup: passed (2.7s)
+2026-12-26T17:56:20.3030598Z stage_b failed [infra]:
+2026-12-26T17:56:20.3032609Z `bootc switch ghcr.io/projectbluefin/utah@sha256:ee1224f3506ec3e7d2f084fa9ea9664a70cfa9d54e9ceebef67b9f36716a8bb4` exited 1:
+2026-12-26T17:56:20.3035191Z error: Switching: Switching (ostree): Preparing import: Fetching manifest: failed to invoke method OpenImage: fetching manifest sha256:ee1224f3506ec3e7d2f084fa9ea9664a70cfa9d54e9ceebef67b9f36716a8bb4 in ghcr.io/projectbluefin/utah: pinging container registry ghcr.io: Get "https://ghcr.io/v2/": dial tcp 4.149.173.82:443: i/o timeout
+2026-12-26T17:56:20.3384947Z ##[error]Process completed with exit code 1.

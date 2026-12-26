@@ -254,7 +254,8 @@ step that printed the first `##[error]`, so a fault an earlier step recovered
 from cannot excuse a later product failure. The signatures, each tied to the
 run that showed it, live in `SIGNATURES` in the script: runner shutdown or
 lost communication, a job with no log at all (HTTP 404/410), a registry 5xx,
-a Sigstore 5xx, `All mirrors were tried` / `Librepo error: Curl error`,
+a GHCR connection timeout (run 51977497371: `bootc switch` in
+`upgrade-lifecycle`), a Sigstore 5xx, `All mirrors were tried` / `Librepo error: Curl error`,
 `Usable URL not found` on a Fedora metalink (run 51759566500: every mirror
 served `updates` metadata that did not match the metalink checksum),
 `Could not resolve host: codeberg.org`, a GNOME GitLab 5xx on a `git clone`
