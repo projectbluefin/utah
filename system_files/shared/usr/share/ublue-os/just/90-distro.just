@@ -380,6 +380,9 @@ mount-drive:
 
     MOUNTPOINT=$(gum input --placeholder "/mnt/data")
     [[ -z "$MOUNTPOINT" ]] && echo "No mountpoint entered." && exit 1
+    # systemd refuses a mount path that contains a symlink, and /mnt, /home,
+    # /opt and /srv are symlinks into /var on Utah.
+    MOUNTPOINT="$(realpath -m -- "$MOUNTPOINT")"
 
     FSTYPE=$(gum choose --header="Filesystem type?" "auto" "ext4" "btrfs" "xfs" "vfat" "ntfs")
 
