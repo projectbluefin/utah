@@ -57,17 +57,14 @@ kernel-cache rebuild after #1540 failed this way until the pin moved (#1574).
 `build_main` and `build_kernel` both need `contract` and `kernel_cache`: every
 flavor builds FROM the cache image, `main` for its base kernel's `kernel-devel`
 ([kernel-cache.md](../../kernel-cache.md#the-fedora-kernel)). Both call
-`reusable-build.yml@ae7d740d261d56354aeaf0a72af6f87e442e0472 # v1`, and
-`just check` asserts that pin with
+`reusable-build.yml` at a full commit SHA that Renovate moves, and
+`just check` asserts the pin's form with
 `grep -qE 'reusable-build\.yml@(v1|[0-9a-f]{40} # v1)$' .github/workflows/build.yml`
 (recipe, `Justfile`, `check`). Both pass `publish_stream_tag: "false"` --
 testing is advanced only after post-testing-e2e validates the build
 (comment, `.github/workflows/build.yml`). Both set `rechunk: "true"` to
 opt the testing stream into rechunking and build SBOMs, which
-reusable-build skips by default. That opt-in requires the reusable
-workflow's `rechunk` input added in projectbluefin/actions#557 (which
-ae7d740d261d56354aeaf0a72af6f87e442e0472 includes); `workflow_call` validates
-the caller's `with:` against the declared inputs.
+reusable-build skips by default.
 
 The image scan (`bootc-build/scan-image`, inside reusable-build) runs Trivy
 from the root of Utah's checkout, and Trivy reads `./.trivyignore` there by
@@ -158,3 +155,9 @@ hosted runners intermittently return non-standard HTTP status codes such as
 `--retry 8 --retry-all-errors --retry-max-time 600` (~255 s backoff) instead.
 `tests/test_check_download_integrity.py` dynamically scans those recipe and
 workflow globs for both flag-first and URL-first `curl` invocations.
+
+The pinned `git fetch` steps in `iso/raw/Containerfile` (`SYSTEMD_REPO`,
+`BP_REPO`, `GS_REPO`) similarly retry transient network/TLS errors up to 5
+times with exponential backoff via `git_fetch_retry` (run 51494775301 hit a
+GNOME GitLab TLS EOF fetching `blueprint-compiler`), covered by
+`tests/test_image_installer.py`.

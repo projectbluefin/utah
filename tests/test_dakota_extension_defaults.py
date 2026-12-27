@@ -136,6 +136,27 @@ class DakotaExtensionDefaultsTests(unittest.TestCase):
             f"expected at least one checked-in extension dconf section under {DISTRO_D}",
         )
 
+    def test_every_checked_in_distro_d_keyfile_is_listed_in_the_image_contract(self):
+        # The in-image verifier only parses keyfiles named in
+        # [gsettings].dconf_files, and the host-side test above only checks
+        # extension sections. A new keyfile left off the list would have its
+        # other sections checked by neither guard.
+        contract = tomllib.loads(CONTRACT.read_text(encoding="utf-8"))
+        dconf_files = contract["gsettings"]["dconf_files"]
+        keyfiles = sorted(path for path in DISTRO_D.iterdir() if path.is_file())
+        self.assertTrue(keyfiles, f"expected checked-in dconf keyfiles under {DISTRO_D}")
+        for keyfile in keyfiles:
+            installed = "/" + keyfile.relative_to(ROOT / "system_files/shared").as_posix()
+            with self.subTest(keyfile=keyfile.name):
+                self.assertIn(
+                    installed,
+                    dconf_files,
+                    (
+                        f"{installed} is checked in but missing from [gsettings].dconf_files in "
+                        f"contracts/bluefin-desktop.toml; add it so the in-image schema check covers it"
+                    ),
+                )
+
     def test_missing_or_empty_dconf_file_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "08-dakota-extension-defaults"

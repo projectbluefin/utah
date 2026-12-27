@@ -1,0 +1,6 @@
+# Framework laptops with an Intel Core Ultra CPU: turn USB autosuspend off, the
+# workaround Bluefin ships for their USB-C controller (UCSI). Bluefin adds
+# usbcore.autosuspend=-1 to the kernel command line with rpm-ostree, which Utah
+# does not have. A negative delay on each device has the same effect, on every
+# boot backend and without a reboot.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{[dmi/id]chassis_vendor}=="Framework", ATTR{[dmi/id]product_name}=="*Intel Core Ultra*", ATTR{power/autosuspend_delay_ms}="-1"

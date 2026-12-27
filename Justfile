@@ -147,6 +147,7 @@ check:
     bash scripts/check-skill-frontmatter.sh
     bash scripts/check-skill-index.sh
     python3 scripts/generate_skill_index.py --check
+    python3 scripts/check-doc-links.py
     python3 scripts/generate_agent_context.py --check
     # Neither workflows nor the Justfile may carry their own copy of the flavor
     # list or flavored image names. That drift is what config/flavors.json and
@@ -336,7 +337,7 @@ generate-default-tag stream build_number:
 setup-cache base_name stream build_number event_name:
     @echo "utah-{{ stream }} 1"
 
-# The half-hour OGC kernel compile and the NVIDIA module build live in their own
+# The kernel builds (a couple of hours) and the NVIDIA module build live in their own
 # image, keyed by their own inputs, so a push that touches neither does not pay
 # for them.  See Containerfile.kernel.
 kernel-cache-tag:

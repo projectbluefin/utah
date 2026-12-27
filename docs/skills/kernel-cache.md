@@ -65,8 +65,9 @@ nothing but fs-verity objects, so a composefs install on btrfs (`bootc install
 --composefs-backend`, or bootc-migrate's OSTree to composefs conversion) reads
 its own system files through the bug. The fix ("btrfs: fix the fsverity
 callback where unexpected range is verified") is mainline `254e15591ee4`, first
-in v7.4-rc2 (linux-next `dcf8811f63af`), and stable v7.3.8. Fedora's
-`kernel-7.3.8-200.fc44` names it in its changelog.
+in v7.4-rc2 (linux-next `dcf8811f63af`), and stable v7.3.8. Fedora carries it
+from `7.3.6` on (kernel-ark `fedora-7.3`, 2026-11-23) and names it in the
+package changelog.
 
 Until then the cache rebuilt Fedora's own source RPM with the patch and
 installed it in place of the base kernel (`7.3.5-200.1.utah1.fc44`). A/B
@@ -84,14 +85,14 @@ package in `/utah-cache/fedora-kernel/`, where `install-v4l2loopback.sh` and
 `install-nvidia.sh` take it (`scripts/fetch-fedora-kernel-devel.sh`). It comes
 from `fedora-44-updates` (`gpgcheck=1` against the Fedora 44 key) while the
 base kernel is current there. The Fedora mirrors drop the package once a newer
-kernel supersedes it, so after that the script fetches the exact build's copy
-Fedora signed on Koji (`data/signed/6d9f90a6/`) and installs it only when
-`rpm -Kv` reports a good signature from the Fedora 44 key; an unsigned copy or
-one from another key fails the build. Koji prunes the signed copies of
-superseded builds over time, so the fallback only bridges the gap until the
-next bump: once the copy is gone the build fails with a message to move
-`BASE_IMAGE`. Moving `BASE_IMAGE` (Renovate does) remains the normal way to
-follow a new Fedora kernel.
+kernel supersedes it, and Koji deletes its signed copy (`data/signed/`) within
+days: 7.3.8's was gone by 2026-12-27. Koji keeps the unsigned RPM and the
+signature header (`data/sigcache/6d9f90a6/`), so the script joins those two,
+which gives back the signed RPM byte for byte, and installs it only when
+`rpm -Kv` reports a good signature from the Fedora 44 key. A superseded base
+kernel therefore still builds, and moving `BASE_IMAGE` (Renovate does) is how
+to follow a new Fedora kernel, not a repair. `install-v4l2loopback.sh` has the
+same join for builds without the cache; a test keeps the two copies equal.
 
 The image-based installer builds a composefs medium only on a kernel with the
 fix and falls back to ostree on any other (`scripts/kernel_verity.py`: the
@@ -103,38 +104,17 @@ carries a backport under another name.
 
 ## What the tag hashes
 
-The tag must change whenever anything the cache image contains would change,
-and not otherwise, so it is a hash of exactly those inputs (header comment,
-`scripts/kernel-cache-tag.sh`):
+`scripts/kernel-cache-tag.sh` hashes every file the cache is built from; its
+header lists them. Whole files are hashed, comments included, so a comment-only
+edit costs a rebuild of a couple of hours. That is deliberate: the key may
+rebuild something needlessly but never reuses something stale. Batch edits to
+these files.
 
-- `Containerfile.kernel`, whole file -- the recipe that builds the cache. Its
-  `ARG BASE_IMAGE=` line names the base image, but its body is what decides
-  what the image ends up containing: the repo files copied into the builder,
-  and the single `RUN` that fills `/cache-out`, and the final stage's
-  `COPY --from=builder`. Hashing only the `ARG` line would leave an edit to
-  any of that invisible to the key, and since CI builds the cache image only
-  when its tag is not already published, every flavor would silently take an
-  image built from the previous recipe.
-- `scripts/install-ogc-kernel.sh`, `scripts/install-nvidia.sh` and
-  `scripts/fetch-fedora-kernel-devel.sh`, whole files, comments included --
-  the scripts that do the building.
-- `packages/hummingbird.repo` and `packages/fedora-44.repo` -- the repositories
-  the toolchain comes from (Fedora 44 is builder-only); a different compiler
-  produces a different kernel.
-- `packages/RPM-GPG-KEY-redhat-release-2` and
-  `packages/RPM-GPG-KEY-fedora-44-primary` -- the keys the builder verifies
-  Hummingbird's RPMs and the base kernel's `kernel-devel` with.
-
-Editing any of them changes the hash and forces a rebuild, comment-only
-edits included. That is deliberate: the key can only ever rebuild something
-that did not need rebuilding, never reuse something stale. A cheaper key
-that hashed just the version pins would miss a change to how the kernel is
-configured or how the module is linked (header comment,
-`scripts/kernel-cache-tag.sh`).
-
-`tests/test_kernel_cache_tag.py` holds the key to that contract: it asserts
-that mutating a non-`ARG` line of `Containerfile.kernel`, or any of the other
-hashed files, moves the tag.
+CI skips the build when the tag is already published, so an input missing from
+the hash would silently leave every flavor on the old kernel. When you add a
+`COPY` to `Containerfile.kernel`, hash its source too;
+`tests/test_kernel_cache_key.py` derives the inputs from that file and fails
+until you do.
 
 The `BASE_IMAGE` in `Containerfile.kernel` must match the one in
 `Containerfile`, or the prebuilt NVIDIA module would be linked against a
@@ -142,33 +122,17 @@ kernel the image never boots. Two literals, one invariant, so `just check`
 asserts it with a diff of both `ARG BASE_IMAGE=` lines rather than trusting
 it (recipe comment, `Justfile`, `check`).
 
-That hashed list used to be maintained by hand against a second list --
-what `Containerfile.kernel` actually builds from -- with nothing tying the
-two together. A `COPY` added there without a matching line in the hash
-script yields a key that does not move when that input does, and because CI
-skips the rebuild whenever the tag is already published, the three flavors
-that consume the cache keep unpacking a kernel and a module built from the
-old input for as long as the tag stays put.
-
-`tests/test_kernel_cache_key.py` closes that: it derives the input set from
-`Containerfile.kernel` (the `ARG BASE_IMAGE=` line and every non-`--from`
-`COPY` source) rather than restating it, then mutates a copy of the tree and
-re-runs `scripts/kernel-cache-tag.sh` to assert each derived input moves the
-key, that an unrelated file (`scripts/flavors.py`) does not, and that the key
-is deterministic. Add a `COPY` to `Containerfile.kernel` and the suite fails
-until `scripts/kernel-cache-tag.sh` hashes it too. It runs in `just test`,
-and so in `just check`.
-
 ## Unpack or compile
 
 The cache image is the same base image plus a `/utah-cache` directory of
 archives (comment, `Containerfile.kernel`). The install scripts find the
-archives under `/utah-cache` and unpack them. With no cache present -- a
-local `just build-ghcr`, or the cache image's own build -- the same scripts
-compile from source, so there is no second implementation to drift.
+archives under `/utah-cache` and unpack them. In the cache image's own build
+there is no cache yet, so the same scripts compile from source and there is no
+second implementation to drift. `just build-ghcr` never compiles a kernel: it
+resolves and verifies the published cache and stops if it cannot.
 
 `nvidia-gaming` is the superset: it produces a module for the base kernel
-and one for the OGC kernel, so a single cache image serves all three flavors
+and one for the OGC kernel, so a single cache image serves all four flavors
 (comment, `Containerfile.kernel`).
 
 The vendor installer is verified against `NVIDIA_RUN_SHA256`, a digest
@@ -181,9 +145,9 @@ check as a fresh one. Bumping `UTAH_NVIDIA_DRIVER_VERSION` means updating
 
 ## Verification
 
-The OGC kernel must satisfy the live ISO and installed-root contract, not only
-gaming features. `x86_64_defconfig` omits OverlayFS and SquashFS; dracut's
-`dmsquash-live` depends on `overlayfs`, and Utah's live image uses zstd SquashFS.
+The OGC kernel must satisfy the install medium and installed-root contract, not
+only gaming features. `x86_64_defconfig` omits OverlayFS and SquashFS; dracut's
+`dmsquash-live` depends on `overlayfs`.
 The installer also exercises LUKS/device-mapper, while OSTree needs its
 filesystem support. `install-ogc-kernel.sh` enables these explicitly and checks
 the same `required_config` list after `olddefconfig`, after installation, and

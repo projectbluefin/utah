@@ -180,6 +180,7 @@ class SyncTriggerTests(unittest.TestCase):
         # Renovate's :testing repin, the E2E's README refresh, baseline refreshes.
         for path in ("iso/raw/Containerfile", "README.md", "docs/verification/index.md",
                      "docs/skills/ci-workflows.md", "baselines/GAP.md", "site/data/packages.json",
+                     ".claude/settings.json", ".claude/skills/kernel-cache/SKILL.md",
                      "tests/test_sync_trigger.py", ".github/workflows/image-installer.yml",
                      ".github/workflows/publish-installer.yml"):
             with self.subTest(path):

@@ -42,26 +42,13 @@ submodules initialized -- run `git submodule update --init --recursive` once,
 or the extension contract check fails with missing `metadata.json` errors
 (AGENTS.md, build section).
 
-`just build-ghcr utah testing main` tags the image `localhost/utah:testing`.
+`just build-ghcr utah testing main` needs `cosign` on `PATH` and tags the image
+`localhost/utah:testing`.
 `just generate-bootable-image testing` then uses `bootc install to-disk` to
 create `output/bootable.raw`; this follows Bluefin's bootc-to-disk path rather
 than trying to boot an OCI layer directly (comment above
-`generate-bootable-image` in `Justfile`). What the recipe does around the
-install, per its comments:
-
-- bootc needs the host root namespace, and local image builds normally use
-  rootless Podman, so the recipe transfers the image into rootful storage
-  once before running the disk install.
-- The disk is a 30G sparse file, installed with `--filesystem btrfs --wipe
-  --generic-image`.
-- When the developer's `~/.ssh/id_ed25519.pub` exists, it is injected as a
-  root key for headless boot diagnostics. It does not enable password login
-  and is only present in the disposable locally generated disk, never in the
-  OCI image.
-- bootupd writes the vendor EFI entry but a fresh QEMU VM has no NVRAM entry,
-  so the recipe installs the standard removable-media fallback
-  (`EFI/BOOT/BOOTX64.EFI` plus Fedora's `grubx64.efi` beside it) so QEMU
-  firmware can find the image without importing host firmware variables.
+`generate-bootable-image` in `Justfile`, which also explains the rootful
+transfer, the disposable root key and the EFI fallback).
 
 `just boot-vm` runs that disk with `ghcr.io/qemus/qemu` and serves the
 graphical console at the printed URL (comment above `boot-vm` in `Justfile`).
@@ -133,7 +120,9 @@ just build-local testing localhost/utah-packages:local-merged
 ```
 
 This runs the production `Containerfile` against a package repository image
-already present in local containers-storage via `PACKAGE_IMAGE_REF`.
+already present in local containers-storage via `PACKAGE_IMAGE_REF`. Unlike
+`build-ghcr`, it enables SSH by default (`ENABLE_SSHD=1`), so never publish
+its output.
 
 ## Local-only SSH diagnostics
 

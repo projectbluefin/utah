@@ -264,6 +264,10 @@ FAILED_UNIT_RESULTS = ("timeout", "exit-code", "failure", "signal", "core-dump",
 # draw the installer, and how long a failed portal is given to come back.
 SESSION_CHECK_EVERY = 15
 PORTAL_GRACE = 90
+# How long GNOME Shell may leave its D-Bus calls unanswered before the desktop
+# counts as frozen, and how gdbus words one unanswered call.
+SHELL_GRACE = 120
+DBUS_TIMEOUT = "Timeout was reached"
 
 
 def parse_failed_units(text):
@@ -340,6 +344,21 @@ def session_state_command():
         "coredumpctl info --no-pager gnome-shell 2>&1 | tail -n 80 || true",
         "coredumpctl info --no-pager gnome-setup 2>&1 | tail -n 80 || true",
     ))
+
+
+def shell_stacks_command(user):
+    """The guest command that prints where user's frozen GNOME Shell is stuck.
+
+    It ends the Shell: the image promises no debugger, but systemd-coredump unwinds
+    every thread of a process that aborts, with function names. Run it only on
+    a Shell that no longer answers. `sudo` serves the live user and is a no-op
+    for root. Every part is best effort.
+    """
+    return (f"for p in $(pgrep -u {shlex.quote(user)} -x gnome-shell); do "
+            "echo \"== gnome-shell $p threads\"; ps -L -o tid,stat,wchan:32,comm -p $p 2>&1 || true; "
+            "sudo kill -ABRT $p 2>&1 || true; "
+            "for _ in $(seq 60); do sudo coredumpctl info --no-pager $p >/dev/null 2>&1 && break; sleep 2; done; "
+            "echo \"== gnome-shell $p stacks\"; sudo coredumpctl info --no-pager $p 2>&1 || true; done")
 
 
 class Results:
@@ -1199,6 +1218,47 @@ class Harness:
                 + "); gnome-setup waits for the portal before it opens its window, so the "
                   "installer cannot appear (evidence/live-session-failure.txt)")
 
+    def shell_frozen(self, run):
+        """Whether GNOME Shell leaves its D-Bus calls unanswered for SHELL_GRACE seconds.
+
+        run executes a command in the session. Only an unanswered call counts:
+        any other error is not proof of a frozen Shell."""
+        end = time.monotonic() + SHELL_GRACE
+        while True:
+            try:
+                run(OVERVIEW_ACTIVE.format("Get", ""))
+                return False
+            except Fail as e:
+                if DBUS_TIMEOUT not in str(e):
+                    return False
+            if time.monotonic() >= end:
+                return True
+            time.sleep(5)
+
+    def live_shell_stacks(self, runner, label):
+        """Best effort: where the live session's Shell is stuck, if it is frozen."""
+        if self.shell_frozen(runner):
+            log(f"  the live session's GNOME Shell is frozen (evidence/live-shell-stacks-{label}.txt)")
+            self.save(f"live-shell-stacks-{label}.txt",
+                      self.ssh("liveuser", shell_stacks_command("liveuser"), password="live", check=False))
+
+    def require_shell(self, phase):
+        """Fail with the reason when the installed desktop is frozen.
+
+        Runs 50651560922 and 51726213689: the Shell stopped within seconds of
+        the first login, every screenshot after it was the same frame, and the
+        run ended 20 minutes later blaming GSConnect and fastfetch."""
+        if not self.shell_frozen(self.user_runner(USER)):
+            return
+        self.debug_shot(f"shell-frozen-{slug(phase)}")
+        name = f"shell-stacks-{slug(phase)}.txt"
+        try:
+            self.save(name, self.ssh("root", shell_stacks_command(USER), check=False))
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log(f"  could not collect the Shell's stacks: {e}")
+        raise Fail(f"{phase}: the desktop is frozen: GNOME Shell answered no D-Bus call for "
+                   f"{SHELL_GRACE} seconds (evidence/{name})")
+
     def poll(self, runner, app, predicate, timeout):
         end = time.time() + timeout
         while True:
@@ -1542,6 +1602,8 @@ class Harness:
             lambda: self.live_session_diagnose(runner, label),
             self.grab_install_log,
             self.grab_sysinstall_journal,
+            # Last: it ends a frozen Shell.
+            lambda: self.live_shell_stacks(runner, label),
         ):
             try:
                 collect()
@@ -1953,6 +2015,7 @@ class Harness:
         Every check runs and the boot fails with all their problems together;
         repeat is the repeat boot (#19): the Flathub remote and the contract's
         units again."""
+        self.require_shell(phase)
         self.copy_guest_scripts()
         boot_pass = "repeat" if repeat else "first"
         checks = [("flathub remote", self.check_flathub),
@@ -2267,6 +2330,7 @@ class Harness:
     def desktop_and_status(self, phase, prefix):
         self.welcome_dialog_gone(prefix)
         self.close_overview()
+        self.require_shell(phase)
         self.shot(f"{prefix}-desktop", f"{phase}: GNOME desktop for {USER}", True, required=True)
         status = self.ssh("root", "bootc status", check=False)
         status_json = self.ssh("root", "bootc status --json", check=False)

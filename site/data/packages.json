@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22",
+  "generated_at": "2026-12-27",
   "generator": "scripts/generate-site-data.py",
   "groups": [
     {
@@ -159,6 +159,7 @@
         "dakota-config-composefs-loop-udisks-ignore",
         "dakota-config-custom-command-menu-dconf",
         "dakota-config-firstboot-date",
+        "dakota-config-gnome-software-shim",
         "dakota-config-kexec-disable",
         "dakota-config-network",
         "dakota-config-ntsync-modules-load",
@@ -332,8 +333,6 @@
         "opensc",
         "openvpn",
         "orca",
-        "ostree",
-        "ostree-libs",
         "pam-u2f",
         "pam_oo7",
         "pamu2fcfg",
@@ -492,7 +491,7 @@
     }
   ],
   "totals": {
-    "installed": 435,
+    "installed": 434,
     "unavailable": 4
   },
   "unavailable": [

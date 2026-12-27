@@ -16,7 +16,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-BREW = "/home/linuxbrew/.linuxbrew/bin/brew"
 VMM_APP_ID = "org.virt_manager.virt-manager"
 DEFAULT_REMOTE = "flathub"
 # Only the Brewfile forms Dakota ships are understood; anything else fails
@@ -250,24 +249,12 @@ class App:
 
     @property
     def label(self) -> str:
-        source = "Homebrew" if self.manager == "brew" else f"Flatpak, {self.scope}"
-        return f"{self.name} ({source})"
+        return f"{self.name} (Flatpak, {self.scope})"
 
 
 # Only these known developer apps are eligible for removal. Fonts, CLI tools,
 # image packages and unrelated applications are deliberately outside this catalog.
 APPS = (
-    App("Visual Studio Code", "ublue-os/tap/visual-studio-code-linux", "brew"),
-    App(
-        "Visual Studio Code Insiders",
-        "ublue-os/tap/visual-studio-code-linux@insiders",
-        "brew",
-    ),
-    App("VSCodium", "ublue-os/tap/vscodium-linux", "brew"),
-    App("Antigravity IDE", "ublue-os/tap/antigravity-ide-linux", "brew"),
-    App("Zed", "ublue-os/tap/zed-linux", "brew"),
-    App("JetBrains Toolbox", "ublue-os/tap/jetbrains-toolbox-linux", "brew"),
-    App("GNOME Builder", "org.gnome.Builder", "flatpak"),
     App("Clapgrep", "de.leopoldluley.Clapgrep", "flatpak"),
     App("Embellish", "io.github.getnf.embellish", "flatpak"),
     App("Podman Desktop", "io.podman_desktop.PodmanDesktop", "flatpak"),
@@ -278,15 +265,6 @@ APPS = (
 
 def installed_apps() -> list[App]:
     apps = []
-    if os.access(BREW, os.X_OK):
-        casks = set(
-            checked(
-                BREW, "list", "--cask", "--full-name", "-1", capture=True
-            ).splitlines()
-        )
-        apps.extend(
-            app for app in APPS if app.manager == "brew" and app.package in casks
-        )
     for scope in ("system", "user"):
         packages = set(
             checked(
@@ -330,7 +308,6 @@ def uninstall_apps() -> None:
     print(
         "User data, fonts, VM definitions and disks are kept. No zap or data cleanup is performed."
     )
-    print("Removing JetBrains Toolbox does not uninstall the IDEs it manages.")
     print("This does not disable libvirt or remove image-owned QEMU/libvirt.")
     if not confirm("Uninstall only these selected apps?"):
         return
@@ -338,25 +315,16 @@ def uninstall_apps() -> None:
     for label in selections:
         app = inventory[label]
         try:
-            if app.manager == "brew":
-                result = run(
-                    BREW,
-                    "uninstall",
-                    "--cask",
-                    app.package,
-                    env={**os.environ, "HOMEBREW_NO_AUTOREMOVE": "1"},
-                )
-            else:
-                # No --assumeyes: it would forbid polkit from prompting, and
-                # main() already guarantees a terminal for the confirmation.
-                result = run(
-                    "flatpak",
-                    "uninstall",
-                    f"--{app.scope}",
-                    "--app",
-                    "--no-related",
-                    app.package,
-                )
+            # No --assumeyes: it would forbid polkit from prompting, and
+            # main() already guarantees a terminal for the confirmation.
+            result = run(
+                "flatpak",
+                "uninstall",
+                f"--{app.scope}",
+                "--app",
+                "--no-related",
+                app.package,
+            )
             if result.returncode:
                 failed.append(label)
         except SetupError as error:

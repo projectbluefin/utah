@@ -58,7 +58,8 @@ Everything that is **true of the source repository right now**:
   to `baselines/GAP.md` and #1236, and the base-manifest count table.
 - Verification record and provenance links (CI runs, screenshots).
 - The "Download and image streams" section: the install medium link
-  (`utah-installer-latest.raw.xz`) with its SHA-256 checksum and signature
+  (`utah-installer-latest.raw.xz`) and the hybrid ISO
+  (`utah-installer-latest.iso`), each with its SHA-256 checksum and signature
   bundle links, how to write it (Fedora Media Writer first, GNOME Disks,
   Impression, and the verify-and-`dd` commands), the testing-channel medium
   on GHCR, the retired live ISO, the
@@ -70,58 +71,22 @@ Everything that is **true of the source repository right now**:
 
 What the README **cannot** carry honestly:
 
-- The live `DriverVersionsCatalog` (kernel, Mesa, NVIDIA, GNOME — version,
-  provenance, update date, version history, image switch commands, reboot
-  guidance). It is generated data backed by
-  [`static/data/driver-versions.json`](https://github.com/projectbluefin/documentation/blob/main/static/data/driver-versions.json)
-  and rendered by
-  [`DriverVersionsCatalog.tsx`](https://github.com/projectbluefin/documentation/blob/main/src/components/DriverVersionsCatalog.tsx).
-  Its `utah-testing` snapshot is empty today — the catalog displays "No
-  driver version data is published for this stream yet" until the build
-  pipeline starts populating it. Freeze that empty state in prose and the
-  page lies the moment data lands.
+- Live versions. Utah's page has no version catalog of its own; the
+  `DriverVersionsCatalog` lives on the documentation site's
+  `docs/driver-versions.mdx`. Its `utah-testing` snapshot can be empty, so
+  don't describe that state in prose: the page lies the moment data lands.
 - The Edit-this-page link, which points at `README.md` on `projectbluefin/utah`
   `main` (set by the docs wrapper, not the README).
-- Sidebar and routing metadata (`slug: /utah`, position under Images after
-  `dakota`, `server`, `classic`).
+- Sidebar and routing metadata (`slug: /utah`, position under Images).
 - The `## Downloads & Image Versions` cards (`<ProductDownloadsAndVersions
   product="utah" />`). Their data comes from the documentation repository's
-  `scripts/fetch-image-releases.mjs`, which names the Utah download itself
-  (`utah-live-latest.iso` until the documentation repository follows the
-  move to `utah-installer-latest.raw.xz`); the component renders only
-  `.iso` downloads. A README download change does not move these cards:
+  `scripts/fetch-image-releases.mjs`, which names the Utah downloads itself.
+  A README download change does not move these cards:
   change them in `projectbluefin/documentation` too.
 
-## Reconciliation record
-
-Tracked by issue #526. The README is reconciled against the previous docs
-page as follows:
-
-| Topic | Previous docs page claim | Reconciled state | Lives in |
-|---|---|---|---|
-| Identity | "Utah is Bluefin built on Fedora Hummingbird … Utah adds the desktop layer" | Same identity, plus the Fedora Hummingbird Magazine link | README "What it is" |
-| Two-repo composition | "Utah is composed across two coordinated repositories" with `projectbluefin/utah-packages` | Same two-repo table | README "What it is" |
-| Pre-alpha status | "Utah is an alpha build … its `:testing` container image is published on GHCR" | Testing container images and live ISOs are available for hardware testing; the `:testing` consumer tag is published on `ghcr.io/projectbluefin/utah:testing` once `post-testing-e2e` validates a digest; the rolling `:stable` tag is released behind the release gate, and re-released by a daily check whenever `:testing` has moved on | README header + "Download and image streams" |
-| Download | `https://projectbluefin.dev/utah-live-latest.iso` | Replaced by the gnome-setup medium `https://projectbluefin.dev/utah-installer-latest.raw.xz` (xz, so Fedora Media Writer, GNOME Disks and Impression write it directly) with its `-CHECKSUM` and `-CHECKSUM.sigstore.json` links, built monthly from `:stable` by `projectbluefin/dakota-iso` (`publish-utah-installer.yml`); the ISO is listed as retired (#1578); and a pointer to the docs page for live versions and downloads | README "Download and image streams" |
-| Image streams | `utah`, `utah-nvidia`, `utah-gaming`, `utah-nvidia-gaming` on stable/testing | Same set; canonical source is `config/flavors.json` | README "Download and image streams" |
-| Features / stack | Kernel options + OGC + Gaming mode; NVIDIA and Gaming flavors; GNOME 51 from source | Same explanations, with the precise kernel/NVIDIA/Secure Boot caveats | README "Known gaps" |
-| Current Versions | `<DriverVersionsCatalog streamId="utah-testing" />` (live, empty today) | Component kept; README does not duplicate it | docs page only |
-| Further reading | Repo + utah-packages + Fedora Hummingbird Magazine | Same three links | README "What it is" + docs page |
-| Verification, screenshots, CI runs | n/a (docs page) | Screenshots, CI run link, package counts | README (top + "Parity with Dakota") |
-| Detailed gaps | n/a (docs page) | Concise one-bullet-per-gap list | README "Known gaps" |
-
-Items duplicated by the previous docs page that the docs wrapper drops after
-this PR lands:
-
-- The hand-maintained stream table (`ghcr.io/projectbluefin/utah:stable` /
-  `:testing`). The README already names the streams and the canonical flavor
-  set; pulling them again into the docs wrapper duplicates a volatile inventory
-  that the catalog will eventually drive.
-- The hand-maintained GNOME-version statement. The `DriverVersionsCatalog`
-  is the live source.
-- Any hand-written download URL in the wrapper. The README carries the
-  install medium, checksum and signature links; duplicating them in the
-  wrapper invites drift.
+Keep these out of the docs wrapper, because the README or the site's data
+already carries them and a copy drifts: download URLs, the stream table, and
+the GNOME version.
 
 ## Editing protocol
 
@@ -136,7 +101,7 @@ When changing the README in a way the docs page surfaces:
    renderer fetches `main`). PR title is a Conventional Commit (`docs:`,
    `fix:`, `feat:`); the merge rebuilds the docs site.
 4. After the merge, `docs.projectbluefin.io/utah` is updated by the
-   documentation repo's next `pages.yml` run (on push and every 6 hours),
+   documentation repo's next `pages.yml` run (on push and daily),
    which fetches the new README, resolves relative links, and re-renders.
    No browser-side fetch; no silent stale fallback (the renderer's
    contract — see `docs/skills/variant-docs-pages.md` in

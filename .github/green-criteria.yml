@@ -27,7 +27,8 @@
 #
 # A gate may back more than one criterion. A gate in a reusable workflow
 # (image-installer.yml's e2e job) blocks through the job in
-# post-testing-e2e.yml that calls that workflow.
+# post-testing-e2e.yml that calls that workflow, and may declare `with:`
+# inputs that the caller must satisfy.
 
 version: 1
 
@@ -91,8 +92,12 @@ criteria:
     gates:
       - workflow: .github/workflows/image-installer.yml
         job: e2e
+        with:
+          backend: composefs
     notes: >
       Promoted from advisory by the weekly green graduation check (#2267).
       composefs is not yet in the lifecycle matrix, so its upgrade path is
       exercised through the image-installer e2e job, which Post-Testing E2E
-      runs on every tested digest through the blocking gnome-setup caller.
+      runs on every tested digest through the blocking gnome-setup caller
+      with backend: composefs so an unfixed kernel fails the gate rather than
+      silently falling back to ostree (#2270).

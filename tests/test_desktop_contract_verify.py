@@ -399,9 +399,9 @@ class SelinuxModuleTests(VerifyModeTests):
             with self.subTest(modules=modules):
                 self.assertIn(message, desktop.validate_contract(self.contract_with_modules(*modules)))
 
-    def test_shipped_contract_requires_the_bootc_probe_module(self):
+    def test_shipped_contract_requires_the_utah_selinux_modules(self):
         selinux = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())["selinux"]
-        self.assertEqual(selinux["modules"], ["utah_bootc_probe"])
+        self.assertEqual(selinux["modules"], ["utah_bootc_probe", "utah_coredumpd"])
 
 
 class CompliantImageTests(VerifyModeTests):

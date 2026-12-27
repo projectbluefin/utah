@@ -16,7 +16,11 @@ import is a draft (redhat/hummingbird/rpms!4636).
 
 Collected with `sbverify --list` on the EFI binaries and `modinfo` plus the
 module signature trailer on `.ko` files. Run the same against a new image to
-re-check.
+re-check. The November image shipped `systemd-bootx64.efi` in
+`systemd-boot-unsigned` with systemd 261. Starting with systemd 263,
+Hummingbird ships the x86_64 binary in `systemd-boot-unsigned-x64` (#2295).
+To identify the installed RPM that owns the file on the image being checked,
+run `rpm -qf /usr/lib/systemd/boot/efi/systemd-bootx64.efi` inside that image.
 
 | Component | Flavors | Signed by | Shim / lockdown verdict |
 | --- | --- | --- | --- |
@@ -39,7 +43,7 @@ fisherman ISO (dakota-iso's `utah-live.iso`) broke at its first binary.
 
 | Piece | Route | Submission | Tracking |
 | --- | --- | --- | --- |
-| btrfs fs-verity fix (drop Utah's kernel rebuild) | **Done.** Stable v7.3.8 carries the fix, and Fedora 44's `kernel-7.3.8-200.fc44` names it in its changelog. Utah's rebuild was retired once `BASE_IMAGE` moved to it (#2026) | [cki-project/kernel-ark!4899](https://gitlab.com/cki-project/kernel-ark/-/merge_requests/4899) (merged into `fedora-7.3`) | #1379, #2026 |
+| btrfs fs-verity fix (drop Utah's kernel rebuild) | **Done.** Fedora 44 carries the fix since `7.3.6` (stable has it since v7.3.8) and names it in the package changelog. Utah's rebuild was retired once `BASE_IMAGE` moved to such a kernel (#2026) | [cki-project/kernel-ark!4899](https://gitlab.com/cki-project/kernel-ark/-/merge_requests/4899) (merged into `fedora-7.3`) | #1379, #2026 |
 | Signed systemd-boot | Hummingbird imports Fedora's `systemd-boot` signing wrapper and signs it with a CA its shim trusts. As filed, the build signs with pesign's Red Hat Test Certificate and puts the `grubx64.efi` hardlink that shim loads in `EFI/hummingbird/` while the shim is in `EFI/fedora/`, so it needs a real Hummingbird signing step (ADR-0005). Open question to Hummingbird: is a signed systemd-boot in scope, and with which CA, or do derived images wait for Fedora 45's `systemd-boot-x64`? Fallback: Fedora's signed `systemd-boot-x64` once the base is Fedora 45, or an ISO ESP of Fedora shim + GRUB | [redhat/hummingbird/rpms!5683](https://gitlab.com/redhat/hummingbird/rpms/-/merge_requests/5683) (open; staged as the closed mirror PR [hanthor/hummingbird-rpms#3](https://github.com/hanthor/hummingbird-rpms/pull/3)) | #1380 |
 | NVIDIA open and v4l2loopback modules; signing a Hummingbird kernel | Hummingbird decides whether it signs kernels and kmods (ADR-0005). Kmod packages need a Hummingbird kernel with a persistent module key first. Open question to Hummingbird: will it package and sign these two kmods once it owns a kernel, or do derived images keep building them? | [redhat/hummingbird/documentation!61](https://gitlab.com/redhat/hummingbird/documentation/-/merge_requests/61) (open; staged as the closed mirror PR [hanthor/hummingbird-documentation#2](https://github.com/hanthor/hummingbird-documentation/pull/2)) | #1381 |
 | OGC kernel | Not acceptable upstream: a third-party fork that neither Fedora nor Hummingbird signs. Stays unsigned and Secure-Boot-off. The open alternative is to boot Fedora's signed kernel, which has sched_ext, ntsync and Rust binder | none | #1225 |

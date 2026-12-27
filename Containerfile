@@ -3,21 +3,21 @@ ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:62e67c5750
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:3cfdc3511f691a949680898a5359da9635c10c61b217e813f523fdbbaf04eb5f
+ARG PACKAGE_IMAGE_SHA=sha256:cd3eb4b379ca3fcbed7c2c586d74fdeaeb6522f8514b1d5a118fc46485e60333
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:09f700aa900a84160e60feb346d8a9d9ec9743378b32f7309807388108ce2f2b
+ARG COMMON_IMAGE_SHA=sha256:f27d431f29f66575bbccdeb4846c0c349bc68256dc6d0dac80e6ad5b2809becd
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
-ARG BREW_IMAGE_SHA=sha256:f125ff47eccf26582d808605a6ec432e9c26fd1a98f1f45658fcd29e683abd4b
+ARG BREW_IMAGE_SHA=sha256:4f76d1863640cfadda2a9ac44a7617b44df2422f68e3c2309e6b212676307ff6
 # Bluefin wallpapers, taken straight from the artwork repository's own image
 # rather than only through Common's pin of it, so wallpaper freshness does not
 # wait on a Common release. It is the multi-arch index digest: the contents are
 # architecture-independent. Renovate keeps it current like the pins above.
 ARG WALLPAPERS_IMAGE=ghcr.io/projectbluefin/bluefin-wallpapers-gnome
-ARG WALLPAPERS_IMAGE_SHA=sha256:e8cf0f17d734099cf1381e8108518273493e258f11936831faadc924cd46b5b5
+ARG WALLPAPERS_IMAGE_SHA=sha256:ec191cf5f13b82c988e4cd24adccb21c534deea5e9cbf7df6c6e491d073f9e34
 # Generic shell for the throwaway artwork stage: Red Hat Hardened Images'
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key
@@ -113,6 +113,7 @@ COPY scripts/install-packages.py \
      scripts/mirror-shim.sh \
      scripts/verify-efi-chain.sh \
      scripts/fix-home-labels.sh \
+     scripts/sync-selinux-store.sh \
      scripts/regenerate-initramfs.sh \
      iso/scripts/live-kernel.py \
      scripts/install-v4l2loopback.sh \
@@ -231,6 +232,7 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 mirror-shim.sh:utah-mirror-shim \
                 verify-efi-chain.sh:utah-verify-efi-chain \
                 fix-home-labels.sh:utah-fix-home-labels \
+                sync-selinux-store.sh:utah-sync-selinux-store \
                 regenerate-initramfs.sh:utah-regenerate-initramfs \
                 live-kernel.py:utah-live-kernel \
                 install-v4l2loopback.sh:utah-install-v4l2loopback; do \
@@ -294,10 +296,30 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     : > /etc/crypttab && \
     /usr/local/libexec/utah-install-packages \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
+    DNF="$(command -v dnf5 || command -v dnf)" && \
+    # The pinned kernel cache base (os-minimal 7ab39d8) still carries ostree
+    # 2026.4, which drops staged updates once the /boot automount idles out
+    # (bootc-dev/bootc#2622, #1853). Hummingbird now publishes ostree >= 2026.7
+    # (2026.8), so upgrade ostree and ostree-libs directly from Hummingbird
+    # instead of taking the factory build or regressing to the base's 2026.4.
+    # Drop the upgrade once BASE_IMAGE ships ostree >= 2026.7; keep the version
+    # guard so a repo or base regression cannot silently leave 2026.4 behind.
+    "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
+      ostree ostree-libs && \
+    OSTREE_VER="$(rpm -q --qf '%{VERSION}' ostree)" && \
+    printf '%s\n' 2026.7 "$OSTREE_VER" | sort -VC && \
+    # The kernel cache base can carry older policy while the package
+    # transaction gets newer systemd through its split subpackages (#2308).
+    # Update the base policy from Hummingbird before rebuilding Utah's labels
+    # and adding Utah's local modules. The RPM writes its modules to
+    # /var/lib/selinux, not Hummingbird's /usr/lib/selinux store, so copy
+    # them into the store or every rebuild keeps the old policy (#2313).
+    "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
+      selinux-policy selinux-policy-targeted && \
+    /usr/local/libexec/utah-sync-selinux-store && \
     IMAGE_FLAVOR=main /usr/local/libexec/utah-verify-rpm-contract \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
     /usr/local/libexec/utah-fix-home-labels && \
-    DNF="$(command -v dnf5 || command -v dnf)" && \
     "$DNF" clean all && rm -rf /var/cache/libdnf5 /var/cache/dnf && \
     rm -f /usr/lib/sysimage/libdnf5/transaction_history.sqlite \
           /usr/lib/sysimage/libdnf5/transaction_history.sqlite-shm \
@@ -371,6 +393,9 @@ ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
 # mac_admin probe from plain services (#1198; the .cil says why not allow),
 # systemd_nsresourced_t's dac_read_search on its own domain (#1329), and
 # sshd-session's libselinux 3.12 search of the module store (#1979).
+# utah_coredumpd grants systemd_coredump_t rw_dir_perms on
+# systemd_coredump_var_run_t:dir so systemd-coredumpd can bind
+# /run/systemd/coredumpd/kernel (#2308).
 RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork-branding,ro \
     --mount=type=bind,from=common,source=/system_files/bluefin/usr/share/plymouth,target=/tmp/utah-common-plymouth,ro \
     mkdir -p /tmp/uupd && \
@@ -385,6 +410,7 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
     ENABLE_SSHD="${ENABLE_SSHD}" /usr/local/libexec/utah-configure-services && \
     /usr/local/libexec/utah-configure-branding && \
     semodule -n -i /usr/share/selinux/packages/utah/utah_bootc_probe.cil && \
+    semodule -n -i /usr/share/selinux/packages/utah/utah_coredumpd.cil && \
     /usr/local/libexec/utah-verify-desktop-contract /usr/share/utah/bluefin-desktop.toml && \
     /usr/local/libexec/utah-mirror-shim && \
     /usr/local/libexec/utah-verify-efi-chain && \

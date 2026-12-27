@@ -1,4 +1,4 @@
-# Image-based installer track (experimental)
+# Image-based installer track
 
 The GNOME OS-style install path of
 [ADR-0001](../../../adr/0001-image-based-installer.md), Utah's only install
@@ -214,16 +214,20 @@ is nothing but fs-verity objects, so `UTAH_RAW_BACKEND=auto` (the default,
 and what scheduled and PR runs use) asks `scripts/kernel_verity.py`, run in
 the image against its own kernel and rpm database, before `bootc install`.
 The kernel counts as fixed if its package changelog names the fix (Fedora's
-7.3.8 and later: main and nvidia), its release carries the former rebuild's
+7.3.6 and later: main and nvidia), its release carries the former rebuild's
 marker (`.utah1`), it is 7.4
 or newer (7.4-rc1 excepted), or it is older than 7.2 without
 `CONFIG_BTRFS_EXPERIMENTAL` (the gaming flavors' OGC 7.1.x, whose btrfs only
 uses large data folios under that option). A fixed kernel gets composefs, any
 other kernel ostree; `composefs` forced on an unfixed kernel fails the build.
 The decision is in `raw-evidence/backend.json`, `results.json` (`backend`)
-and the job summary. This keeps composefs safe when Utah moves to Fedora's
-signed kernel (#1379), which lacks the fix today. Dispatch with `backend=ostree`
-for the ostree medium on any kernel.
+and the job summary. This keeps composefs safe on `auto` if a later base
+kernel lacks the fix. Post-Testing E2E's
+`gnome-setup` caller passes `backend: composefs` explicitly because
+`composefs_lifecycle` is a blocking gate in `.github/green-criteria.yml`
+(#2270), so an unfixed kernel fails promotion rather than passing the composefs
+gate on `ostree`; demote that gate before moving to an unfixed kernel. Dispatch
+with `backend=ostree` for the ostree medium on any kernel.
 
 ### Offline Flatpaks
 
@@ -397,8 +401,7 @@ stubs curl, but the shipped timer can reach the real endpoint at boot.
 
 `.github/workflows/image-installer.yml` runs nightly (07:41 UTC, after the
 testing build and Post-Testing E2E), on `workflow_dispatch`, and on pull
-requests that touch `iso/raw/**`, the workflow, or
-`tests/test_image_installer*.py`. Dispatch inputs: `image_ref` (exact
+requests that touch the paths in its `pull_request` filter. Dispatch inputs: `image_ref` (exact
 `ghcr.io/projectbluefin/<image>@sha256:...`), `all_flavors`, `install`
 (`gui` drives gnome-setup's window through a QEMU USB tablet at AT-SPI
 extents; `script` runs the same sysinstall call over SSH), `backend`

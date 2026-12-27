@@ -24,7 +24,8 @@ def update(text, provenance, record_commit="verification"):
              f"(https://github.com/projectbluefin/utah/tree/{record_commit})\n\n"
              f"*gnome-setup install test passed for commit `{sha[:12]}`. "
              f"[CI run](https://github.com/projectbluefin/utah/actions/runs/{run}) "
-             "also runs independent desktop tests that do not gate this record; "
+             "also runs independent desktop tests and the :testing promotion, "
+             "neither of which gates this record; "
              "every flavor installed, booted, switched and rolled back; "
              f"[screenshots and provenance](https://github.com/projectbluefin/utah/tree/{record_commit}).*\n"
              f"{end}")

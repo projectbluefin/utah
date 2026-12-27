@@ -24,15 +24,19 @@ flavors. The expected set comes from `scripts/flavors.py images`.
 ## The install gate
 
 The `gnome-setup` job calls `image-installer.yml` once per flavor with that
-flavor's exact tested digest, after `verify-provenance`. For each it builds the
+flavor's exact tested digest and `backend: composefs` (so the blocking
+`composefs_lifecycle` gate fails on an unfixed kernel instead of silently
+falling back to `ostree`, #2270), after `verify-provenance`. For each it builds the
 live-capable layer and the raw medium, bakes the Flatpaks, shrinks it, and
 `iso/raw/raw_e2e.py` drives it in QEMU with a software TPM: live boot
 (`UTAH_LIVE_READY` on serial), the gnome-setup GUI install into LUKS2 with the
 recovery key, first boot (TPM2 unlock, branded Plymouth), gnome-initial-setup,
 the desktop and `bootc status`, then `bootc switch` to an earlier
 `testing-<date>-<sha>` digest (recovery-key unlock without the TPM) and
-`bootc rollback`. Every stage leaves a screenshot. SELinux stays enforcing;
-failed units and denials fail a boot. The medium and disks carry test
+`bootc rollback`. Every stage leaves a screenshot. Each boot's SELinux
+mode, failed units and denials go into `results.json`, but only some of them
+fail the run: contract `[services]` units, denials on `/boot` and from the
+bootc probe. A green run does not prove there were no others. The medium and disks carry test
 credentials and are never uploaded. Details:
 [image-installer](../../local-testing/references/image-installer.md).
 
@@ -69,6 +73,14 @@ coredumps (`coredumpctl list`, `coredumpctl info` for gnome-shell and
 gnome-setup), and the applications the accessibility bus lists. The whole
 boot's journal is still saved as `journal-failure.txt`.
 
+The same freeze also hits the installed desktop at login. There the harness
+asks the Shell for a D-Bus property before it trusts a desktop screenshot and
+again before the installed-system checks, and fails with "the desktop is
+frozen" once `SHELL_GRACE` seconds pass without an answer. In both stages a
+frozen Shell is then aborted so that systemd-coredump unwinds its threads:
+`evidence/live-shell-stacks-failure.txt` and `evidence/shell-stacks-<phase>.txt`
+name the functions it was stuck in. The kernel stack only says `futex_wait`.
+
 `promote-to-testing` needs `gnome-setup` and `testsuite` for every flavor
 (#1329, #1569) and `upgrade-lifecycle`: a red or skipped leg skips it, so
 nothing is recorded and no tag moves. Then it runs the ratchet described next.
@@ -80,7 +92,7 @@ add one only with a run that shows the flake.
 
 Every network step in the workflow (checkout, apt, GHCR login and pulls)
 carries its own `timeout-minutes`, so a wedged mirror or registry fails as a
-named step instead of holding the job to its 180-240 minute timeout. apt has
+named step instead of holding the job to its own long timeout. apt has
 taken up to 31 minutes on these runners and still succeeded (job
 135107979619), so apt steps get 40; checkout gets 10 and pulls 20.
 `tests/test_e2e_workflow_limits.py` fails a network step without one.
@@ -110,10 +122,9 @@ tip. `promote-to-testing` runs `scripts/promotion-ratchet.py`, in order:
    newer rebuild -> `refuse` with a `::warning` (out-of-order completion is
    expected, the run stays green and the evidence is kept); a commit that is
    neither an ancestor nor a descendant of the one `:testing` points at is a
-   divergence -- under testing -> squash -> main -> force-reset the commit
-   behind :testing is routinely squashed out of history (a squashed fix-up, a
-   rebase that dropped the commit the image was built from, projectbluefin/utah#1033),
-   so it can no longer be verified against. Only the newer side may win: if
+   divergence: the commit behind `:testing` is no longer in `main`'s history
+   (projectbluefin/utah#1033), so it can no longer be verified against. The sync
+   now refuses to force-reset, so this should be rare. Only the newer side may win: if
    the tested commit is strictly newer than the ghost, `:testing` is
    re-baselined forward to it with a `::warning`; if the tested commit is
    off-line and no newer, it refuses as an out-of-order completion; an image
@@ -156,22 +167,6 @@ run only from `main`: the release gate trusts these statuses, and a dispatch
 from another ref would run that branch's copy of this file. It still tests; it
 cannot publish evidence or move a tag.
 
-**Ghost baseline.** Under `testing` -> squash -> `main` -> force-reset, the
-commit behind a published `:testing` image is routinely squashed out of
-`main`'s history (a squashed fix-up, a rebase that dropped the commit the image
-was built from, projectbluefin/utah#1033). A `:testing` commit that is neither
-an ancestor nor a descendant of the tested commit -- GitHub `compare` reports
-`diverged` -- is exactly that squashed-away line, and the old logic refused such
-a promotion forever, freezing `:testing` on a commit the graph can no longer
-name. The ratchet now orders the two commits by committer date and lets only the
-newer side win: if the tested commit is strictly newer than the ghost, it is
-re-baselined forward to it (the latest E2E-green commit) with a `::warning`, so
-nothing moves off the verified line; if the tested commit is off-line and no
-newer -- a late out-of-order completion or an old build replayed by hand -- it
-refuses with a `::warning` and leaves the tags as they are. The `behind` case
-(the tested commit is a strict ancestor of what `:testing` points at) is refused
-first, so a re-baseline never moves a flavor backwards.
-
 **Recovery.** If `:testing` ever points at an image whose label cannot be
 read, every promotion fails closed until a maintainer retags `:testing` to a
 known-good dated tag (`skopeo copy --all --preserve-digests
@@ -193,9 +188,12 @@ screenshots never accumulate in `main`'s history. It then proposes a README
 PR (`scripts/update-e2e-readme.py`) whose evidence block shows the first
 boot's `14-first-boot-fastfetch.png`, pinned to that commit and served from
 `raw.githubusercontent.com` (`github.com/<repo>/raw/<sha>` answers 504 for the
-orphan record commit, so the README image never loaded). The job token only pushes
-the `verification` branch; trusted `main` alone mints a repository-scoped
-Mergeraptor App token to open the PR, so its pull_request checks run. A
+orphan record commit, so the README image never loaded). The caption says the
+linked run also carries independent desktop tests and the `:testing`
+promotion, neither of which gates this record, so a red promote step or
+testsuite leg reads as such instead of an install failure. The job token
+only pushes the `verification` branch; trusted `main` alone mints a
+repository-scoped Mergeraptor App token to open the PR, so its pull_request checks run. A
 missing App secret fails this job visibly without deleting test artifacts.
 
 For a deliberate rerun, dispatch Post-Testing E2E with `build_run_id` from a
@@ -256,10 +254,14 @@ step that printed the first `##[error]`, so a fault an earlier step recovered
 from cannot excuse a later product failure. The signatures, each tied to the
 run that showed it, live in `SIGNATURES` in the script: runner shutdown or
 lost communication, a job with no log at all (HTTP 404/410), a registry 5xx,
-a Sigstore 5xx, `All mirrors were tried` / `Librepo error: Curl error`,
+a GHCR connection timeout (run 51977497371: `bootc switch` in
+`upgrade-lifecycle`), a Sigstore 5xx, `All mirrors were tried` / `Librepo error: Curl error`,
+`Usable URL not found` on a Fedora metalink (run 51759566500: every mirror
+served `updates` metadata that did not match the metalink checksum),
 `Could not resolve host: codeberg.org`, a GNOME GitLab 5xx on a `git clone`
-(run 45673646964: 12 testsuite legs, the gnome-ponytail-daemon clone), and
-`libpod_lock`. Add one only with a
+(run 45673646964: 12 testsuite legs, the gnome-ponytail-daemon clone), a GNOME
+GitLab TLS connect error on a `git fetch` (run 51494775301: `gnome-setup`
+fetching `blueprint-compiler`), and `libpod_lock`. Add one only with a
 run that shows it, and a fixture under `tests/fixtures/e2e-infra/`.
 
 When every failed job matches, the `rerun` job runs `gh run rerun --failed`
