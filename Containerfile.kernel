@@ -16,10 +16,10 @@
 # The install scripts unpack instead of compiling.
 #
 # The base kernel is Fedora's own signed build, as the base image ships it; it
-# carries the btrfs fs-verity fix from 7.3.8 on (docs/skills/kernel-cache.md).
+# carries the btrfs fs-verity fix from 7.3.6 on (docs/skills/kernel-cache.md).
 # Its kernel-devel is in no repository the image enables, and Fedora's mirrors
 # drop it once a newer kernel supersedes it, so the builder fetches it -- from
-# fedora-44-updates while it is current, from Koji's signed copy after
+# fedora-44-updates while it is current, from Koji after
 # (scripts/fetch-fedora-kernel-devel.sh) -- and keeps it in
 # /utah-cache/fedora-kernel for the module builds that need a tree.
 #

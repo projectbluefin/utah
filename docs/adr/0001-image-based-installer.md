@@ -421,7 +421,7 @@ was made.
    post-copy fix-ups, Utah's missing Varlink socket, and packaging
    gnome-setup.
 7. **composefs on a signed kernel** (#1379): Fedora's signed kernel carries
-   the btrfs fs-verity fix from 7.3.8 on, and Utah boots it (#2026);
+   the btrfs fs-verity fix from 7.3.6 on, and Utah boots it (#2026);
    `backend=auto` still falls back to ostree on any flavor or base without it.
 
 ## Alternatives considered
