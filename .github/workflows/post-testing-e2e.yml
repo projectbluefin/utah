@@ -26,6 +26,7 @@ jobs:
       sha: ${{ steps.inputs.outputs.sha }}
       run: ${{ steps.inputs.outputs.run }}
       digests: ${{ steps.inputs.outputs.digests }}
+      testsuite_refs: ${{ steps.inputs.outputs.testsuite_refs }}
       suites: ${{ steps.inputs.outputs.suites }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -48,6 +49,10 @@ jobs:
             --pattern 'image-digest-testing-*' --dir digests
           matrix=$(python3 scripts/resolve-e2e-inputs.py run.json digests "$REPOSITORY")
           digests=$(jq -c 'reduce .include[] as $i ({}; . + {($i.image): $i.ref})' <<< "$matrix")
+          # testsuite names its published results after the ref it is given: a
+          # bare name@digest gets a new tag every build, name:testing@digest
+          # updates <name>-testing. The digest still picks what boots (#2413).
+          testsuite_refs=$(jq -c 'map_values(sub("@"; ":testing@"))' <<< "$digests")
           suites_json=$(python3 scripts/flavors.py suites)
           missing=$(jq -r --argjson d "$digests" \
             '[.[] | .image | select(($d[.]) == null or ($d[.] | length) == 0)]
@@ -61,6 +66,7 @@ jobs:
             echo "sha=$(jq -r .head_sha run.json)"
             echo "run=$BUILD_RUN"
             echo "digests=$digests"
+            echo "testsuite_refs=$testsuite_refs"
             echo "suites=$suites_json"
           } >> "$GITHUB_OUTPUT"
 
@@ -203,7 +209,7 @@ jobs:
         include: ${{ fromJSON(needs.resolve.outputs.suites) }}
     uses: projectbluefin/testsuite/.github/workflows/e2e.yml@6cc766053e369fa4e87c47bc601cc2fab5ed1ce2 # v1
     with:
-      image: ${{ fromJSON(needs.resolve.outputs.digests)[matrix.image] }}
+      image: ${{ fromJSON(needs.resolve.outputs.testsuite_refs)[matrix.image] }}
       compose_image: false
       suites: ${{ matrix.suites }}
       test_repository: projectbluefin/testsuite

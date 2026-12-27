@@ -2,7 +2,10 @@
 
 `post-testing-e2e.yml` runs the upstream `projectbluefin/testsuite` suites
 (`smoke`, `common`) against each exact built digest, pinned via the
-`test_ref` input. When legs go red, the failures are usually Utah image gaps,
+`test_ref` input. The image is passed as `name:testing@sha256:...`: the digest
+picks the build, and the tag makes testsuite publish screenshots under
+`<name>-testing`. These runs precede promotion, so a result there is not proof
+the build was released. When legs go red, the failures are usually Utah image gaps,
 not harness bugs. Triage in this order; each step names where its evidence
 lives.
 

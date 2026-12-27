@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -31,8 +32,32 @@ def steps_running(job, command):
     return [s for s in job["steps"] if command in s.get("run", "")]
 
 
+def step_named_by_id(job, step_id):
+    return next(s for s in job["steps"] if s.get("id") == step_id)
+
+
 def step_named(job, name):
     return next(s for s in job["steps"] if s.get("name") == name)
+
+
+class TestsuiteImageRefTests(unittest.TestCase):
+    """#2413: testsuite files results under the ref's name and tag."""
+
+    def test_testsuite_gets_the_tested_digest_tagged_testing(self):
+        run = step_named_by_id(E2E["jobs"]["resolve"], "inputs")["run"]
+        program = re.search(r"testsuite_refs=\$\(jq -c '([^']+)' <<< \"\$digests\"\)", run)
+        self.assertIsNotNone(program)
+        digest = "sha256:" + "a" * 64
+        digests = {n: f"ghcr.io/projectbluefin/{n}@{digest}" for n in ("utah", "utah-nvidia")}
+        out = subprocess.run(["jq", "-c", program[1]], input=json.dumps(digests),
+                             text=True, capture_output=True, check=True).stdout
+        self.assertEqual(json.loads(out), {
+            n: f"ghcr.io/projectbluefin/{n}:testing@{digest}" for n in digests})
+        self.assertIn('echo "testsuite_refs=$testsuite_refs"', run)
+        self.assertEqual(E2E["jobs"]["resolve"]["outputs"]["testsuite_refs"],
+                         "${{ steps.inputs.outputs.testsuite_refs }}")
+        self.assertEqual(E2E["jobs"]["testsuite"]["with"]["image"],
+                         "${{ fromJSON(needs.resolve.outputs.testsuite_refs)[matrix.image] }}")
 
 
 class PromoteToTestingTests(unittest.TestCase):
