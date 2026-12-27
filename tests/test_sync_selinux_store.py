@@ -10,8 +10,10 @@ desktop leg of Post-Testing E2E.
 These drive the real script with a stub semodule. Its absolute paths are
 pointed at a temporary tree, so the test never touches the host's policy.
 """
+import hashlib
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -99,15 +101,47 @@ class SyncSelinuxStoreTests(unittest.TestCase):
         self.assertEqual(self.called(), [])
         self.assertEqual((self.packaged / "systemd/cil").read_text(), "new")
 
-    def test_missing_packaged_modules_fail(self):
-        for path in sorted(self.packaged.rglob("*"), reverse=True):
-            path.unlink() if path.is_file() else path.rmdir()
-        self.packaged.rmdir()
+    def drop_packaged(self):
+        """Remove the /var copy; rpm still lists its files and digests."""
+        lines = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path}"
+                 for path in sorted(self.packaged.rglob("cil"))]
+        # Directories have an empty digest; other files are not modules.
+        lines += [f"  {self.packaged}/systemd", f"{'0' * 64}  /etc/selinux/targeted/seusers"]
+        shutil.rmtree(self.packaged)
+        listing = self.tmp / "rpm-files"
+        listing.write_text("\n".join(lines) + "\n")
+        self.stub("rpm", f'cat "{listing}"')
+
+    def test_missing_packaged_modules_fail_when_the_store_is_stale(self):
+        self.drop_packaged()
         result = self.run_script()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("selinux-policy-targeted did not install its modules", result.stderr)
-        self.assertEqual(self.called(), [])
+        self.assertNotIn("semodule -n -B", self.called())
         self.assertEqual((self.store / "systemd/cil").read_text(), "old")
+
+    def test_base_that_already_has_the_packaged_policy_passes(self):
+        # Nothing to upgrade: the base image's store was built from this very
+        # package, and the base ships without the /var copy.
+        shutil.rmtree(self.store)
+        shutil.copytree(self.packaged, self.store)
+        self.drop_packaged()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("already holds", result.stdout)
+        self.assertNotIn("semodule -n -B", self.called())
+
+    def test_missing_packaged_modules_fail_when_the_store_has_an_extra_module(self):
+        shutil.rmtree(self.store)
+        shutil.copytree(self.packaged, self.store)
+        self.module(self.store, "dropped", "old")
+        self.drop_packaged()
+        self.assertNotEqual(self.run_script().returncode, 0)
+
+    def test_missing_packaged_modules_fail_when_rpm_lists_none(self):
+        self.drop_packaged()
+        self.stub("rpm", "")
+        self.assertNotEqual(self.run_script().returncode, 0)
 
     def test_missing_store_fails(self):
         self.conf.write_text(f"store-root = {self.tmp / 'nowhere'}\n")

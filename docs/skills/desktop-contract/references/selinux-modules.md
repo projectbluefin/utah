@@ -28,7 +28,10 @@ policy upgrade alone leaves the image enforcing the base image's policy while
 `utah-sync-selinux-store` (`scripts/sync-selinux-store.sh`) replaces the
 store's priority-100 modules with the packaged ones and rebuilds. Without it
 the 45.34 upgrade of #2309 changed nothing at boot, and the systemd 263
-denials it was meant to fix kept failing the SELinux gate (#2313). Pinned by
+denials it was meant to fix kept failing the SELinux gate (#2313). When the
+base image already has the newest policy, nothing is upgraded and there is no
+`/var/lib/selinux` copy to sync; the script then checks the store against the
+package's file digests and fails if they differ. Pinned by
 `tests/test_sync_selinux_store.py`.
 
 ## utah_bootc_probe (#1198)
