@@ -196,8 +196,8 @@ class EvidenceTests(unittest.TestCase):
         # not embed any local docs/verification/ path.
         self.assertNotIn("docs/verification/", result)
         self.assertIn(
-            "independent desktop tests and the :testing promotion, "
-            "neither of which gates this record",
+            "independent desktop tests, an update-and-rollback test and the :testing promotion, "
+            "none of which gates this record",
             result,
         )
         self.assertNotIn("failure", result)
