@@ -296,12 +296,12 @@ submodule; what to watch for stays the same:
   `pointerWatcher.js` import was replaced by `Meta.CursorTracker` on Wayland;
   X11 keeps a guarded dynamic `PointerWatcher` import.
 
-`tests/test_gnome_extensions.py` checks the GSConnect and Dash to Dock pinned
-sources. On a booted VM, copy the changed tree under `bootc usr-overlay`,
-restart `gdm`, then verify
-`gnome-extensions info <uuid>` reports `State: ACTIVE`; inspect the session
-journal for load errors. At first login, poll for `ACTIVE` within the retry
-budget; see [extension startup states](ci-workflows/references/iso-e2e.md#extension-startup-states).
+`tests/test_gnome_extensions.py` checks GSConnect and Dash to Dock pins
+(rejecting static or unguarded dynamic `pointerWatcher.js` imports). On a
+booted VM, copy the changed tree under `bootc usr-overlay`, restart `gdm`,
+then verify `gnome-extensions info <uuid>` reports `State: ACTIVE`; inspect
+the session journal for load errors. At first login, poll for `ACTIVE` within
+the retry budget; see [extension startup states](ci-workflows/references/iso-e2e.md#extension-startup-states).
 For a persistent failure, query `org.gnome.Shell.Extensions.GetExtensionErrors`
 with `gdbus call --session --dest org.gnome.Shell.Extensions --object-path
 /org/gnome/Shell/Extensions --method` and the UUID (#969); the LUKS test
