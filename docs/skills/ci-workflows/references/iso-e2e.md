@@ -80,6 +80,17 @@ frozen" once `SHELL_GRACE` seconds pass without an answer. In both stages a
 frozen Shell is then aborted so that systemd-coredump unwinds its threads:
 `evidence/live-shell-stacks-failure.txt` and `evidence/shell-stacks-<phase>.txt`
 name the functions it was stuck in. The kernel stack only says `futex_wait`.
+In the live session, `/var/lib/systemd/coredump` sits on the 25%-RAM root
+overlay (`utah-live-root.service`), which filled up before the Shell core
+finished writing in run 52067985241 (`ENOSPC`, `Storage: none`, no stacks).
+Before aborting the live Shell, `shell_stacks_command` mounts a 75%-RAM tmpfs
+on `/var/lib/systemd/coredump`, relabels it with `restorecon`, writes a
+`/run/systemd/coredump.conf.d/99-utah-e2e.conf` drop-in (`Storage=none`,
+`Compress=no`, avoiding systemd-coredump's tmpfs half-space truncation path
+that drops the fd before unwinding), and restarts `systemd-coredumpd.service`
+so its private mount namespace sees the new mount and config. Both stages also
+record `df`, `free`, `core_pattern`, and `systemd-coredump*` journal lines
+alongside the stacks so a failed capture explains itself.
 
 `promote-to-testing` needs `gnome-setup` and `testsuite` for every flavor
 (#1329, #1569) and `upgrade-lifecycle`: a red or skipped leg skips it, so

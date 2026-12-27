@@ -346,19 +346,55 @@ def session_state_command():
     ))
 
 
-def shell_stacks_command(user):
+def shell_stacks_command(user, *, live=False):
     """The guest command that prints where user's frozen GNOME Shell is stuck.
 
-    It ends the Shell: the image promises no debugger, but systemd-coredump unwinds
-    every thread of a process that aborts, with function names. Run it only on
-    a Shell that no longer answers. `sudo` serves the live user and is a no-op
-    for root. Every part is best effort.
+    It ends the Shell: the image promises no debugger, but systemd-coredump
+    unwinds every thread of a process that aborts, with function names. Run it
+    only on a Shell that no longer answers. `sudo` serves the live user and is
+    a no-op for root. Every part is best effort.
+
+    live: the live session's root is a 25%-RAM overlayfs (utah-live-root.service),
+    which ran out of space while systemd-coredump streamed an uncompressed Shell
+    core in run 52067985241. Mount a larger tmpfs on /var/lib/systemd/coredump,
+    relabel it for SELinux, disable storage and compression (so systemd-coredump
+    neither halves its tmpfs budget nor skips unwinding on truncation), and
+    restart systemd-coredumpd.service so its private mount namespace sees the
+    new mount and config before aborting the Shell.
     """
-    return (f"for p in $(pgrep -u {shlex.quote(user)} -x gnome-shell); do "
-            "echo \"== gnome-shell $p threads\"; ps -L -o tid,stat,wchan:32,comm -p $p 2>&1 || true; "
-            "sudo kill -ABRT $p 2>&1 || true; "
-            "for _ in $(seq 60); do sudo coredumpctl info --no-pager $p >/dev/null 2>&1 && break; sleep 2; done; "
-            "echo \"== gnome-shell $p stacks\"; sudo coredumpctl info --no-pager $p 2>&1 || true; done")
+    parts = []
+    if live:
+        parts.extend((
+            "echo '== prepare live coredump'",
+            "sudo mkdir -p /var/lib/systemd/coredump /run/systemd/coredump.conf.d 2>&1 || true",
+            "printf '[Coredump]\\nStorage=none\\nCompress=no\\n' | "
+            "sudo tee /run/systemd/coredump.conf.d/99-utah-e2e.conf 2>&1 >/dev/null || true",
+            "mountpoint -q /var/lib/systemd/coredump || "
+            "sudo mount -t tmpfs -o mode=0755,size=75% tmpfs /var/lib/systemd/coredump 2>&1 || true",
+            "sudo restorecon /var/lib/systemd/coredump 2>&1 || true",
+            "if sudo systemctl is-active --quiet systemd-coredumpd.service 2>/dev/null; then "
+            "sudo systemctl restart systemd-coredumpd.service 2>&1 || true; "
+            "for _ in $(seq 30); do "
+            "sudo systemctl is-active --quiet systemd-coredump-register.service 2>/dev/null && break; "
+            "sleep 1; done; fi",
+        ))
+    parts.extend((
+        "echo '== space before'",
+        "df -h / /var/lib/systemd/coredump 2>&1 || true",
+        "free -h 2>&1 || true",
+        "cat /proc/sys/kernel/core_pattern 2>&1 || true",
+        f"for p in $(pgrep -u {shlex.quote(user)} -x gnome-shell); do "
+        "echo \"== gnome-shell $p threads\"; ps -L -o tid,stat,wchan:32,comm -p $p 2>&1 || true; "
+        "sudo kill -ABRT $p 2>&1 || true; "
+        "for _ in $(seq 60); do sudo coredumpctl info --no-pager $p >/dev/null 2>&1 && break; sleep 2; done; "
+        "echo \"== gnome-shell $p stacks\"; sudo coredumpctl info --no-pager $p 2>&1 || true; done",
+        "echo '== space after'",
+        "df -h / /var/lib/systemd/coredump 2>&1 || true",
+        "free -h 2>&1 || true",
+        "echo '== coredump journal'",
+        "sudo journalctl -b --no-pager -o short-monotonic -u 'systemd-coredump*' 2>&1 | tail -n 80 || true",
+    ))
+    return "; ".join(parts)
 
 
 class Results:
@@ -1240,7 +1276,7 @@ class Harness:
         if self.shell_frozen(runner):
             log(f"  the live session's GNOME Shell is frozen (evidence/live-shell-stacks-{label}.txt)")
             self.save(f"live-shell-stacks-{label}.txt",
-                      self.ssh("liveuser", shell_stacks_command("liveuser"), password="live", check=False))
+                      self.ssh("liveuser", shell_stacks_command("liveuser", live=True), password="live", check=False))
 
     def require_shell(self, phase):
         """Fail with the reason when the installed desktop is frozen.
