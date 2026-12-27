@@ -585,6 +585,34 @@ class OptionalEncryptionTests(unittest.TestCase):
                     self.assertEqual((Path(tmp) / "EFI").exists(), accepted)
                     self.assertEqual((Path(tmp) / "utah-pending").exists(), not accepted)
 
+    def test_a_leftover_receipt_does_not_block_a_reinstall(self):
+        post = self.post.read_text()
+        gate = post[post.index("verify_enrollment()"):post.index("# Stage the whole EFI tree")]
+        for luks, root, esp in ((1, "new", "esp"), (1, "root", "new"), (0, "root", "esp")):
+            with self.subTest(luks=luks, root=root, esp=esp):
+                script = f"""
+                set -euo pipefail
+                root_part=test
+                target=test
+                luks={luks}
+                esp=test
+                efi=$PWD
+                receipt=prepared
+                echo "root esp 0" > "$receipt"
+                mkdir utah-pending
+                cryptsetup() {{ echo {root}; }}
+                blkid() {{ echo {esp}; }}
+                mount() {{ exit 9; }}
+                log() {{ :; }}
+                {gate}
+                echo prepare
+                """
+                with tempfile.TemporaryDirectory() as tmp:
+                    result = subprocess.run(["bash", "-c", script], cwd=tmp, text=True, capture_output=True)
+                    self.assertEqual((result.returncode, result.stdout), (0, "prepare\n"), result.stderr)
+                    self.assertFalse((Path(tmp) / "prepared").exists())
+                    self.assertFalse((Path(tmp) / "EFI").exists())
+
     def test_post_install_takes_a_plain_btrfs_root_and_leaves_luks_settings_to_luks(self):
         lines = self.post.read_text().splitlines()
         self.assertIn('    elif [[ "${fstype}" == crypto_LUKS ]]; then root_part="${part}" luks=1', lines)

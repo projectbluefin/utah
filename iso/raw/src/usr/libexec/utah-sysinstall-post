@@ -162,20 +162,25 @@ publish_boot() {
 
 if [[ -f "$receipt" ]]; then
     read -r expected_root expected_esp tpm2 <"$receipt"
-    [[ "$luks" == 1 && "$(cryptsetup luksUUID "$root_part")" == "$expected_root" &&
-       "$(blkid -p -s UUID -o value "$esp")" == "$expected_esp" ]] || fail "prepared disk changed"
-    verify_enrollment
-    mount "$esp" "$efi"
-    # A retry after a firmware error can find the verified tree restored.
-    if [[ -d "$efi/utah-pending" ]]; then
-        [[ ! -e "$efi/EFI" ]] || fail "unexpected EFI directory"
-        mv "$efi/utah-pending" "$efi/EFI"
+    if [[ "$luks" == 1 && "$(cryptsetup luksUUID "$root_part")" == "$expected_root" &&
+          "$(blkid -p -s UUID -o value "$esp")" == "$expected_esp" ]]; then
+        verify_enrollment
+        mount "$esp" "$efi"
+        # A retry after a firmware error can find the verified tree restored.
+        if [[ -d "$efi/utah-pending" ]]; then
+            [[ ! -e "$efi/EFI" ]] || fail "unexpected EFI directory"
+            mv "$efi/utah-pending" "$efi/EFI"
+        fi
+        [[ -d "$efi/EFI" ]] || fail "missing boot files"
+        publish_boot
+        rm -f "$receipt"
+        log "Verified enrollment and published boot files for $target"
+        exit 0
     fi
-    [[ -d "$efi/EFI" ]] || fail "missing boot files"
-    publish_boot
+    # The disk was installed again in this live session. Prepare the new copy
+    # from the start; an encrypted one is staged again, never published here.
+    log "discarding the receipt of an earlier installation on $target"
     rm -f "$receipt"
-    log "Verified enrollment and published boot files for $target"
-    exit 0
 fi
 
 # Stage the whole EFI tree before editing it. This also takes the hybrid
