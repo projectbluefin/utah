@@ -243,6 +243,9 @@ files = [
   "/usr/lib/sysusers.d/bluefin-udev-groups.conf",
   "/usr/lib/udev/rules.d/90-hide-composefs-loop.rules",
   "/usr/lib/systemd/journald.conf.d/90-persistent-journal.conf",
+  # dakota-config-gnome-software-shim: the app chooser's "Find More in
+  # Software" runs gnome-software, which this helper turns into Bazaar (#2391).
+  "/usr/bin/gnome-software",
   # Dakota's zswap and disk-backed swapfile (elements/bluefin/zswap-config.bst,
   # swapfile.bst), plus the zstd initramfs driver and swapfile_t label Utah's
   # kernel and SELinux need (#1224). The swap unit is wanted statically.

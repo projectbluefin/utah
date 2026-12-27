@@ -12,6 +12,9 @@ copies in `system_files`, and asserts the files it relies on in
 - `dakota-config-kexec-disable`: `60-kexec-disable.conf` sets
   `kernel.kexec_load_disabled = 1`; bootc upgrades and soft-reboot do not use
   kexec, and Easy Anti-Cheat requires it off.
+- `dakota-config-gnome-software-shim`: `/usr/bin/gnome-software` opens Bazaar
+  when GNOME's app chooser runs it for "Find More in Software". The
+  `gnome-software` package stays excluded (#2391).
 - `dakota-config-udev-groups`, `-firstboot-date`, `-uupd`,
   `-custom-command-menu-dconf`
   (`08-dakota-extension-defaults`), and the rest of the adopted list in
