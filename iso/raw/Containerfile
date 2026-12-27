@@ -85,6 +85,7 @@ RUN set -euo pipefail; \
 # offer an installer); the GNOME OS definitions become a link to the ones
 # utah-live-definitions writes at boot.
 FROM ${BUILDER_IMAGE} AS gnome-setup
+COPY gnome-setup-boot.patch /tmp/gnome-setup-boot.patch
 ARG GS_REPO=https://github.com/hanthor/gnome-setup.git
 # Full commit of hanthor/gnome-setup (branch bluefin, shared with Dakota).
 ARG GS_REF=dac255e97d897d17e14e91979de72c2908da236e
@@ -122,6 +123,7 @@ RUN set -euo pipefail; \
     git_fetch_retry /src "${GS_REPO}" "${GS_REF}"; \
     git -C /src checkout -q FETCH_HEAD; \
     test "$(git -C /src rev-parse HEAD)" = "${GS_REF}"; \
+    git -C /src apply /tmp/gnome-setup-boot.patch; \
     meson setup /src/build /src --prefix=/usr --libdir=lib --buildtype=release; \
     meson compile -C /src/build; \
     meson install -C /src/build --destdir /out; \

@@ -515,6 +515,76 @@ class OptionalEncryptionTests(unittest.TestCase):
         steps = pages["modes"]["live-initial-setup"].split(";")
         self.assertLess(steps.index("installer"), steps.index("disk-passphrase"))
 
+    def test_boot_publication_requires_verified_enrollment(self):
+        post = self.post.read_text()
+        self.assertIn('mv "$efi/EFI" "$efi/utah-pending"', post)
+        self.assertLess(post.index('    verify_enrollment\n'), post.index('mv "$efi/utah-pending" "$efi/EFI"'))
+        self.assertLess(post.index('mv "$efi/utah-pending" "$efi/EFI"'), post.index('    publish_boot\n'))
+        patch = (RAW / "gnome-setup-boot.patch").read_text()
+        self.assertIn("publish_installed_boot().await?", patch)
+        self.assertIn("Ok(()) => self.obj().go_next()", patch)
+
+    def test_blank_password_check_only_accepts_a_wrong_password(self):
+        post = self.post.read_text()
+        probe = post.split('python3 - "$root_part" "$@" <<\'PY\'\n')[1].split("\nPY\n")[0]
+        for result in (0, 1, -1, -5):
+            with self.subTest(result=result), mock.patch("ctypes.CDLL") as library:
+                lib = library.return_value
+                lib.crypt_init.return_value = lib.crypt_load.return_value = 0
+                lib.crypt_activate_by_passphrase.return_value = result
+                with mock.patch.object(sys, "argv", ["probe", "disk"]):
+                    if result == -1:
+                        exec(probe)
+                    else:
+                        with self.assertRaises(SystemExit):
+                            exec(probe)
+                lib.crypt_activate_by_passphrase.assert_called_once_with(mock.ANY, None, -1, b"", 0, 0)
+                lib.crypt_free.assert_called_once()
+
+    def test_enrollment_gate_checks_slots_and_blank_password(self):
+        post = self.post.read_text()
+        gate = post[post.index("verify_enrollment()"):post.index("# Stage the whole EFI tree")]
+        recovery = {"type": "systemd-recovery", "keyslots": ["2"]}
+        tpm = {"type": "systemd-tpm2", "keyslots": ["1"]}
+        for tokens, slots, tpm2, blank_rejected, accepted in (
+            ([recovery, tpm], "12", 1, True, True),
+            ([recovery], "12", 0, True, True),
+            ([recovery], "12", 0, False, False),
+            ([recovery, tpm], "012", 1, True, False),
+            ([recovery], "012", 0, True, False),
+            ([recovery], "12", 1, True, False),
+            ([tpm], "12", 1, True, False),
+            ([recovery], "2", 0, True, False),
+            ([recovery, {"type": "unknown", "keyslots": ["1"]}], "12", 0, True, False),
+        ):
+            with self.subTest(tokens=tokens, slots=slots, tpm2=tpm2, blank_rejected=blank_rejected):
+                metadata = {"tokens": dict(enumerate(tokens)), "keyslots": dict.fromkeys(slots)}
+                script = f"""
+                set -euo pipefail
+                root_part=test
+                target=test
+                tpm2={tpm2}
+                luks=1
+                esp=test
+                efi=$PWD
+                receipt=prepared
+                echo "root esp $tpm2" > "$receipt"
+                mkdir utah-pending
+                cryptsetup() {{ if [[ $1 == luksUUID ]]; then echo root; else cat; fi; }}
+                blkid() {{ echo esp; }}
+                mount() {{ :; }}
+                umount() {{ :; }}
+                log() {{ :; }}
+                empty_passphrase() {{ {"true" if blank_rejected else "false"}; }}
+                {gate}
+                """
+                with tempfile.TemporaryDirectory() as tmp:
+                    result = subprocess.run(["bash", "-c", script], input=json.dumps(metadata),
+                                            cwd=tmp, text=True, capture_output=True)
+                    self.assertEqual(result.returncode == 0, accepted, result.stderr)
+                    self.assertEqual((Path(tmp) / "EFI").exists(), accepted)
+                    self.assertEqual((Path(tmp) / "utah-pending").exists(), not accepted)
+
     def test_post_install_takes_a_plain_btrfs_root_and_leaves_luks_settings_to_luks(self):
         lines = self.post.read_text().splitlines()
         self.assertIn('    elif [[ "${fstype}" == crypto_LUKS ]]; then root_part="${part}" luks=1', lines)
@@ -525,7 +595,7 @@ class OptionalEncryptionTests(unittest.TestCase):
             if line == 'if [[ "${luks}" == 1 ]]; then':
                 end = next(i for i in range(start, len(lines)) if lines[i] in ("fi", "else"))
                 guarded.update(range(start, end))
-        for needle in ("cryptsetup luksUUID", "crypt_activate_by_passphrase(", 'root_dev="/dev/mapper/',
+        for needle in ("empty_passphrase \"$mapper\"", 'root_dev="/dev/mapper/',
                        "rd.luks.uuid=${luks_uuid}", '>"$d/etc/crypttab"'):
             with self.subTest(needle=needle):
                 at = [i for i, line in enumerate(lines) if needle in line]
