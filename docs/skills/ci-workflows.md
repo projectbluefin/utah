@@ -65,7 +65,8 @@ post-build verification workflows, not the complete workflow inventory:
   The contract checkout fetches extension submodules in a separate
   five-attempt, serialized retry step because external hosts can transiently
   return 5xx responses. CI passes `--force` so an interrupted clone that left an
-  empty submodule worktree is re-checked out. The same helper is used by the
+  empty submodule worktree is re-checked out. `merge-queue.yml`'s image job
+  fetches them the same way. The same helper is used by the
   local `just check` preflight without `--force`; it fills in only submodules
   an interrupted clone left without files and preserves custom submodule URLs
   and uncommitted extension changes.
