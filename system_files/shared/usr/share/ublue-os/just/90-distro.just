@@ -363,8 +363,7 @@ kargs:
     echo ""
     echo "  2. For persistent kargs across upgrades, create a local image layer"
     echo "     with a file at /usr/lib/bootc/kargs.d/99-custom.toml containing:"
-    echo "     [kargs]"
-    echo "     append = [\"your.karg=value\"]"
+    echo "     kargs = [\"your.karg=value\"]"
 
 # Mount a drive persistently using a systemd.mount unit
 [group('System')]
