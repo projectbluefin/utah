@@ -198,7 +198,9 @@ netfilter options, compare the whole resolved config before and after, not only
 the option you added.
 
 The default libvirt network is a Linux bridge, and the defconfig has no
-`BRIDGE`. The script builds it as a module and gates on it.
+`BRIDGE`. The script builds it as a module and gates on it. libvirt's nftables
+backend also runs `tc` on that bridge to fix DHCP checksums, which needs
+`NET_SCH_HTB`, `NET_CLS_U32` and `NET_ACT_CSUM`; they are built and gated too.
 
 The testsuite drives key combos through `/dev/uinput`, which the defconfig
 also omits: the guest has no uinput device even after `modprobe uinput`, so
