@@ -338,6 +338,15 @@ class OgcKernelConfigGateTests(unittest.TestCase):
         self.assertRegex(self.SCRIPT.read_text(),
                          r"--module BRIDGE(?:\s|$)")
 
+    def test_the_dhcp_checksum_rule_is_required_for_vm_networking(self):
+        # libvirt's nftables backend runs tc with these when a network starts.
+        symbols = self.required_symbols()
+        script = self.SCRIPT.read_text()
+        for symbol in ("NET_SCH_HTB", "NET_CLS_U32", "NET_ACT_CSUM"):
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, symbols)
+                self.assertRegex(script, rf"--module {symbol}(?:\s|$)")
+
     def test_netfilter_advanced_keeps_the_options_it_would_drop(self):
         # These are on only through `default ... if NETFILTER_ADVANCED=n`, so
         # olddefconfig drops any that is not asked for by name.

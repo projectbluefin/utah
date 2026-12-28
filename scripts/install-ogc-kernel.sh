@@ -77,7 +77,7 @@ required_config=(SCHED_CLASS_EXT NTSYNC ANDROID_BINDERFS
                  NETFILTER_XT_TARGET_CONNSECMARK NETFILTER_XT_TARGET_LOG
                  NETFILTER_XT_TARGET_MASQUERADE NF_CONNTRACK_SECMARK
                  NF_LOG_ARP NF_LOG_IPV4 NF_LOG_IPV6 NF_LOG_SYSLOG
-                 BRIDGE
+                 BRIDGE NET_SCH_HTB NET_CLS_U32 NET_ACT_CSUM
                  SECURITY_YAMA SECURITY_LANDLOCK HARDENED_USERCOPY
                  FORTIFY_SOURCE SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM
                  INIT_ON_ALLOC_DEFAULT_ON SECURITY_DMESG_RESTRICT)
@@ -252,6 +252,10 @@ scripts/config --enable NETFILTER_ADVANCED --module NF_CONNTRACK_TFTP \
 # libvirt's default NAT network is a Linux bridge, which the defconfig also
 # omits: without it the network cannot start, whatever its firewall zone.
 scripts/config --module BRIDGE
+# Its nftables backend also adds a tc rule on that bridge that fixes DHCP
+# checksums (an htb qdisc, a u32 filter, a csum action), and the network does
+# not start if tc fails.
+scripts/config --module NET_SCH_HTB --module NET_CLS_U32 --module NET_ACT_CSUM
 # Swap is a /var/swap/swapfile fronted by zswap, as on Dakota (#1224):
 # kargs.d/20-zswap.toml sets zswap.enabled=1 zswap.compressor=zstd on every
 # image, and x86_64_defconfig has neither, so the kargs would be ignored and
