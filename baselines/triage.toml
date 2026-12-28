@@ -104,7 +104,7 @@ freerdp = { status = "waived", reason = "FreeRDP client, proxy and shadow-server
 yelp = { status = "waived", reason = "packages/base.toml [excluded] removes the yelp viewer; Utah keeps yelp-libs and yelp-xsl for help content" }
 dbus = { status = "waived", reason = "Utah runs dbus-broker; dbus-launch is an X11 session helper" }
 wpa-supplicant = { status = "waived", reason = "Templated wpa_supplicant units; GNOME OS disables them by preset, and NetworkManager drives wpa_supplicant over D-Bus" }
-systemd = { status = "waived", reason = "GNOME OS systemd build: networkd (Utah manages networking with NetworkManager), sysupdate (Utah updates with bootc), and units from a newer systemd than Hummingbird ships" }
+systemd = { status = "waived", reason = "Utah uses NetworkManager instead of networkd and networkctl. The journal gateway, remote and upload units serve, receive and send logs over the network, outside the desktop logging requirements. Utah uses zswap with a disk-backed swap file instead of systemd-zram-setup@.service (#1224)" }
 fdsdk-lic-dedup = { status = "waived", reason = "freedesktop-sdk licence deduplication build helper" }
 sysext-utils = { status = "waived", reason = "GNOME OS system-extension build tooling; Utah does not ship sysexts" }
 
