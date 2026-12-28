@@ -386,6 +386,11 @@ class OgcKernelConfigGateTests(unittest.TestCase):
         self.assertNotIn('--set-str LOCALVERSION "-ogc1"', script)
         self.assertIn('--set-str LOCALVERSION "$ogc_localversion"', script)
 
+    def test_werror_is_disabled_for_resolve_btfids(self):
+        # x86_64_defconfig sets WERROR=y, making resolve_btfids warnings fatal
+        # when built-in i915 and modular xe share Intel display trace types (#2453).
+        self.assertRegex(self.SCRIPT.read_text(), r"--disable WERROR(?:\s|$)")
+
     def test_renovate_tracks_ogc_tag_and_commit_together(self):
         renovate = json.loads((ROOT / "renovate.json").read_text())
         manager = next(m for m in renovate["customManagers"]

@@ -258,6 +258,10 @@ if [[ "$OGC_TAG" == *-* ]]; then
 else
   ogc_localversion="-ogc"
 fi
+# x86_64_defconfig sets WERROR=y, which also makes resolve_btfids warnings
+# fatal. Built-in i915 and modular xe share Intel display trace types, so
+# xe.ko fails on "multiple IDs found" (#2453).
+scripts/config --disable WERROR
 scripts/config --set-str LOCALVERSION "$ogc_localversion" --disable LOCALVERSION_AUTO
 make olddefconfig
 
