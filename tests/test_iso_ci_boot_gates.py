@@ -347,6 +347,14 @@ class OgcKernelConfigGateTests(unittest.TestCase):
                 self.assertIn(symbol, symbols)
                 self.assertRegex(script, rf"--module {symbol}(?:\s|$)")
 
+    def test_kvm_is_required_for_accelerated_virtual_machines(self):
+        symbols = self.required_symbols()
+        script = self.SCRIPT.read_text()
+        for symbol in ("KVM", "KVM_INTEL", "KVM_AMD"):
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, symbols)
+                self.assertRegex(script, rf"--module {symbol}(?:\s|$)")
+
     def test_netfilter_advanced_keeps_the_options_it_would_drop(self):
         # These are on only through `default ... if NETFILTER_ADVANCED=n`, so
         # olddefconfig drops any that is not asked for by name.

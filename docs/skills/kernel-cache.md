@@ -202,6 +202,9 @@ The default libvirt network is a Linux bridge, and the defconfig has no
 backend also runs `tc` on that bridge to fix DHCP checksums, which needs
 `NET_SCH_HTB`, `NET_CLS_U32` and `NET_ACT_CSUM`; they are built and gated too.
 
+The defconfig has no KVM either, so virtual machines would be emulated in
+software. `KVM`, `KVM_INTEL` and `KVM_AMD` are built as modules and gated.
+
 The testsuite drives key combos through `/dev/uinput`, which the defconfig
 also omits: the guest has no uinput device even after `modprobe uinput`, so
 every uinput step errors (smoke-b "Settings closes cleanly via Ctrl+Q" on the
