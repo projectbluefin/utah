@@ -72,7 +72,11 @@ required_config=(SCHED_CLASS_EXT NTSYNC ANDROID_BINDERFS
                  VSOCKETS VIRTIO_VSOCKETS
                  NF_TABLES NF_TABLES_INET NFT_CT NFT_FIB_INET NFT_REJECT_INET
                  NFT_LOG NFT_LIMIT NFT_NAT NFT_MASQ NFT_REDIR NFT_COMPAT
-                 NF_CONNTRACK_NETBIOS_NS
+                 NF_CONNTRACK_NETBIOS_NS NF_CONNTRACK_TFTP
+                 NETFILTER_XT_MARK NETFILTER_XT_MATCH_ADDRTYPE
+                 NETFILTER_XT_TARGET_CONNSECMARK NETFILTER_XT_TARGET_LOG
+                 NETFILTER_XT_TARGET_MASQUERADE NF_CONNTRACK_SECMARK
+                 NF_LOG_ARP NF_LOG_IPV4 NF_LOG_IPV6 NF_LOG_SYSLOG
                  SECURITY_YAMA SECURITY_LANDLOCK HARDENED_USERCOPY
                  FORTIFY_SOURCE SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM
                  INIT_ON_ALLOC_DEFAULT_ON SECURITY_DMESG_RESTRICT)
@@ -230,6 +234,20 @@ scripts/config --module NF_TABLES --enable NF_TABLES_INET \
                --module NFT_LOG --module NFT_LIMIT --module NFT_NAT \
                --module NFT_MASQ --module NFT_REDIR --module NFT_COMPAT \
                --module NF_CONNTRACK_NETBIOS_NS
+# The tftp helper, which libvirt's firewalld zone asks for through its tftp
+# service: without it VM networking cannot join the zone (#2454). Kconfig only
+# offers it under NETFILTER_ADVANCED, which the defconfig turns off. Turning
+# that on also drops the `default ... if NETFILTER_ADVANCED=n` of the options
+# below, so they are named to keep them, and NF_CT_PROTO_SCTP, which would
+# newly default on, stays off.
+scripts/config --enable NETFILTER_ADVANCED --module NF_CONNTRACK_TFTP \
+               --module NETFILTER_XT_MARK --module NETFILTER_XT_MATCH_ADDRTYPE \
+               --enable NETFILTER_XT_TARGET_CONNSECMARK \
+               --module NETFILTER_XT_TARGET_LOG \
+               --module NETFILTER_XT_TARGET_MASQUERADE \
+               --enable NF_CONNTRACK_SECMARK --module NF_LOG_ARP \
+               --module NF_LOG_IPV4 --module NF_LOG_IPV6 --module NF_LOG_SYSLOG \
+               --disable NF_CT_PROTO_SCTP
 # Swap is a /var/swap/swapfile fronted by zswap, as on Dakota (#1224):
 # kargs.d/20-zswap.toml sets zswap.enabled=1 zswap.compressor=zstd on every
 # image, and x86_64_defconfig has neither, so the kargs would be ignored and
