@@ -209,9 +209,9 @@ upstream route is the kernel-ark `fedora-7.3` backport,
 [kernel-ark!4899](https://gitlab.com/cki-project/kernel-ark/-/merge_requests/4899),
 tracked in #1379. Moving Utah to a signed kernel without the fix therefore
 moves the medium back to ostree instead of breaking it; the selector accepts
-the `.utah` marker, the fix in the package changelog, 7.4 or newer, and
-kernels older than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL` (the gaming
-flavors' OGC 7.1.x).
+the `.utah` marker, the fix in the package changelog, 7.3.8 or newer except
+7.4-rc1 (the gaming flavors' OGC 7.3.9), and kernels older than 7.2 without
+`CONFIG_BTRFS_EXPERIMENTAL`.
 
 ### What was proven
 

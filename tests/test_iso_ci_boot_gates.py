@@ -423,3 +423,4 @@ class OgcKernelConfigGateTests(unittest.TestCase):
         ]
         self.assertTrue(rules)
         self.assertIs(rules[-1].get("automerge"), False)
+        self.assertIn("needs-owner-merge", rules[-1].get("addLabels", []))

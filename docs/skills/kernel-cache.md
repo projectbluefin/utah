@@ -70,7 +70,7 @@ its own system files through the bug. The fix ("btrfs: fix the fsverity
 callback where unexpected range is verified") is mainline `254e15591ee4`, first
 in v7.4-rc2. The patch file carries its linux-next id, `dcf8811f63af`. It has
 no `Cc: stable`, but Fedora carries it from `7.3.6` on (kernel-ark
-`fedora-7.3`, 2026-11-23).
+`fedora-7.3`, 2026-11-23) and stable from `7.3.8`.
 
 **So the rebuild is due for removal** (#1379): the next `BASE_IMAGE` bump brings
 a fixed Fedora kernel. Do not move the `FEDORA_KERNEL_*` pins to rebuild a

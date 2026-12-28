@@ -118,7 +118,7 @@
       ]
     },
     {
-      "description": "OGC gaming kernel bumps rebuild the kernel cache (~2 hours) and ship a new kernel to the gaming flavors. Check weekly and require review rather than automerging.",
+      "description": "OGC gaming kernel bumps rebuild the kernel cache (~2 hours) and ship a new kernel to the gaming flavors. Check weekly and hold updates for human review (automerge false stops Renovate; needs-owner-merge stops the hive from merging).",
       "matchManagers": [
         "custom.regex"
       ],
@@ -128,7 +128,10 @@
       "schedule": [
         "before 6am on monday"
       ],
-      "automerge": false
+      "automerge": false,
+      "addLabels": [
+        "needs-owner-merge"
+      ]
     },
     {
       "description": "These 10 workflows are human-merge paths in the hive (they build, test, release or publish, or hold the App key). Give their updates their own branches, so a pin-only update to them is a PR of its own that the hive's pin-only exception can merge, instead of being held with other workflows. Renovate doesn't merge these updates itself, because its own merge would skip the hive's hold on these files. The hive merges a pin-only update (including the projectbluefin/testsuite test_ref lines that move with their uses: pin), and anything else, a major included, waits for a person. Keep this list equal to the hive's human_merge_paths for utah.",
