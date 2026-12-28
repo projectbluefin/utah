@@ -197,6 +197,9 @@ logging, mark and address-type matches). The script names them and gates them.
 netfilter options, compare the whole resolved config before and after, not only
 the option you added.
 
+The default libvirt network is a Linux bridge, and the defconfig has no
+`BRIDGE`. The script builds it as a module and gates on it.
+
 The testsuite drives key combos through `/dev/uinput`, which the defconfig
 also omits: the guest has no uinput device even after `modprobe uinput`, so
 every uinput step errors (smoke-b "Settings closes cleanly via Ctrl+Q" on the

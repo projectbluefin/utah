@@ -332,6 +332,12 @@ class OgcKernelConfigGateTests(unittest.TestCase):
         self.assertRegex(script, r"--enable NETFILTER_ADVANCED(?:\s|$)")
         self.assertRegex(script, r"--module NF_CONNTRACK_TFTP(?:\s|$)")
 
+    def test_the_bridge_is_required_for_vm_networking(self):
+        # libvirt's default network is a Linux bridge (#2454).
+        self.assertIn("BRIDGE", self.required_symbols())
+        self.assertRegex(self.SCRIPT.read_text(),
+                         r"--module BRIDGE(?:\s|$)")
+
     def test_netfilter_advanced_keeps_the_options_it_would_drop(self):
         # These are on only through `default ... if NETFILTER_ADVANCED=n`, so
         # olddefconfig drops any that is not asked for by name.
