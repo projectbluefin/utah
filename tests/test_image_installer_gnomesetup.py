@@ -411,16 +411,27 @@ class FrozenShellTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.harness.live_shell_stacks(self.runner(self.UNANSWERED), "failure")
         self.assertEqual(self.saved, {"live-shell-stacks-failure.txt": "stacks"})
+        self.assertEqual(self.commands, [raw_e2e.shell_stacks_command("liveuser", live=True)])
         self.assertIn("GNOME Shell is frozen", out.getvalue())
 
     def test_the_stacks_command_aborts_the_shell_then_reads_its_dump(self):
         with tempfile.TemporaryDirectory() as tmp:
             calls = Path(tmp) / "calls"
-            for name, body in (("pgrep", "echo 42"), ("ps", "echo thread-list"), ("sleep", ":"),
-                               ("sudo", 'echo "$*" >>"$CALLS"\n'
-                                # The dump is there on the third look, as when it is still being written.
-                                'case "$*" in coredumpctl*) [ "$(grep -c coredumpctl "$CALLS")" -ge 3 ] '
-                                '&& echo "Stack trace of thread 42";; esac')):
+            for name, body in (
+                ("df", "echo 'df-output'"),
+                ("free", "echo 'free-output'"),
+                ("pgrep", "echo 42"),
+                ("ps", "echo thread-list"),
+                ("sleep", ":"),
+                ("sudo",
+                 'echo "$*" >>"$CALLS"\n'
+                 'case "$*" in\n'
+                 # The dump is there on the third look, as when it is still being written.
+                 '  coredumpctl*) [ "$(grep -c coredumpctl "$CALLS")" -ge 3 ] '
+                 '&& echo "Stack trace of thread 42";;\n'
+                 '  journalctl*) echo "(coredump-worker)[99]: dumped core";;\n'
+                 'esac'),
+            ):
                 stub = Path(tmp) / name
                 stub.write_text(f"#!/bin/bash\n{body}\n")
                 stub.chmod(0o755)
@@ -428,10 +439,104 @@ class FrozenShellTests(unittest.TestCase):
                                  capture_output=True, timeout=30,
                                  env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "CALLS": str(calls)})
             self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("== space before", out.stdout)
+            self.assertIn("df-output", out.stdout)
+            self.assertIn("free-output", out.stdout)
             self.assertIn("thread-list", out.stdout)
             self.assertIn("Stack trace of thread 42", out.stdout)
-            self.assertEqual(calls.read_text().splitlines(),
-                             ["kill -ABRT 42"] + ["coredumpctl info --no-pager 42"] * 4)
+            self.assertIn("== space after", out.stdout)
+            self.assertIn("== coredump journal", out.stdout)
+            self.assertIn("(coredump-worker)[99]: dumped core", out.stdout)
+            self.assertEqual(
+                calls.read_text().splitlines(),
+                ["kill -ABRT 42"]
+                + ["coredumpctl info --no-pager 42"] * 4
+                + ["journalctl -b --no-pager -o short-monotonic -u systemd-coredump*"],
+            )
+
+    def test_the_live_stacks_command_mounts_tmpfs_and_restarts_coredumpd_before_abort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = Path(tmp) / "calls"
+            conf = Path(tmp) / "coredump.conf"
+            for name, body in (
+                ("df", "echo 'df-live'"),
+                ("free", "echo 'free-live'"),
+                ("mountpoint", "exit 1"),
+                ("pgrep", "echo 77"),
+                ("ps", "echo live-threads"),
+                ("sleep", ":"),
+                ("sudo",
+                 'echo "$*" >>"$CALLS"\n'
+                 'case "$*" in\n'
+                 '  tee\\ *) cat >"$CONF";;\n'
+                 '  "systemctl is-active --quiet systemd-coredumpd.service") exit 0;;\n'
+                 # Register unit comes back on the second poll after restart.
+                 '  "systemctl is-active --quiet systemd-coredump-register.service")\n'
+                 '    [ "$(grep -c systemd-coredump-register "$CALLS")" -ge 2 ];;\n'
+                 '  coredumpctl*) echo "Stack trace of thread 77";;\n'
+                 '  journalctl*) echo "(coredump-worker)[100]: processed";;\n'
+                 'esac'),
+            ):
+                stub = Path(tmp) / name
+                stub.write_text(f"#!/bin/bash\n{body}\n")
+                stub.chmod(0o755)
+            out = subprocess.run(["bash", "-c", raw_e2e.shell_stacks_command("liveuser", live=True)],
+                                 text=True, capture_output=True, timeout=30,
+                                 env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}",
+                                      "CALLS": str(calls), "CONF": str(conf)})
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("== prepare live coredump", out.stdout)
+            self.assertIn("Stack trace of thread 77", out.stdout)
+            self.assertIn("(coredump-worker)[100]: processed", out.stdout)
+            self.assertEqual(conf.read_text(), "[Coredump]\nStorage=none\nCompress=no\n")
+            recorded = calls.read_text().splitlines()
+            self.assertEqual(
+                recorded,
+                [
+                    "mkdir -p /var/lib/systemd/coredump /run/systemd/coredump.conf.d",
+                    "tee /run/systemd/coredump.conf.d/99-utah-e2e.conf",
+                    "mount -t tmpfs -o mode=0755,size=75% tmpfs /var/lib/systemd/coredump",
+                    "restorecon /var/lib/systemd/coredump",
+                    "systemctl is-active --quiet systemd-coredumpd.service",
+                    "systemctl restart systemd-coredumpd.service",
+                    "systemctl is-active --quiet systemd-coredump-register.service",
+                    "systemctl is-active --quiet systemd-coredump-register.service",
+                    "kill -ABRT 77",
+                    "coredumpctl info --no-pager 77",
+                    "coredumpctl info --no-pager 77",
+                    "journalctl -b --no-pager -o short-monotonic -u systemd-coredump*",
+                ],
+            )
+
+    def test_the_live_stacks_command_skips_remount_and_restart_when_not_needed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = Path(tmp) / "calls"
+            for name, body in (
+                ("df", "echo 'df-live'"),
+                ("free", "echo 'free-live'"),
+                ("mountpoint", "exit 0"),
+                ("pgrep", "echo 88"),
+                ("ps", "echo live-threads"),
+                ("sleep", ":"),
+                ("sudo",
+                 'echo "$*" >>"$CALLS"\n'
+                 'case "$*" in\n'
+                 '  "systemctl is-active --quiet systemd-coredumpd.service") exit 3;;\n'
+                 '  coredumpctl*) echo "Stack trace of thread 88";;\n'
+                 'esac'),
+            ):
+                stub = Path(tmp) / name
+                stub.write_text(f"#!/bin/bash\n{body}\n")
+                stub.chmod(0o755)
+            out = subprocess.run(["bash", "-c", raw_e2e.shell_stacks_command("liveuser", live=True)],
+                                 text=True, capture_output=True, timeout=30,
+                                 env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "CALLS": str(calls)})
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("Stack trace of thread 88", out.stdout)
+            recorded = calls.read_text().splitlines()
+            self.assertNotIn("mount -t tmpfs -o mode=0755,size=75% tmpfs /var/lib/systemd/coredump", recorded)
+            self.assertNotIn("systemctl restart systemd-coredumpd.service", recorded)
+            self.assertIn("kill -ABRT 88", recorded)
 
     def test_the_desktop_is_checked_before_its_screenshot_and_before_the_checks(self):
         class Stop(Exception):
