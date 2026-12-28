@@ -362,6 +362,8 @@ kargs:
     echo "     your parameter to the 'options' line, then reboot."
     echo "     Upgrades keep it. To undo it, remove it from the 'options' line"
     echo "     of the current entry and reboot."
+    echo "     If an update is already waiting for a reboot, reboot before you"
+    echo "     edit: that update was prepared with the old options."
     echo ""
     echo "  2. To ship it as part of an image, create a local image layer"
     echo "     with a file at /usr/lib/bootc/kargs.d/99-custom.toml containing:"
