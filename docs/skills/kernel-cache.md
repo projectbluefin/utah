@@ -117,11 +117,11 @@ reports, at least one on every pass; the rebuild logged none.
 
 The image-based installer builds a composefs medium only on a kernel with the
 fix and falls back to ostree on any other (`scripts/kernel_verity.py`: the
-`.utah1` release marker, the fix in the package changelog, 7.4 or newer, or
-older than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL`). Dropping this rebuild for
-a Fedora kernel without the fix therefore moves that medium back to ostree
-instead of breaking it; teach the selector the new kernel's marker if Fedora
-carries the backport under another name.
+`.utah1` release marker, the fix in the package changelog, 7.3.8 or newer
+except 7.4-rc1, or older than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL`).
+Dropping this rebuild for a Fedora kernel without the fix therefore moves that
+medium back to ostree instead of breaking it; teach the selector the new
+kernel's marker if Fedora carries the backport under another name.
 
 Remove it when the fix is in the base image's kernel: delete the patch (and the
 script, its `COPY`s, the `check` in the Containerfile and the
@@ -276,6 +276,15 @@ flavor initializes its native driver (`[drm] Initialized amdgpu` in the journal)
 rather than falling back to `simpledrm`. When diagnosing a black live session,
 compare `live-serial.log` for `[drm] Initialized` lines between the `main` and `gaming`
 diagnostics artifacts before reading GDM logs.
+
+The OGC kernel also turns on the kernel hardening options that `x86_64_defconfig`
+omits and Fedora's kernel enables (`SECURITY_YAMA`, `SECURITY_LANDLOCK`,
+`HARDENED_USERCOPY`, `FORTIFY_SOURCE`, `SLAB_FREELIST_HARDENED`,
+`SLAB_FREELIST_RANDOM`, `INIT_ON_ALLOC_DEFAULT_ON`, `SECURITY_DMESG_RESTRICT`),
+all gated in `required_config`. `renovate.json` tracks `OGC_TAG` and `OGC_COMMIT`
+together weekly against `OpenGamingCollective/linux` (review required; not
+automerged), and `install-ogc-kernel.sh` derives `CONFIG_LOCALVERSION` from
+`OGC_TAG` so the kernel release tracks the tag automatically.
 
 ```bash
 just kernel-cache-tag

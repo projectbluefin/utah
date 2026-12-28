@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/regenerate-initramfs.sh"
 LIVE_KERNEL = "/usr/local/libexec/utah-live-kernel"
-KVER = "7.1.8-ogc1"
+KVER = "7.3.9-ogc2"
 IMAGE = f"/usr/lib/modules/{KVER}/initramfs.img"
 VENDORS = ("AuthenticAMD", "GenuineIntel")
 MODULES = ("bootc", "ostree", "fido2", "tpm2-tss", "pkcs11", "pcsc", "plymouth")

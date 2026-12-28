@@ -32,7 +32,7 @@ RELEASE = default("FEDORA_KERNEL_RELEASE")
 SPEC, DIST = RELEASE.rsplit(".", 1)
 STOCK = f"{VERSION}-{RELEASE}.{ARCH}"
 PATCHED = f"{VERSION}-{SPEC}.1.utah1.{DIST}.{ARCH}"
-OGC = "7.1.8-ogc1"
+OGC = "7.3.9-ogc2"
 
 
 class CheckTests(unittest.TestCase):
