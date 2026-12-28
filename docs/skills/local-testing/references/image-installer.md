@@ -371,7 +371,7 @@ goes):
 | GNOME extensions (`EXTENSIONS`, gsconnect) reach ACTIVE within two minutes | `iso/scripts/extension-state.sh` | yes | |
 | fastfetch in a terminal, read back by tesseract, and that frame differs from the clean desktop's. The shell left open afterwards is `bash --norc`: Bluefin's uwelcome banner otherwise scrolls fastfetch's kernel/desktop/shell lines out of the window and the OCR gate fails on a correct desktop (run 45858480299). Each shot is read in three page segmentation modes (`FASTFETCH_OCR_MODES`: default, `--psm 6`, `--psm 11`) before the next: the default read left the `UTAH-E2E-FASTFETCH` line under fastfetch's colour blocks out entirely on screenshots that showed it (run 48075493839, #1979), and `--psm 6` read it | `vte_term.py` + `iso/scripts/fastfetch-ocr-match.sh` | yes | |
 | System Flathub remote configured | `flathub_configured` | yes | yes |
-| Setup units ran, every `[services]` unit of the installed contract still enabled and not failed | `iso/scripts/e2e-services.sh` `verify_setup_state` + `scripts/verify-desktop-contract.py`, in the guest as the user | yes | yes |
+| Setup units ran, every `[services]` unit of the installed contract still enabled and not failed, `firewall-cmd --state` is `running` | `iso/scripts/e2e-services.sh` `verify_setup_state` + `scripts/verify-desktop-contract.py`, in the guest as the user | yes | yes |
 
 The flavor is `--flavor`, or the configured flavor that publishes
 `--candidate`'s repository (`scripts/flavors.py flavor IMAGE`): the switch

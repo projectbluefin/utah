@@ -222,6 +222,12 @@ namespace creation returned `EINVAL`, and Tailscale could not load `tun`.
 fresh OGC kernel fails during image build instead of losing these desktop
 features at runtime.
 
+firewalld needs nf_tables (`NF_TABLES` and the `NFT_*` expressions), which the
+defconfig omits as well. Without it firewalld exits seconds after boot with
+status 0, so systemd reports `Result=success` while nothing is filtered. The
+options are built as modules and gated, and `e2e-services.sh` asks
+`firewall-cmd --state` on the installed system.
+
 The testsuite drives key combos through `/dev/uinput`, which the defconfig
 also omits: the guest has no uinput device even after `modprobe uinput`, so
 every uinput step errors (smoke-b "Settings closes cleanly via Ctrl+Q" on the
