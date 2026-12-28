@@ -322,6 +322,31 @@ class OgcKernelConfigGateTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(f"missing CONFIG_{symbol}", result.stderr)
 
+    def test_the_tftp_helper_is_required_for_vm_networking(self):
+        # libvirt's firewalld zone lists the tftp service, which asks for the
+        # tftp conntrack helper (#2454). Kconfig hides it without
+        # NETFILTER_ADVANCED.
+        symbols = self.required_symbols()
+        script = self.SCRIPT.read_text()
+        self.assertIn("NF_CONNTRACK_TFTP", symbols)
+        self.assertRegex(script, r"--enable NETFILTER_ADVANCED(?:\s|$)")
+        self.assertRegex(script, r"--module NF_CONNTRACK_TFTP(?:\s|$)")
+
+    def test_netfilter_advanced_keeps_the_options_it_would_drop(self):
+        # These are on only through `default ... if NETFILTER_ADVANCED=n`, so
+        # olddefconfig drops any that is not asked for by name.
+        symbols = self.required_symbols()
+        script = self.SCRIPT.read_text()
+        for symbol in ("NETFILTER_XT_MARK", "NETFILTER_XT_MATCH_ADDRTYPE",
+                       "NETFILTER_XT_TARGET_CONNSECMARK",
+                       "NETFILTER_XT_TARGET_LOG",
+                       "NETFILTER_XT_TARGET_MASQUERADE", "NF_CONNTRACK_SECMARK",
+                       "NF_LOG_ARP", "NF_LOG_IPV4", "NF_LOG_IPV6",
+                       "NF_LOG_SYSLOG"):
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, symbols)
+                self.assertRegex(script, rf"--(?:enable|module) {symbol}(?:\s|$)")
+
     def test_zswap_and_zstd_are_required_for_the_zswap_kargs(self):
         # kargs.d/20-zswap.toml ships on every image (#1224); without these the
         # gaming kernel ignores zswap.* and the swapfile runs uncompressed.
