@@ -144,5 +144,5 @@ jobs:
       # The same testsuite commit post-testing-e2e.yml validated, not the
       # floating v1 tag, so the gate cannot drift from that evidence (#773).
       # tests/test_iso_ci.py keeps the two refs equal.
-      gate_test_ref: 76bc71320486119c60a03ae9cadd9b950e968e11 # v1
+      gate_test_ref: fa9779b5d60e7e69f3847e4ef39d6b3a4ec0846d # v1
     secrets: inherit
