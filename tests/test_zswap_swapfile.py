@@ -6,6 +6,8 @@ adds the two pieces Dakota does not need: the zstd module in the initramfs
 (Hummingbird builds it as a module) and the swapfile_t SELinux label.
 """
 import os
+import subprocess
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -54,6 +56,43 @@ class ZswapSwapfileTests(unittest.TestCase):
         text = script.read_text()
         # Label before the data lands; the inode keeps it through dd and mkswap.
         self.assertLess(text.index('restorecon "${SWAPFILE}"'), text.index("dd if=/dev/zero"))
+
+    def run_init(self, existing_type: str) -> tuple[str, list[str]]:
+        """Run the script over an existing file blkid reports as `existing_type`."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            swapdir = root / "swap"
+            swapdir.mkdir()
+            swapfile = swapdir / "swapfile"
+            swapfile.write_text("old")
+            stubs = root / "bin"
+            stubs.mkdir()
+            log = root / "calls"
+            log.touch()
+            for name, body in {
+                "blkid": f"echo '{existing_type}'; [ -n '{existing_type}' ]",
+                "stat": 'case "$3" in %T) echo btrfs ;; *) echo 1048576 ;; esac',
+                "selinuxenabled": "exit 1",
+                "chattr": "exit 0",
+                "dd": f"echo dd >>'{log}'; echo new >'{swapfile}'",
+                "mkswap": f"echo mkswap >>'{log}'",
+            }.items():
+                stub = stubs / name
+                stub.write_text(f"#!/bin/sh\n{body}\n")
+                stub.chmod(0o755)
+            text = (SHARED / "usr/libexec/bluefin-swapfile-init").read_text()
+            self.assertIn("SWAPDIR=/var/swap\n", text)
+            script = root / "init"
+            script.write_text(text.replace("SWAPDIR=/var/swap\n", f"SWAPDIR='{swapdir}'\n"))
+            subprocess.run(["sh", str(script)], check=True, capture_output=True,
+                           env={**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"})
+            return swapfile.read_text().strip(), log.read_text().split()
+
+    def test_finished_swapfile_is_kept(self):
+        self.assertEqual(self.run_init("swap"), ("old", []))
+
+    def test_swapfile_cut_off_by_a_power_loss_is_created_again(self):
+        self.assertEqual(self.run_init(""), ("new", ["dd", "mkswap"]))
 
     def test_selinux_module_labels_the_swapfile(self):
         cil = (SHARED / "usr/share/selinux/packages/utah-swapfile.cil").read_text()
