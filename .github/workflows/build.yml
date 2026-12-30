@@ -72,6 +72,26 @@ jobs:
     with:
       mode: fail
 
+  # Shared workflow-safety gate: fail a change that gives a job rights it does
+  # not use, passes on every secret, or pastes an expression into a shell
+  # command. Accept a finding only with an inline `# zizmor: ignore[rule]` and
+  # a comment that says why.
+  zizmor:
+    name: Audit GitHub Actions
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: zizmor
+        uses: docker://ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+        with:
+          args: --offline --format=github --min-severity=medium --min-confidence=medium .
+
   # Resolve the complete transaction against the same pinned inputs as the
   # image before starting the flavor matrix, including extension build tools.
   contract:
@@ -206,7 +226,7 @@ jobs:
           mkdir -p "${DOCKER_CONFIG}"
           # Anonymous pulls are enough to check whether the tag is published;
           # only the push needs credentials, and a fork PR has none to give.
-          echo "$GITHUB_TOKEN" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin \
+          echo "$GITHUB_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin \
             || echo "::warning title=ghcr login failed::continuing; a cache hit can still be read anonymously"
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
