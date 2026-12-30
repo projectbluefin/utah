@@ -80,8 +80,10 @@ class Registry:
         Only "manifest unknown" / "name unknown" mean absent. A denied or
         unreachable registry is an error, never an empty answer: treating it as
         "nothing promoted yet" would let any outage re-baseline `:testing`.
+        --no-tags: without it skopeo lists every tag in the repository, which is
+        slow for these images and fails the read when only that listing fails.
         """
-        result = self._skopeo("inspect", "--format", "{{.Digest}}", f"docker://{ref}")
+        result = self._skopeo("inspect", "--no-tags", "--format", "{{.Digest}}", f"docker://{ref}")
         if result.returncode == 0:
             digest = result.stdout.strip()
             if not DIGEST_RE.fullmatch(digest):
