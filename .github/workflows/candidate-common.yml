@@ -10,6 +10,10 @@ on:
 
 permissions: {}
 
+env:
+  # renovate: datasource=github-releases depName=casey/just
+  JUST_VERSION: "1.60.0"
+
 jobs:
   pinned_fetches:
     if: github.repository == 'projectbluefin/utah' && github.ref == 'refs/heads/main'
@@ -121,6 +125,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

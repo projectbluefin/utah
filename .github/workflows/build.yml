@@ -63,6 +63,10 @@ concurrency:
   group: utah-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # renovate: datasource=github-releases depName=casey/just
+  JUST_VERSION: "1.60.0"
+
 jobs:
   # Shared supply-chain gate: reject mutable downloads without a verification pin.
   pinned_fetches:
@@ -138,6 +142,8 @@ jobs:
         run: bash .github/scripts/update-submodules-with-retry.sh --force
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
       - name: Install host test dependencies
         run: python3 -m pip install -q -r tests/requirements.txt
       - name: Validate manifests
@@ -435,6 +441,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
       - name: Prepare disposable VM host
         run: |
           set -euo pipefail
