@@ -236,7 +236,7 @@ jobs:
           set -euo pipefail
           image=$(python3 scripts/flavors.py image "$FLAVOR")
           repo="ghcr.io/projectbluefin/$image"
-          candidate="$repo@$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing")"
+          candidate="$repo@$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$repo:testing")"
           python3 iso/raw/raw_e2e.py --raw "$WORK/medium.raw" --work "$WORK/e2e" --install gui --tpm \
             --candidate "$candidate" --ssh-key "$WORK/id_ed25519" --backend "$MEDIUM_BACKEND" \
             --backend-decision "$WORK/raw-evidence/backend.json" \
@@ -265,7 +265,7 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           test "$digest" = "sha256:$(cut -d ' ' -f1 evidence/payload-manifest.sha256)"
           exact="${ref%:*}@$digest"
-          test "$(skopeo inspect --format '{{.Digest}}' "docker://$exact")" = "$digest"
+          test "$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$exact")" = "$digest"
           cosign sign --yes "$exact"
           cosign verify "$exact" \
             --certificate-identity "https://github.com/projectbluefin/utah/.github/workflows/candidate-common.yml@refs/heads/main" \

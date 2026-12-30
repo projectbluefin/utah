@@ -489,7 +489,7 @@ jobs:
           set -euo pipefail
           image_name=$(python3 scripts/flavors.py image "$REVIEW_FLAVOR")
           repo="ghcr.io/projectbluefin/${image_name}"
-          candidate="$repo@$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing")"
+          candidate="$repo@$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$repo:testing")"
           python3 iso/raw/raw_e2e.py --raw "$WORK/medium.raw" --work "$WORK/e2e" --install gui --tpm \
             --candidate "$candidate" --ssh-key "$WORK/id_ed25519" --backend "$MEDIUM_BACKEND" \
             --backend-decision "$WORK/raw-evidence/backend.json" \
