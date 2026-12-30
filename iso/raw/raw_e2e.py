@@ -420,6 +420,7 @@ class Results:
         self.started = None
         self.error = None
         self.checks = {}
+        self.live_retries = []
 
     def begin(self, stage):
         if stage not in STAGES:
@@ -458,7 +459,8 @@ class Results:
                 "installer": self.installer, "medium": self.medium, "backend": self.backend,
                 "encryption": self.encryption,
                 "stages": stages, "boots": self.boots, "flatpaks": self.flatpaks,
-                "composefs": self.composefs, "installed_checks": self.checks, "timings": dict(timings or {})}
+                "composefs": self.composefs, "installed_checks": self.checks,
+                "live_retries": self.live_retries, "timings": dict(timings or {})}
 
 
 def flatpak_problems(baked, installed, removed=None, dropped=()):
@@ -947,6 +949,9 @@ class Harness:
         self.mon_sock = str(self.work / f"{name}-monitor.sock")
         self.qmp_sock = str(self.work / f"{name}-qmp.sock")
         self.serial = self.work / f"{name}-serial.log"
+        # A killed VM leaves its sockets behind; a reboot must not mistake them for its own.
+        for stale in (self.mon_sock, self.qmp_sock):
+            Path(stale).unlink(missing_ok=True)
         self.ssh_port = ssh_port
         cmd = ["qemu-system-x86_64", "-name", name, "-machine", "q35", "-m", str(self.args.ram),
                "-smp", str(self.args.cpus),
@@ -1639,14 +1644,21 @@ class Harness:
             raise
         self.after_install()
 
-    def restart_live(self, attempt):
+    def restart_live(self, attempt, reason=""):
         """Stop the stalled live VM and keep its evidence under attempt-N/ for the next boot."""
+        if self.vm is not None and self.vm.poll() is None:
+            self.collect_journal(f"attempt-{attempt}")
         self.stop_vm()
         kept = self.evidence / f"attempt-{attempt}"
         kept.mkdir(exist_ok=True)
         for f in list(self.evidence.iterdir()):
             if f.is_file():
                 f.rename(kept / f.name)
+        # The next boot truncates the serial and QEMU logs; keep this boot's.
+        for log_file in (getattr(self, "serial", None), getattr(self, "work", None) and self.work / "live-qemu.log"):
+            if log_file is not None and Path(log_file).is_file():
+                shutil.copy(log_file, kept / Path(log_file).name)
+        self.results.live_retries.append({"attempt": attempt, "reason": str(reason), "evidence": kept.name})
         self.results.current = None
         self.portal_failed_at = None
 
@@ -2717,7 +2729,7 @@ def main():
                 if attempt == LIVE_ATTEMPTS:
                     raise
                 log(f"live session stalled (attempt {attempt} of {LIVE_ATTEMPTS}), booting it again: {stall}")
-                h.restart_live(attempt)
+                h.restart_live(attempt, stall)
         h.installed()
         h.results.finish()
         log("PASS: all stages")

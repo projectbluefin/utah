@@ -348,6 +348,7 @@ class LiveSessionDiagnosticsTests(unittest.TestCase):
             self.assertFalse((harness.evidence / "live-session-failure.txt").exists())
             self.assertIsNone(harness.results.current)
             self.assertIsNone(harness.portal_failed_at)
+            self.assertEqual(harness.results.live_retries[0]["attempt"], 1)
 
     def test_a_healthy_portal_never_stalls_the_wait(self):
         harness = object.__new__(raw_e2e.Harness)
