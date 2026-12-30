@@ -268,6 +268,11 @@ PORTAL_GRACE = 90
 # counts as frozen, and how gdbus words one unanswered call.
 SHELL_GRACE = 120
 DBUS_TIMEOUT = "Timeout was reached"
+# A wedged live session is a deadlock inside GNOME Shell (run 52662735401: its
+# main thread and the dconf worker thread wait on each other, so the portal
+# times out and gnome-setup never opens). A fresh boot of the same medium
+# does not hit it, so the live stage is attempted this many times.
+LIVE_ATTEMPTS = 2
 
 
 def parse_failed_units(text):
@@ -626,6 +631,10 @@ def setup_state_script(boot_pass):
 
 class Fail(Exception):
     pass
+
+
+class LiveSessionStall(Fail):
+    """The live session cannot draw the installer's window: a boot to retry, not an image to blame."""
 
 
 def accel_args(kvm_writable, ci):
@@ -1324,7 +1333,7 @@ class Harness:
                 message = stall()
                 if message:
                     self.record_wait_failure(what, nodes)
-                    raise Fail(message)
+                    raise LiveSessionStall(message)
             if now >= end:
                 break
             time.sleep(2)
@@ -1629,6 +1638,17 @@ class Harness:
             self.setup_diagnose(r, "failure")
             raise
         self.after_install()
+
+    def restart_live(self, attempt):
+        """Stop the stalled live VM and keep its evidence under attempt-N/ for the next boot."""
+        self.stop_vm()
+        kept = self.evidence / f"attempt-{attempt}"
+        kept.mkdir(exist_ok=True)
+        for f in list(self.evidence.iterdir()):
+            if f.is_file():
+                f.rename(kept / f.name)
+        self.results.current = None
+        self.portal_failed_at = None
 
     def setup_diagnose(self, runner, label):
         """Best effort: never replace the original failure with a diagnostic error."""
@@ -2685,11 +2705,19 @@ def main():
         ap.error("--iso and --boot-as go together")
     h = Harness(args)
     try:
-        h.live()
-        if args.install == "gui":
-            h.gnome_setup_install()
-        else:
-            h.gnome_setup_script_install()
+        for attempt in range(1, LIVE_ATTEMPTS + 1):
+            h.live()
+            try:
+                if args.install == "gui":
+                    h.gnome_setup_install()
+                else:
+                    h.gnome_setup_script_install()
+                break
+            except LiveSessionStall as stall:
+                if attempt == LIVE_ATTEMPTS:
+                    raise
+                log(f"live session stalled (attempt {attempt} of {LIVE_ATTEMPTS}), booting it again: {stall}")
+                h.restart_live(attempt)
         h.installed()
         h.results.finish()
         log("PASS: all stages")
