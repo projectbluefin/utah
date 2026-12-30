@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -88,6 +89,17 @@ class KernelCacheSigningTests(unittest.TestCase):
         accepted = "ghcr.io/projectbluefin/utah-kernel-cache@sha256:accepted"
         self.assertIn(f"verify {accepted}", verification)
         self.assertIn(f"--build-arg BASE_IMAGE={accepted}", builds)
+
+
+class KernelCacheLookupTests(unittest.TestCase):
+    def test_digest_lookups_skip_the_tag_list(self):
+        # Without --no-tags, skopeo also lists every tag of the cache package,
+        # and a failed listing stops the build although the digest is known.
+        lookups = re.findall(r"skopeo inspect .*docker://.*", (ROOT / "Justfile").read_text())
+        self.assertTrue(lookups)
+        for command in lookups:
+            with self.subTest(command=command):
+                self.assertIn("--no-tags", command)
 
 
 if __name__ == "__main__":
