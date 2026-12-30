@@ -113,6 +113,13 @@ class GnomeExtensionTests(unittest.TestCase):
             with self.subTest(uuid=uuid):
                 self.assertIn(uuid, extensions.SOURCE_EXTENSIONS)
 
+    def test_budslink_companion_is_not_shipped(self):
+        # Dakota dropped BudsLink-Companion and the BudsLink app (#1950).
+        self.assertNotIn("maniacx", (ROOT / ".gitmodules").read_text())
+        self.assertNotIn("BudsLink-Companion@maniacx.github.com", extensions.SOURCE_EXTENSIONS)
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
+        self.assertNotIn("io.github.maniacx.BudsLink", contract["flatpak"]["apps"])
+
     def test_bling_sync_folder_is_the_only_syncthing_toggle(self):
         # Dakota ships only bling's syncthing-toggle@projectbluefin.io (#1357);
         # it keeps its own schema, which the contract asserts in the image.

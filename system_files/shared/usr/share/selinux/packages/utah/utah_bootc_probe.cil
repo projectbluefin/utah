@@ -30,3 +30,22 @@
 ; (the gaming flavors passed) (#1329). Same shape as the rules above: a
 ; dontaudit of one capability on the daemon's own domain, nothing granted.
 (dontaudit systemd_nsresourced_t self (capability (dac_read_search)))
+
+; libselinux 3.12 looks a runtime file up under every configuration root in
+; turn: /etc/selinux first, then /usr/lib/selinux, and an ENOENT or EACCES
+; there only moves it on to the next root (upstream "add a configuration-root
+; search list", "fall through on EACCES when searching configuration roots").
+; On Hummingbird /usr/lib/selinux is the semanage module store (store-root,
+; #551), labelled policy_src_t, and holds no runtime file at all, so the
+; fallback never finds anything. Every ssh session's sshd-session asks for a
+; file /etc/selinux does not have, falls back, and is denied the search:
+;
+;   avc: denied { search } comm="sshd-session" name="selinux" dev="overlay"
+;        scontext=system_u:system_r:sshd_session_t:s0-s0:c0.c1023
+;        tcontext=system_u:object_r:policy_src_t:s0 tclass=dir
+;
+; Hundreds per testsuite leg from Post-Testing E2E run 47940198582 on, the
+; first image built with 3.12, failing every leg of the SELinux gate (#1979).
+; dontaudit, not allow: the lookup it denies could find nothing, so the
+; outcome is what 3.11 gave by looking in /etc alone, and nothing is granted.
+(dontaudit sshd_session_t policy_src_t (dir (search)))

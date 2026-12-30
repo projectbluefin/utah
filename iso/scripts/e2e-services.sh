@@ -115,6 +115,21 @@ contract_units() {
     printf '%s\n' "${units}"
 }
 
+# firewalld exits 0 when it cannot load a rule, so its unit ends inactive with
+# Result=success and passes unit_state_ok with no firewall running. Ask the
+# daemon: --state prints "running" only once its rules are loaded. The other
+# answers go to stderr, so both streams are read and kept for the failure
+# message. The answer is matched as a whole line, so an ssh, sudo or Python
+# warning beside it does not fail a running firewall.
+check_firewall_running() {
+    local boot_pass="${1:-first}" state
+    state="$(ssh_target "printf '%s\\n' '${TEST_PASSWORD}' | sudo -S -p '' firewall-cmd --state" 2>&1 || true)"
+    state="${state:-no output}"
+    grep -qx running <<< "${state}" \
+        || fail "firewalld is not filtering during ${boot_pass} boot (firewall-cmd --state: ${state//$'\n'/; })"
+    echo "  firewalld: running"
+}
+
 verify_setup_state() {
     local boot_pass="${1:-first}" listed unit
     local -a units
@@ -142,6 +157,9 @@ verify_setup_state() {
             *) check_system_unit_state "${unit}" true false "${boot_pass}" ;;
         esac
     done
+    if grep -qx firewalld.service <<< "${listed}"; then
+        check_firewall_running "${boot_pass}"
+    fi
     listed="$(contract_units user_enabled)"
     mapfile -t units <<< "${listed}"
     for unit in "${units[@]}"; do

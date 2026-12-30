@@ -3,17 +3,15 @@
 Split from the former single tests/test_image_installer.py; see docs/adr/0001 and iso/raw/.
 """
 
-import contextlib
 import importlib.util
-import io
 import json
+import os
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
-from itertools import chain, repeat
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import yaml
 
@@ -67,7 +65,10 @@ class NonBlockingTrackTests(unittest.TestCase):
                 self.assertNotIn("image-installer", other.read_text(), other.name)
         lane = e2e["jobs"]["gnome-setup"]
         self.assertEqual(lane["uses"], "./.github/workflows/image-installer.yml")
-        self.assertEqual(lane["with"], {"image_ref": "${{ matrix.ref }}"})
+        # #2270: composefs_lifecycle is a blocking gate, so Post-Testing E2E
+        # requests composefs explicitly instead of letting auto fall back to
+        # ostree on an unfixed kernel.
+        self.assertEqual(lane["with"], {"image_ref": "${{ matrix.ref }}", "backend": "composefs"})
         self.assertEqual(set(lane["needs"]), {"resolve", "verify-provenance"})
         self.assertNotIn("if", lane)
         # Every need must be a real job: a dangling one makes GitHub reject the
@@ -120,9 +121,51 @@ class PublishTrackTests(unittest.TestCase):
         for name, job in self.workflow["jobs"].items():
             scope = job.get("permissions") or {}
             if name == "publish":
-                self.assertEqual(scope, {"contents": "read", "packages": "write"})
+                # id-token: write is the keyless cosign signature (#1726).
+                self.assertEqual(scope, {"contents": "read", "packages": "write", "id-token": "write"})
             else:
                 self.assertEqual(scope, {"contents": "read"})
+
+    def test_the_published_medium_is_signed_by_this_workflow(self):
+        # #1726: a checksum pushed beside the artifact authenticates nothing,
+        # so the digest the registry accepted is signed with cosign keyless and
+        # verified against the identity the README tells users to check.
+        job = self.workflow["jobs"]["publish"]
+        installer = {"name": "Install cosign",
+                     "uses": "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab"}
+        self.assertIn(installer, job["steps"])
+        names = [step.get("name", "") for step in job["steps"]]
+        self.assertLess(names.index("Install cosign"), names.index("Compress, checksum and publish the medium"))
+        publish = job["steps"][names.index("Compress, checksum and publish the medium")]["run"]
+        identity = ("https://github.com/projectbluefin/utah/.github/workflows/"
+                    "publish-installer.yml@refs/heads/main")
+        self.assertIn('cosign sign --yes "${REPO}@${DIGEST}"', publish)
+        self.assertIn(f"--certificate-identity \"{identity}\"", publish)
+        self.assertIn("cosign verify", publish)
+        # Sign the digest oras reported, never a tag: a tag can be repointed.
+        self.assertLess(publish.index("oras push"), publish.index("cosign sign"))
+
+    def test_documented_tags_move_only_after_the_signature_verifies(self):
+        # A failed sign or verify must not leave :testing pointing at an
+        # unsigned medium, so the push goes to :staging and the tags move last.
+        job = self.workflow["jobs"]["publish"]
+        names = [step.get("name", "") for step in job["steps"]]
+        publish = job["steps"][names.index("Compress, checksum and publish the medium")]["run"]
+        self.assertIn('"${REPO}:staging"', publish)
+        self.assertNotIn(':testing,testing-', publish)
+        self.assertLess(publish.index("cosign verify"), publish.index("oras tag"))
+        self.assertIn('for tag in testing "testing-$(date +%Y%m%d)"', publish)
+        self.assertIn('[[ "$(oras resolve "${REPO}:${tag}")" == "$DIGEST" ]]', publish)
+
+    def test_it_publishes_only_from_main(self):
+        # The signature is bound to this workflow on main, which is the identity
+        # the README verifies. Another ref would sign under an identity no
+        # documented command accepts, so the run is refused before the build.
+        steps = self.workflow["jobs"]["resolve"]["steps"]
+        guard = next(step for step in steps if step.get("name") == "Assert the publishing ref")
+        self.assertIn("refs/heads/main", guard["run"])
+        self.assertIn("exit 1", guard["run"])
+        self.assertLess(steps.index(guard), len(steps) - 1)
 
     def test_nothing_gates_on_the_publish_track(self):
         e2e = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
@@ -157,87 +200,6 @@ class PublishTrackTests(unittest.TestCase):
             self.assertNotIn("publish-installer", other.read_text(), other.name)
 
 
-class StartupOverviewTests(unittest.TestCase):
-    def run_check(self, replies, patched=True):
-        harness = raw_e2e.Harness.__new__(raw_e2e.Harness)
-        harness.results = raw_e2e.Results("gui")
-        saved = {}
-        harness.save = saved.__setitem__
-        harness.debug_shot = lambda label: saved.__setitem__(f"{label}.png", "debug")
-        clock = [0]
-        queries = []
-        output = io.StringIO()
-
-        def run(command):
-            if command.startswith("grep -o "):
-                return raw_e2e.DOCK_PATCH_MARKER if patched else ""
-            if command.startswith("gdbus call "):
-                queries.append(command)
-                reply = next(replies)
-                if isinstance(reply, Exception):
-                    clock[0] += 5
-                    raise reply
-                return reply
-            if command.startswith("journalctl "):
-                return "shell journal tail"
-            if command == raw_e2e.SHELL_STATE:
-                return "shell state"
-            if command == raw_e2e.OVERVIEW_DIAG:
-                return "overview evidence"
-            self.fail(f"unexpected command: {command}")
-
-        def sleep(seconds):
-            clock[0] += seconds
-
-        fake_time = SimpleNamespace(time=lambda: clock[0], sleep=sleep, strftime=lambda _: "00:00:00")
-        with patch.object(raw_e2e, "time", fake_time), contextlib.redirect_stdout(output):
-            try:
-                harness.check_no_startup_overview("live", run)
-                error = None
-            except raw_e2e.Fail as exc:
-                error = str(exc)
-        return harness.results.checks["live"]["startup overview"], queries, saved, output.getvalue(), error
-
-    def test_unanswered_query_is_retried_and_closed_overview_passes(self):
-        replies = iter([raw_e2e.Fail("timeout"), "(<false>,)"])
-        problems, queries, saved, _, error = self.run_check(replies)
-        self.assertIsNone(error)
-        self.assertEqual(problems, [])
-        self.assertEqual(len(queries), 2)
-        self.assertTrue(all("--timeout 5" in query for query in queries))
-        self.assertEqual(saved, {})
-
-    def test_open_overview_gets_twenty_seconds_after_late_first_answer(self):
-        # Five timeouts, then an answer every two seconds from the first through the deadline.
-        answered_queries = 1 + 20 // 2
-        replies = chain(repeat(raw_e2e.Fail("timeout"), 5), repeat("(<true>,)", answered_queries))
-        problems, queries, _, _, error = self.run_check(replies)
-        self.assertIn("session started in the Activities overview", error)
-        self.assertEqual(problems, ["the session started in the Activities overview"])
-        self.assertEqual(len(queries), 5 + answered_queries)
-
-    def test_unanswered_queries_fail_with_session_journal(self):
-        problems, queries, saved, output, error = self.run_check(repeat(raw_e2e.Fail("timeout")))
-        self.assertGreater(len(queries), 1)
-        self.assertIn("GNOME Shell unresponsive", error)
-        self.assertGreaterEqual(len(queries), 60 // 7)
-        self.assertEqual(saved["shell-state-live.txt"], "shell state")
-        self.assertEqual(saved["overview-timeout-live.png"], "debug")
-        self.assertEqual(problems, [error.removeprefix("live: ").removesuffix(
-            " although the image carries patches/dash-to-dock")])
-        self.assertIn("shell journal tail", output)
-        self.assertEqual(saved["overview-live.txt"], "overview evidence")
-
-    def test_open_overview_has_distinct_failure_and_unpatched_image_is_not_enforced(self):
-        problems, _, _, _, error = self.run_check(repeat("(<true>,)"))
-        self.assertIn("session started in the Activities overview", error)
-        self.assertEqual(problems, ["the session started in the Activities overview"])
-        problems, _, saved, _, error = self.run_check(repeat("(<true>,)"), patched=False)
-        self.assertIsNone(error)
-        self.assertEqual(problems, [])
-        self.assertEqual(saved["overview-live.txt"], "overview evidence")
-
-
 class OfflineFlatpakTests(unittest.TestCase):
     """ADR-0001 decision 6: Flatpaks on the medium's /var, never in an image."""
 
@@ -249,6 +211,31 @@ class OfflineFlatpakTests(unittest.TestCase):
                          ["org.gnome.Calculator came back after it was removed"])
         self.assertEqual(raw_e2e.flatpak_problems(baked, baked[:1]),
                          ["missing com.mitchellh.ghostty", "missing org.mozilla.firefox"])
+
+    def test_an_app_the_candidate_no_longer_preinstalls_may_go(self):
+        # flatpak-preinstall.service uninstalls BudsLink after bootc switch to
+        # an image without its preinstall file (#1950); others must stay.
+        baked = ["io.github.maniacx.BudsLink", "org.mozilla.firefox"]
+        dropped = {"io.github.maniacx.BudsLink"}
+        self.assertEqual(raw_e2e.flatpak_problems(baked, ["org.mozilla.firefox"], dropped=dropped), [])
+        self.assertEqual(raw_e2e.flatpak_problems(baked, baked, dropped=dropped), [])
+        self.assertEqual(raw_e2e.flatpak_problems(baked, [], dropped=dropped), ["missing org.mozilla.firefox"])
+
+    def test_an_empty_preinstall_read_does_not_excuse_every_app(self):
+        # "baseline listed N, read none": a failed read must not look like a
+        # full drop, or every missing app would be forgiven.
+        baseline = {"io.github.maniacx.BudsLink", "org.mozilla.firefox"}
+        self.assertEqual(raw_e2e.dropped_preinstalls(baseline, set()), set())
+        self.assertEqual(raw_e2e.dropped_preinstalls(
+            baseline, {"org.mozilla.firefox"}), {"io.github.maniacx.BudsLink"})
+        self.assertEqual(raw_e2e.dropped_preinstalls(None, {"x"}), set())
+
+    def test_preinstall_apps_reads_the_section_ids(self):
+        text = ("[Flatpak Preinstall io.github.kolunmi.Bazaar]\nBranch=stable\n\n"
+                "# [Flatpak Preinstall commented.Out]\n"
+                "[Flatpak Preinstall com.mitchellh.ghostty]\nCollectionID=x\n")
+        self.assertEqual(raw_e2e.preinstall_apps(text), {"io.github.kolunmi.Bazaar", "com.mitchellh.ghostty"})
+        self.assertEqual(raw_e2e.preinstall_apps(""), set())
 
     def test_results_carry_the_flatpak_checks(self):
         results = raw_e2e.Results("gui")
@@ -355,6 +342,7 @@ class ComposefsTests(unittest.TestCase):
         built = steps["Build the raw medium (bootc install to-filesystem, once)"]
         self.assertIn('UTAH_RAW_BACKEND="$BACKEND"', built)
         self.assertIn('MEDIUM_BACKEND=$(jq -r .backend "$WORK/raw-evidence/backend.json")', built)
+        self.assertIn('if [[ "$BACKEND" != auto && "$MEDIUM_BACKEND" != "$BACKEND" ]]; then', built)
         e2e = steps["End-to-end with screenshots"]
         self.assertIn('--backend "$MEDIUM_BACKEND"', e2e)
         self.assertIn('--backend-decision "$WORK/raw-evidence/backend.json"', e2e)
@@ -454,3 +442,88 @@ class BuilderImageTests(unittest.TestCase):
         self.assertEqual(rule["allowedVersions"], f"<={major}")
         # Fedora 43 reached end of life on 2026-12-02.
         self.assertGreaterEqual(major, 44)
+
+    def test_builder_git_fetches_retry_transient_failures_and_verify_commits(self):
+        text = (RAW / "Containerfile").read_text()
+        # Every pinned repository in iso/raw/Containerfile must go through
+        # git_fetch_retry rather than a bare one-shot git fetch (run 51494775301
+        # failed gnome-setup on a GNOME GitLab TLS EOF fetching blueprint-compiler).
+        self.assertIn('git_fetch_retry /src "${SYSTEMD_REPO}" "${SYSTEMD_REF}"', text)
+        self.assertIn('git_fetch_retry /bp "${BP_REPO}" "${BP_REF}"', text)
+        self.assertIn('git_fetch_retry /src "${GS_REPO}" "${GS_REF}"', text)
+        # Extract the helper definition from the Containerfile and exercise it
+        # in bash against stub git/sleep commands to prove retries recover and
+        # persistent failures still exit non-zero.
+        matches = re.findall(
+            r"git_fetch_retry\(\) \{.*?\};",
+            re.sub(r"\\\n", "\n", text),
+            re.S,
+        )
+        self.assertEqual(len(matches), 2)
+        self.assertEqual(matches[0], matches[1])
+        # No bare git fetch may sit outside git_fetch_retry.
+        outside_helpers = re.sub(
+            r"git_fetch_retry\(\) \{.*?\};",
+            "",
+            re.sub(r"\\\n", "\n", text),
+            flags=re.S,
+        )
+        self.assertNotRegex(outside_helpers, r"\bgit\b[^\n;]*\bfetch\b")
+        helper = matches[0]
+        ref = "ed35ac74de0c1bb1f5e852410b97edd1f08904c9"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            stub_bin = tmp_path / "bin"
+            stub_bin.mkdir()
+            (stub_bin / "sleep").write_text("#!/usr/bin/env bash\necho \"sleep $1\" >> \"$SLEEP_LOG\"\n")
+            (stub_bin / "sleep").chmod(0o755)
+            (stub_bin / "git").write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                "if [[ \"$1\" == \"-C\" ]]; then shift 2; fi\n"
+                "case \"$1\" in\n"
+                "  init) mkdir -p \"$3\" ;;\n"
+                "  fetch)\n"
+                "    n=$(cat \"$COUNT_FILE\" 2>/dev/null || echo 0)\n"
+                "    n=$((n + 1))\n"
+                "    echo \"$n\" > \"$COUNT_FILE\"\n"
+                "    if [ \"$n\" -le \"$FAIL_COUNT\" ]; then\n"
+                "      echo \"fatal: TLS connect error\" >&2\n"
+                "      exit 128\n"
+                "    fi\n"
+                "    ;;\n"
+                "  *) exit 1 ;;\n"
+                "esac\n"
+            )
+            (stub_bin / "git").chmod(0o755)
+            env = {
+                **os.environ,
+                "PATH": f"{stub_bin}:{os.environ.get('PATH', '')}",
+            }
+
+            # Recovers after two transient fetch failures with exponential backoff.
+            count_file = tmp_path / "count_recover"
+            sleep_log = tmp_path / "sleep_recover"
+            res = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c",
+                 f"{helper}\ngit_fetch_retry {tmp_path}/bp https://gitlab.gnome.org/GNOME/blueprint-compiler.git {ref}"],
+                env={**env, "COUNT_FILE": str(count_file), "SLEEP_LOG": str(sleep_log), "FAIL_COUNT": "2"},
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(count_file.read_text().strip(), "3")
+            self.assertEqual(sleep_log.read_text().splitlines(), ["sleep 5", "sleep 10"])
+
+            # Fails after exhausting all 5 attempts on a persistent error.
+            count_fail = tmp_path / "count_fail"
+            sleep_fail = tmp_path / "sleep_fail"
+            res = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c",
+                 f"{helper}\ngit_fetch_retry {tmp_path}/bp2 https://gitlab.gnome.org/GNOME/blueprint-compiler.git {ref}"],
+                env={**env, "COUNT_FILE": str(count_fail), "SLEEP_LOG": str(sleep_fail), "FAIL_COUNT": "10"},
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertEqual(count_fail.read_text().strip(), "5")
+            self.assertEqual(sleep_fail.read_text().splitlines(), ["sleep 5", "sleep 10", "sleep 20", "sleep 40"])

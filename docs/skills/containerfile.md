@@ -21,24 +21,12 @@ metadata:
 
 # Containerfile
 
-The canonical statement of layer discipline is the "Layer discipline" comment
-block at the top of `Containerfile`. It stays there; cite it, do not copy it.
-In summary:
+Layer discipline is explained once, in the "Layer discipline" comment block in
+`Containerfile`. Read it before editing. Sources are now copied only into
+throwaway stages (`inputs`, `artwork`, `v4l2loopback`) and bind mounted from
+there, so an extra COPY in one of those costs little; an extra RUN in the final
+stage still costs a full layer commit. More rules that the build depends on:
 
-- Every instruction commits a layer, and committing a layer walks the whole
-  root filesystem to produce the diff -- about ten seconds per layer before
-  the package transaction and forty seconds after it, once `/usr` is several
-  gigabytes. The eighteen one-file COPYs the build used to open with cost
-  three minutes on their own. So sources arrive in as few COPYs as their
-  distinct origins allow, and small RUN steps are folded into their
-  neighbours.
-- The per-image build arguments (`IMAGE_NAME`, `IMAGE_FLAVOR`, `VERSION`,
-  `SHA_HEAD_SHORT`, ...) are declared late, immediately before the first step
-  that reads them, and the labels that quote them come last. A build argument
-  is part of the cache key of every layer declared below it, whether that
-  layer uses it or not: with `VERSION` at the top, the package transaction
-  missed the registry layer cache on every commit, since `VERSION` carries
-  the date and the commit. Nothing above the branding step ever sees them.
 - The package repository is bind mounted, never copied:
   `RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages,ro`
   on the two steps that install from it. A `COPY --from=packages` used to put
@@ -60,8 +48,8 @@ In summary:
   through a bind mount, which is not part of the RUN cache key, and the ARG
   change alone does not bust the layer on CI's buildah -- a pin-only commit
   rebuilt nothing and shipped the previous factory's packages (#371). The
-  stamp rides a COPY before the transaction, and COPY content always keys the
-  cache. A test fails the build when the two disagree.
+  stamp also gives `verify-rpm-contract.py` its record of the factory digest. A
+  test fails the build when the two disagree.
 - Renovate's built-in Dockerfile extraction skips the composed package ARG.
   The repository's regex manager instead discovers the digest directly in
   `PACKAGE_IMAGE_SHA` and in the `.repo` stamp, with both occurrences grouped
@@ -73,10 +61,10 @@ In summary:
   pass the package transaction and cache-stamp equality checks.
 - External executable release assets (such as `uupd`) are pinned by version
   and verified with explicit sha256 checksums (`UUPD_SHA256`) before
-  extraction. `UUPD_VERSION` follows Dakota's `elements/bluefin/uupd.bst`;
-  the unit digests (`UUPD_SERVICE_SHA256`, `UUPD_TIMER_SHA256`) cover the
-  raw files at that tag and may be unchanged across releases (v1.4.0 and
-  v1.5.5 serve identical units).
+  extraction. `UUPD_VERSION` follows Dakota's `elements/bluefin/uupd.bst`
+  and is bumped by hand with `UUPD_SHA256` (no Renovate manager tracks it).
+  The units come from the factory's `dakota-config-uupd` package, not from
+  the release; see `docs/skills/desktop-contract/references/uupd.md`.
 - `COMMON_IMAGE_SHA` follows Common's latest published image: Renovate's regex
   manager extracts the digest directly from the ARG, and each bump passes the
   desktop contract before it lands. The built-in Dockerfile manager cannot
@@ -129,16 +117,6 @@ In summary:
   against; `ghcr.io/qemus/qemu` (no RHHI equivalent); and every image that
   runs Utah itself (`check-repos`, `check-desktop-contract`, the install
   medium).
-- The digest-pinned `packages` stage is the package factory's RPM repository,
-  and it is **bind mounted, never copied**: `RUN --mount=type=bind,
-  from=packages,source=/repository,target=/etc/utah-packages,ro` feeds it to the
-  two RUN steps that install from it. A `COPY --from=packages /repository
-  /etc/utah-packages` committed the whole ~4 GB repository to a layer that
-  nothing removed -- two thirds of every published image and of every live ISO
-  (#128). The mount costs no layer. The flavor step flips `utah-packages.repo`
-  to `enabled=0` last, so later dnf calls on the image (the live ISO build's
-  included) do not fail on a `file://` baseurl that is no longer present. `just
-  check` asserts the mount and refuses a `COPY --from=packages`.
 
 ## Clock synchronization and TLS failures
 
@@ -159,30 +137,11 @@ cannot prove time sync; confirm it on a booted VM.
 
 ## Where the build time goes
 
-Measured on hosted `ubuntu-24.04` runners, one run, kernel cache hit. The
-figures are here so the next person does not have to re-derive them before
-deciding what is worth changing.
-
-| Stage | main | nvidia-gaming |
-| --- | ---: | ---: |
-| Runner setup (podman, btrfs storage) | 2 min | 2 min |
-| Pull base and the four source stages | 15 s | 1 min |
-| Eighteen one-file COPY layers (before this was fixed) | 3 min 10 s | 3 min 40 s |
-| Package transaction | 4 min | 4 min 20 s |
-| Extensions, services, branding, contract check | 55 s | 55 s |
-| Flavor step (OGC unpack, NVIDIA userspace) | 40 s, a no-op | 3 min 30 s |
-| Each further layer commit (shim, clean, lint) | 40 s | 45 s |
-| Export, scan, upload (reusable workflow, PR builds) | 3 min | 7 min |
-| **Job wall clock** | **17 min** | **24 min** |
-
-Two things follow. A layer commit walks the whole root filesystem, so the
-number of instructions in the Containerfile is a cost in its own right, which
-is why the sources arrive in as few COPYs as their origins allow and small RUN
-steps are folded into their neighbours. And the per-image build arguments
-(`VERSION` carries the date and the commit) are declared *after* the package
-transaction, because a build argument is part of the cache key of every layer
-declared below it: with them at the top, the registry layer cache could never
-have hit on the expensive layer.
+The package transaction is the most expensive layer, and every layer commit in
+the final stage after it costs roughly forty seconds more. On 2026-12-21 a
+testing build with a kernel cache hit took 33 minutes for both `main` and
+`nvidia-gaming`. Read the step timings of a recent run before deciding what is
+worth changing.
 
 ## Why the image is not sharded across runners
 
@@ -199,9 +158,7 @@ charge public repositories for, and not wall clock, which it does not help.
 
 The one genuinely serial dependency in the workflow, the kernel cache, is
 handled by splitting the matrix (see `docs/skills/flavors.md`) rather than by
-splitting the build. The kernel compile itself is sixteen of the cache job's
-twenty minutes on a four-core runner; the NVIDIA module build that follows it
-is two and a half, and only that part could run elsewhere.
+splitting the build.
 
 ## Registry layer cache
 
@@ -214,7 +171,11 @@ from where the build runs, which is the case until a testing-branch build has
 pushed once.
 
 The transaction's cache key is its COPY'd inputs: the manifests, the repo
-files (the `# factory-pin:` stamp among them, #371) and the install script.
+files (the `# factory-pin:` stamp among them, #371) and the install script,
+plus every ARG declared above it. `SOURCE_DATE_EPOCH` is one: `build-ghcr` sets
+it to the last commit that touched a build input (`scripts/`, `system_files/`,
+`config/` and others), so such a commit reruns the transaction even when the
+manifests did not change.
 Hummingbird's own repository is unpinned and rolling, so none of those move
 when it publishes, and the cache used to replay the same transaction until a
 base-image bump busted it. `build-ghcr` therefore resolves the repository's
@@ -222,8 +183,8 @@ base-image bump busted it. `build-ghcr` therefore resolves the repository's
 `ARG HUMMINGBIRD_REPO_DAY`, declared directly above the transaction. The day,
 not the raw revision: Hummingbird republishes several times a day, and keying
 on every publish would rebuild the most expensive layer on nearly every run.
-Unresolvable metadata warns and builds with `unresolved`; local builds keep
-the `unset` default.
+Unresolvable metadata warns and builds with `unresolved`; `build-local` and
+direct builds keep the `unset` default.
 
 ## Adding a script
 
@@ -249,8 +210,9 @@ name: it installs a filename containing the entire colon-separated pair.
 
 When a step needs a package the image must not ship, compile it in a stage of
 its own and hand over only the result. The `v4l2loopback` stage is the example
-(#291): it installs kernel-devel (from Koji, signature-checked against the
-committed `packages/RPM-GPG-KEY-fedora-44-primary`) plus Fedora 44 to resolve
+(#291): it installs kernel-devel (from the kernel cache, else from Koji,
+signature-checked against the committed
+`packages/RPM-GPG-KEY-fedora-44-primary`) plus Fedora 44 to resolve
 its build dependencies, compiles the module and `v4l2loopback-ctl` into
 `/out`, and the final stage bind mounts `/out` into the script-staging RUN
 (`RUN --mount=type=bind,from=v4l2loopback,...`) instead of COPYing it, so no
@@ -353,11 +315,13 @@ nothing claims it at generator time, and on the ostree backend that stacks
 its automount over ostree's `/sysroot/boot` bind. Before ostree 2026.7, after
 the 120 s idle timeout `ostree-finalize-staged` could not remount it and
 dropped the staged deployment (bootc-dev/bootc#2622). ostreedev/ostree#3690
-(2026.7) finalizes through the boot fd instead, and Utah takes ostree and
-ostree-libs from the factory (`[parity]`, `[factory].parity`) until
-Hummingbird ships 2026.7. The `boot.automount.d` stopgap from #1823 is gone:
-`just upgrade-lifecycle` with the 150 s idle passed on an image with ostree
-2026.7 and no drop-in (#1853). Do not reintroduce a mask or condition on
+(2026.7) finalizes through the boot fd instead. Hummingbird now publishes
+ostree 2026.8, so Utah no longer takes ostree from the factory (`[parity]`,
+`[factory].parity`) and upgrades `ostree` and `ostree-libs` from
+`public-hummingbird-x86_64-rpms` in `Containerfile` until `BASE_IMAGE` carries
+>= 2026.7. The `boot.automount.d` stopgap from #1823 is gone: `just
+upgrade-lifecycle` with the 150 s idle passed on an image with ostree 2026.7
+and no drop-in (#1853). Do not reintroduce a mask or condition on
 `boot.automount` in the installed image; composefs boots mount the ESP there.
 The live ISO's `iso/raw/src/usr/lib/systemd/system/boot.automount.d/50-utah-live.conf`
 is separate and stays; `tests/test_image_installer.py` requires it.
@@ -373,28 +337,31 @@ without the NVIDIA packages; `tests/test_boot_noise.py` pins the wiring.
 
 ## `just` override and the 1.56 floor
 
-Utah's `00-entry.just` imports Common's renamed entry (`00-common.just`) plus
-its own `60-custom.just` at a shallower depth than Common's own `import?`
-lines reach `60-custom.just`. The override wins on `just` >= 1.56, which
-stopped deduplicating an AST across nested imports of the same file; earlier
-versions deduplicated, Common's deeper import shadowed ours, and every
-override silently reverted to Common's recipe (issue #449). The Containerfile
-preserves the mechanism by renaming Common's `00-entry.just` to
-`00-common.just` before staging Utah's local files, so the shallower override
-is in place by the time the entry point runs.
+Utah's overrides ship as `90-distro.just`. Common's `00-entry.just` imports
+that optional file before `00-common.just`, and `00-common.just` imports the
+shared recipe files one level deeper (projectbluefin/common#1825), so Utah's
+recipes are shallower than Common's. The override wins on `just` >= 1.56,
+which stopped deduplicating an AST across nested imports of the same file;
+earlier versions deduplicated, Common's deeper import shadowed ours, and every
+override silently reverted to Common's recipe (issue #449). Do not ship,
+rename or move Common's `00-entry.just` or `00-common.just`: an earlier
+Containerfile renamed the entry onto `00-common.just`, which then imported
+itself and broke every `ujust` call (#1979).
 
-Utah's local files also replace Common's `default.just` and `system.just`
-with Dakota's (`files/just-overrides/` at `bf271777`, #1231),
-plus the two Brewfiles `system.just` reads from
-`/usr/share/ublue-os/homebrew/`. Common's entry still imports them by name;
-`changelog.just`, `update.just`, `flutter.just` (identical to the
-copy Utah used to carry) and the other Common files stay Common's. The
-headers list Utah's edits: issue links and `rebase-helper` target Utah, and
-recipes that need Dakota's signed systemd-boot chain (#1225) or nethogs mount
-exit with an explanation. Overrides of those recipes go in `60-custom.just`;
-keep the vendored files close to Dakota so they can be re-synced.
-`tests/test_ujust_overrides.py` loads the shipped files, so a recipe that
-breaks parsing or loses an override fails there.
+Utah ships no `default.just` or `system.just` of its own. It used to vendor
+Dakota's (`files/just-overrides/` at `bf271777`, #1231) over Common's by path;
+Common now ships those recipes with Utah's behaviour (projectbluefin/common#1855):
+the Secure Boot recipes dispatch to `/usr/libexec/utah-secure-boot`,
+`enroll-secure-boot-key` refuses on Utah, and `confirm`/`verify` route to
+projectbluefin/utah through `ublue-image-repo`. Utah-only recipes (developer
+tools, `rebase-helper`, `clean-system`, and `file-issue`, `kargs`, `mount-drive`
+and `toggle-network-monitoring`, which Common retired) live in `90-distro.just`,
+with the dev-flatpaks Brewfile they read from `/usr/share/ublue-os/homebrew/`
+(fonts come from Common's `fonts.Brewfile`). Do not reintroduce a local copy of
+a Common recipe file: it would overwrite Common's by path.
+`tests/test_ujust_overrides.py` loads `90-distro.just`, so a recipe that
+breaks parsing or loses an override fails there, and it fails if
+`90-distro.just` redefines a recipe Common now owns.
 
 The shipped image is already past the floor: `baselines/utah/rpms.tsv` records
 `just 1.57.0-1.hum1.bfin`. The `just` package comes from the base manifest and
@@ -410,15 +377,9 @@ developer's own `just` is below the floor. `just` is listed in
 
 ```bash
 just check
-grep -c '^COPY\|^RUN' Containerfile
 ```
 
-The count stays at its current value (22 as of 2026-10-24: 14 for the shipped
-image, plus the four `v4l2loopback` and four `artwork` builder-stage
-instructions, which never reach it)
-unless the change justifies a new layer against the timings table above.
-Removing the package repository COPY dropped it from 13 to 12; a later change
-must earn its layer.
+A new RUN in the final stage needs a reason: it adds a layer commit.
 
 ### Native layer reproducibility
 
@@ -463,6 +424,13 @@ added bytes go missing (`tests/test_package_resolution.py`). Apply the same
 rule to any future `sed -i` on a file an earlier layer already committed:
 add or remove bytes, or do the edit in the layer that first writes the file.
 
+The RPM database has the same problem when SQLite deletes rows but keeps its
+allocated pages. In the build behind #2104 the desktop layer recorded
+whiteouts for `meson` and `sassc` but omitted the updated `rpmdb.sqlite`, so
+the published image still reported the removed tools as installed. Give each
+RPM-changing layer its own `UTAH_RPMDB_EPOCH_OFFSET` below the build epoch.
+Layers that do not change the database retain its timestamp.
+
 ### Image provenance
 
 Canonical build recipes pass the full Utah commit and extension provenance
@@ -478,14 +446,13 @@ archive's built bytes.
 
 After extension installation, `--record-provenance` writes
 `/usr/share/utah/provenance.json`, including installed metadata versions and
-the image references actually passed to the build. For kernel flavors,
+the image references actually passed to the build. For every flavor,
 `build-ghcr` and `check-reproducible-build.sh` replace `BASE_IMAGE` with the
 cosign-verified kernel cache, so `base_image` identifies `utah-kernel-cache`,
 not the Hummingbird pin declared at the top of the Containerfile. The declared
 Hummingbird pin is not recorded separately in this file; inspect
 `Containerfile.kernel` at the recorded Utah commit (`utah.commit`) to find it.
-The `main` flavor uses the declared Hummingbird base unless explicitly
-overridden. Local unpinned image references have a null digest rather than
+Local unpinned image references have a null digest rather than
 borrowing the production pin.
 The `built` timestamp uses `SOURCE_DATE_EPOCH` (the reproducible build-input
 time), not wall-clock time. Keep this in the existing desktop RUN before

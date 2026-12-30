@@ -46,9 +46,7 @@ commentary -- it is what a flavor moves to when it is switched off
 ## No workflow or Justfile literals
 
 `just check` fails if any workflow or Justfile recipe names `utah-nvidia` or
-`utah-gaming` directly (`Justfile`, `check` recipe; the guards are
-`! grep -rnE 'utah-(nvidia|gaming)' .github/workflows/` and
-`! grep -nE '(utah|\{\{ image \}\})-(nvidia|gaming)' Justfile`). No workflow
+`utah-gaming` directly, and covers `iso/scripts/` too. No workflow
 or recipe may carry its own copy of the flavor list or image names -- that drift
 is what `config/flavors.json` and `scripts/flavors.py` exist to stop. Recipes
 that need an image name ask for it at the source -- `build-ghcr`, `gen-sbom`,
@@ -72,29 +70,15 @@ two calls carry different names, and the required check is named after
 
 ## flavors.py renders the set in the shape each consumer needs
 
-`scripts/flavors.py` is the only reader of `config/flavors.json`:
+`scripts/flavors.py` is the only reader of `config/flavors.json`; its docstring
+lists the subcommands. An unknown flavor name, or a flavor without a `suites`
+entry, is a hard error.
 
-- `list` -- every active flavor, for the build matrix.
-- `list-main` -- `main`, submitted as its own matrix (`build_main`).
-- `list-kernel` -- the OGC and NVIDIA flavors (`build_kernel`).
-- `suites` -- each flavor's image with its configured testsuite suites,
-  read from the `suites` map in `config/flavors.json` (the `testsuite` matrix
-  in `post-testing-e2e.yml`). A flavor with no `suites` entry is a hard error,
-  so a new flavor needs its suites declared alongside it. These suites run in
-  a GPU-less CI VM, so list only suites that can pass there. Hardware-only
-  suites such as `nvidia` are left out: every scenario is `@hardware_blocked`
-  and the testsuite fails the leg as blocked (projectbluefin/testsuite#706,
-  projectbluefin/lab#1182, #1329). Add them back once the lab has hardware.
-- `needs-kernel` -- `true` whenever any flavor is active, since every flavor
-  builds on the kernel cache.
-- `images` / `releases` -- the same set shaped for the promote and release
-  matrices (docstring, `scripts/flavors.py`).
-- `image FLAVOR` -- the published image name for a flavor (e.g. `utah` or
-  `utah-nvidia`), called directly by the recipes that build, tag, or publish
-  images, and exposed to outside callers as `just image_name`.
-
-Unknown names in `flavors` are a hard error at read time, so a typo in the
-config fails before any matrix is built from it.
+The testsuite suites run in a GPU-less CI VM, so list only suites that can pass
+there. Hardware-only suites such as `nvidia` are left out: every scenario is
+`@hardware_blocked` and the testsuite fails the leg as blocked
+(projectbluefin/testsuite#706, projectbluefin/lab#1182, #1329). Add them back
+once the lab has hardware.
 
 ## Verification
 

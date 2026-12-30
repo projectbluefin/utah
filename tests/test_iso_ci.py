@@ -104,20 +104,55 @@ class EvidenceTests(unittest.TestCase):
 
     def test_testsuite_checkout_matches_the_pinned_workflow_commit(self):
         # Workflow logic and checked-out tests must come from one testsuite
-        # revision (#946); Renovate moves the uses: digest and test refs together.
+        # revision (#946); Renovate moves the uses: digest and test refs together
+        # under one custom.regex git-refs manager so two managers cannot resolve
+        # v1 to different commits (#1738).
         import yaml
         e2e = yaml.safe_load((ROOT / ".github/workflows/post-testing-e2e.yml").read_text())
         job = e2e["jobs"]["testsuite"]
         workflow_sha = job["uses"].rpartition("@")[2]
         self.assertEqual(job["with"]["test_ref"], workflow_sha)
-        manager = next(m for m in json.loads((ROOT / "renovate.json").read_text())["customManagers"]
+        renovate = json.loads((ROOT / "renovate.json").read_text())
+        manager = next(m for m in renovate["customManagers"]
                        if m.get("depNameTemplate") == "projectbluefin/testsuite")
-        for name in ["post-testing-e2e", "execute-release", "candidate-common"]:
-            text = (ROOT / f".github/workflows/{name}.yml").read_text()
-            pattern = re.sub(r"\(\?<(\w+)>", "(?P<\\1>", manager["matchStrings"][0])
-            self.assertEqual(re.search(pattern, text)["currentDigest"], workflow_sha, name)
-            self.assertTrue(any(re.search(p.strip("/"), f".github/workflows/{name}.yml")
+        self.assertEqual(manager.get("datasourceTemplate"), "git-refs")
+        self.assertEqual(manager.get("matchStringsStrategy", "any"), "any")
+        patterns = [re.sub(r"\(\?<(\w+)>", "(?P<\\1>", s) for s in manager["matchStrings"]]
+        expected_pins = {
+            "post-testing-e2e": (1, 1),   # (test_ref matches, uses matches)
+            "execute-release": (1, 0),
+            "candidate-common": (1, 1),
+        }
+        for name, (expected_refs, expected_uses) in expected_pins.items():
+            rel = f".github/workflows/{name}.yml"
+            text = (ROOT / rel).read_text()
+            self.assertTrue(any(re.search(p.strip("/"), rel)
                                 for p in manager["managerFilePatterns"]), name)
+            matches = [m for p in patterns for m in re.finditer(p, text)]
+            self.assertEqual(len(matches), expected_refs + expected_uses, name)
+            for match in matches:
+                self.assertEqual(match["currentDigest"], workflow_sha, name)
+                self.assertEqual(match["currentValue"], "v1", name)
+            uses_matches = [m for m in matches if "uses: projectbluefin/testsuite/" in m.group(0)]
+            ref_matches = [m for m in matches if "test_ref:" in m.group(0)]
+            self.assertEqual(len(uses_matches), expected_uses, name)
+            self.assertEqual(len(ref_matches), expected_refs, name)
+        # Every workflow calling projectbluefin/testsuite must be covered by the
+        # custom manager since github-actions is disabled for this dependency.
+        for wf in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            if "uses: projectbluefin/testsuite/" in wf.read_text():
+                rel = wf.relative_to(ROOT).as_posix()
+                self.assertTrue(any(re.search(p.strip("/"), rel)
+                                    for p in manager["managerFilePatterns"]), rel)
+        # The built-in github-actions manager must be disabled for
+        # projectbluefin/testsuite so it cannot independently resolve v1.
+        gh_actions_rules = [
+            r for r in renovate.get("packageRules", [])
+            if "github-actions" in r.get("matchManagers", [])
+            and "projectbluefin/testsuite" in r.get("matchDepNames", [])
+        ]
+        self.assertTrue(gh_actions_rules, "missing packageRule disabling github-actions for projectbluefin/testsuite")
+        self.assertIs(gh_actions_rules[-1].get("enabled"), False)
         # The candidate workflow's testsuite job holds packages: write, so it
         # calls the same reviewed testsuite commit, never an unmerged one (#1214).
         candidate = yaml.safe_load((ROOT / ".github/workflows/candidate-common.yml").read_text())
@@ -151,17 +186,23 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn("actions/runs/123", result)
         # The evidence links pin to the record's own commit, not the mutable
         # `verification` branch, so a frozen block stays self-consistent.
-        self.assertIn(f"raw/{record_commit}/screenshots", result)
+        self.assertIn(f"raw.githubusercontent.com/projectbluefin/utah/{record_commit}/screenshots", result)
+        # github.com/<repo>/raw/<sha> answers 504 for the orphan record commit.
+        self.assertNotIn("github.com/projectbluefin/utah/raw/", result)
         self.assertIn(f"tree/{record_commit}", result)
         # The record commit has no README.md, so the screenshot must not link to a blob path (404, #1637).
         self.assertNotIn(f"blob/{record_commit}/README.md", result)
         # The record now lives on the `verification` branch, so the block must
         # not embed any local docs/verification/ path.
         self.assertNotIn("docs/verification/", result)
-        self.assertIn("independent desktop tests that do not gate this record", result)
+        self.assertIn(
+            "independent desktop tests, an update-and-rollback test and the :testing promotion, "
+            "none of which gates this record",
+            result,
+        )
         self.assertNotIn("failure", result)
         self.assertIn("every flavor installed, booted, switched and rolled back", result)
-        self.assertIn("screenshots/14-first-boot-desktop.png", result)
+        self.assertIn("screenshots/14-first-boot-fastfetch.png", result)
 
     def test_the_iso_record_pr_is_opened_as_mergeraptor(self):
         # A PR opened with the workflow token gets no pull_request checks and
@@ -317,6 +358,52 @@ class E2eServicesTests(unittest.TestCase):
             bad = run(unit)
             self.assertNotEqual(bad.returncode, 0, unit)
             self.assertIn(f"{unit} failed during first boot", bad.stderr)
+
+    def test_setup_state_asks_firewalld_whether_it_is_running(self):
+        # On a kernel without nf_tables firewalld exits 0: the unit is inactive
+        # with Result=success, which passed on the gaming flavors (Post-Testing
+        # E2E run 52297799833) with no firewall running.
+        script = (ROOT / "iso/scripts/e2e-services.sh").read_text()
+        block = script[script.index("check_system_unit_state() {"):]
+
+        def run(state, enabled="firewalld.service"):
+            harness = (
+                "fail() { echo \"FAIL: $*\" >&2; exit 1; }\n"
+                "scp_target() { :; }\n"
+                "ssh_target() {\n"
+                "  cat >/dev/null\n"
+                "  case \"$1\" in\n"
+                "    *\"--services 'enabled'\"*) echo \"$ENABLED_UNIT\" ;;\n"
+                "    *\"--services 'user_enabled'\"*) echo pipewire.socket ;;\n"
+                # Like firewall-cmd: only "running" goes to stdout. The warning
+                # beside it must not fail a running firewall.
+                "    *\"firewall-cmd --state\"*) echo 'sudo: a warning' >&2\n"
+                "      if [ \"$STATE\" = running ]; then echo running\n"
+                "      else echo \"$STATE\" >&2; return 252; fi ;;\n"
+                "    *is-enabled*) echo enabled ;;\n"
+                "    *) printf 'LoadState=loaded\\nActiveState=inactive\\nResult=success\\n"
+                "ExecMainStartTimestamp=Mon 2026-12-28 12:00:00 UTC\\n' ;;\n"
+                "  esac\n"
+                "}\n"
+                + block + "\nverify_setup_state first\n"
+            )
+            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "ROOT": str(ROOT),
+                   "TEST_USER": "u", "TEST_PASSWORD": "pw", "STATE": state,
+                   "ENABLED_UNIT": enabled}
+            return subprocess.run(["bash", "-eu", "-c", harness],
+                                  capture_output=True, text=True, env=env,
+                                  stdin=subprocess.DEVNULL)
+
+        ok = run("running")
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertIn("  firewalld: running", ok.stdout)
+        for state in ("not running", "failed"):
+            bad = run(state)
+            self.assertNotEqual(bad.returncode, 0, state)
+            self.assertIn(f"firewall-cmd --state: sudo: a warning; {state})", bad.stderr)
+        # An image whose contract does not list firewalld is not asked.
+        absent = run("not running", enabled="gdm.service")
+        self.assertEqual(absent.returncode, 0, absent.stderr)
 
     def test_setup_state_checks_template_units_by_enablement_and_instances(self):
         # kmsconvt@.service (#1237) is a template: `systemctl show` reports

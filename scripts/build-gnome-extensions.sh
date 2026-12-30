@@ -34,14 +34,6 @@ rm -rf "${blur_dir}/build"
 mv /usr/share/gnome-shell/extensions/tmp/caffeine/caffeine@patapon.info /usr/share/gnome-shell/extensions/caffeine@patapon.info
 
 # Dash to Dock
-# patches/dash-to-dock (shared byte-for-byte with Dakota): GNOME Shell imports
-# every enabled extension before it enables any, so the dock can come up after
-# startup-complete; disable-overview-on-startup then never applied and the
-# session started in the Activities overview. git apply runs from / (no
-# repository) and fails the build when a submodule bump no longer takes a patch.
-for patch in /tmp/utah-patches/dash-to-dock/*.patch; do
-    (cd / && git apply -p1 --directory=usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com "${patch}")
-done
 make -C /usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com
 
 # Gradia Capture
@@ -70,7 +62,7 @@ meson setup --prefix=/usr "${gsconnect_dir}" "${gsconnect_dir}/_build"
 meson install -C "${gsconnect_dir}/_build" --skip-subprojects
 # GSConnect installs schemas to /usr/share/glib-2.0/schemas and meson compiles them automatically
 
-# Custom Command Menu and BudsLink Companion run from their source trees.
+# Custom Command Menu runs from its source tree.
 
 # Tailscale Quick Settings
 mv /usr/share/gnome-shell/extensions/tmp/tailscale-gnome-qs/tailscale-gnome-qs@tailscale-qs.github.io /usr/share/gnome-shell/extensions/tailscale-gnome-qs@tailscale-qs.github.io
@@ -122,8 +114,8 @@ rm -rf /usr/share/gnome-shell/extensions/tmp
 # glib-compile-schemas the Containerfile runs next, and glib then drops every
 # override section naming it without a word; Extension.getSettings() would also
 # prefer the local compiled copy over the global one. That is how common's
-# [org.gnome.shell.extensions.dash-to-dock] disable-overview-on-startup=true
-# never applied and GNOME opened the Activities overview at login. Validate
+# [org.gnome.shell.extensions.dash-to-dock] override and two blur-my-shell
+# sections were once silently lost. Validate
 # each extension's schemas strictly, install them into the system directory
 # (never over an existing file), and remove the extension-local directory with
 # its compiled cache. GSConnect's meson install already put its schema there.

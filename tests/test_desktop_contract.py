@@ -382,5 +382,101 @@ class ServicesModeTests(unittest.TestCase):
         self.assertEqual(cm.exception.code, 2)
 
 
+class CompareFlatpaksModeTests(unittest.TestCase):
+    """`--compare-flatpaks BREWFILE CONTRACT` runs the same strict equality check
+    as the in-image verifier against Common's Brewfile plus Utah's appends so
+    preflight (`just check-repos`) catches Common app-list changes before any
+    flavor build starts (#1921).
+    """
+
+    def shipped_common_apps(self):
+        apps = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())["flatpak"]["apps"]
+        return [app for app in apps if app not in desktop.UTAH_FLATPAK_APPENDS]
+
+    def run_compare(self, brewfile_text, contract_path=None):
+        contract_path = contract_path or (ROOT / "contracts/bluefin-desktop.toml")
+        with tempfile.TemporaryDirectory() as tmp:
+            brewfile = Path(tmp) / "system-flatpaks.Brewfile"
+            brewfile.write_text(brewfile_text)
+            with patch.object(
+                desktop.sys, "argv", ["verify", "--compare-flatpaks", str(brewfile), str(contract_path)]
+            ), patch.object(desktop, "read_os_release") as reader, patch.object(
+                desktop, "unit_enabled"
+            ) as unit, patch("sys.stdout", new_callable=__import__("io").StringIO) as out, patch(
+                "sys.stderr", new_callable=__import__("io").StringIO
+            ) as err:
+                rc = desktop.main()
+            reader.assert_not_called()
+            unit.assert_not_called()
+            return rc, out.getvalue(), err.getvalue()
+
+    def test_matching_common_brewfile_with_utah_appends_passes(self):
+        brewfile = "".join(f'flatpak "{app}"\n' for app in self.shipped_common_apps())
+        rc, out, err = self.run_compare(brewfile)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Flatpak contract matches", out)
+        self.assertEqual(err, "")
+
+    def test_brewfile_missing_one_app_fails_naming_missing(self):
+        common_apps = self.shipped_common_apps()
+        dropped = common_apps[-1]
+        brewfile = "".join(f'flatpak "{app}"\n' for app in common_apps[:-1])
+        rc, _, err = self.run_compare(brewfile)
+        self.assertEqual(rc, 1)
+        self.assertIn("ERROR: Flatpak Brewfile differs from the contract", err)
+        self.assertIn(f"missing: {dropped}; extra: none", err)
+
+    def test_brewfile_with_one_extra_app_fails_naming_extra(self):
+        common_apps = self.shipped_common_apps()
+        extra = "org.gnome.SimpleScan"
+        brewfile = "".join(f'flatpak "{app}"\n' for app in common_apps + [extra])
+        rc, _, err = self.run_compare(brewfile)
+        self.assertEqual(rc, 1)
+        self.assertIn("ERROR: Flatpak Brewfile differs from the contract", err)
+        self.assertIn(f"missing: none; extra: {extra}", err)
+
+    def test_reordered_brewfile_fails(self):
+        common_apps = self.shipped_common_apps()
+        reordered = [common_apps[1], common_apps[0], *common_apps[2:]]
+        brewfile = "".join(f'flatpak "{app}"\n' for app in reordered)
+        rc, _, err = self.run_compare(brewfile)
+        self.assertEqual(rc, 1)
+        self.assertIn("missing: none; extra: none", err)
+
+    def test_common_brewfile_already_containing_utah_append_is_not_duplicated(self):
+        apps = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())["flatpak"]["apps"]
+        brewfile = "".join(f'flatpak "{app}"\n' for app in apps)
+        rc, _, err = self.run_compare(brewfile)
+        self.assertEqual(rc, 0, err)
+
+    def test_missing_brewfile_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "absent.Brewfile"
+            with patch.object(
+                desktop.sys,
+                "argv",
+                ["verify", "--compare-flatpaks", str(missing), str(ROOT / "contracts/bluefin-desktop.toml")],
+            ), patch("sys.stderr", new_callable=__import__("io").StringIO) as err:
+                rc = desktop.main()
+        self.assertEqual(rc, 1)
+        self.assertIn("ERROR:", err.getvalue())
+
+    def test_requires_contract_argument(self):
+        with patch.object(desktop.sys, "argv", ["verify", "--compare-flatpaks", "Brewfile"]), \
+                patch.object(desktop.sys, "stderr"):
+            with self.assertRaises(SystemExit) as cm:
+                desktop.main()
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_utah_appends_stay_in_sync_with_configure_services(self):
+        import re
+
+        configure = (ROOT / "scripts/configure-services.sh").read_text()
+        appended = tuple(
+            re.findall(r'echo\s+\'flatpak "([^"]+)"\'\s*>>"\$\{SYSTEM_FLATPAKS\}"', configure)
+        )
+        self.assertEqual(desktop.UTAH_FLATPAK_APPENDS, appended)
+
+
 if __name__ == "__main__":
     unittest.main()

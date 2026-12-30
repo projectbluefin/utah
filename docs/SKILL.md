@@ -11,8 +11,8 @@ next to the code, and the skills cite them.
 1. [`AGENTS.md`](../AGENTS.md) — repo contract, build commands, invariants.
 2. This file — task → source mapping.
 3. The source named in the table below.
-4. `projectbluefin/common` `docs/skills/factory-onboarding.md` for cross-repo
-   factory rules.
+4. [common's `AGENTS.md`](https://github.com/projectbluefin/common/blob/main/AGENTS.md)
+   for rules shared by all Bluefin repositories.
 
 ## Task index
 
@@ -31,19 +31,17 @@ next to the code, and the skills cite them.
 | Reconcile README ↔ docs.projectbluefin.io/utah, add a live component to the docs page, or change the upstream source the docs page renders from | [`skills/docs-parity.md`](skills/docs-parity.md) |
 | Decide whether to write or update a skill | [`skills/skill-improvement.md`](skills/skill-improvement.md) |
 | Record or look up an architecture decision (why the install path, boot chain or updater is what it is, or is about to change) | [`adr/README.md`](adr/README.md) |
-| Onboard into the factory / cross-repo rules | common's `docs/skills/factory-onboarding.md` |
+| Onboard into the factory / cross-repo rules | [common's `AGENTS.md`](https://github.com/projectbluefin/common/blob/main/AGENTS.md) |
 
 ## Skill catalog
 
 [`skills/index.json`](skills/index.json) and [`skills/index.md`](skills/index.md)
-are the generated catalog of all skills, produced by
-`python3 scripts/generate_skill_index.py --write`. They are machine output —
-never hand-edit them; run the generator after changing any skill's front
-matter.
+are the catalog of all skills, and `.claude/skills/<id>/SKILL.md` are pointers
+that let Claude Code find them. `python3 scripts/generate_skill_index.py --write`
+generates all of it from the front matter; do not edit the output by hand.
 
 ## How to load
 
-Read the named source in full before editing the area it covers. If a session
-surfaces a non-obvious pattern or workaround, update the matching source (or
-add a skill under [`skills/`](skills/)) in the same PR — see
+Read the named source before editing the area it covers. If your change makes it
+wrong, correct it in the same PR. For anything more, see
 [`skills/skill-improvement.md`](skills/skill-improvement.md).

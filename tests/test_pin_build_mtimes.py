@@ -3,6 +3,7 @@ import importlib.util
 import os
 from pathlib import Path
 import subprocess
+import sqlite3
 import tempfile
 import unittest
 from unittest import mock
@@ -34,6 +35,27 @@ class PinBuildMtimesTests(unittest.TestCase):
                 self.assertEqual(directory.stat().st_mtime_ns, 1000 * 1_000_000_000)
                 self.assertEqual(payload.stat().st_mtime_ns, 2000 * 1_000_000_000)
             self.assertEqual(*snapshots)
+
+    def test_same_size_rpmdb_update_has_distinct_layer_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            db = root / pin.RPMDB.lstrip("/")
+            db.parent.mkdir(parents=True)
+            with sqlite3.connect(db) as connection:
+                connection.execute("CREATE TABLE packages (name TEXT)")
+                connection.execute("INSERT INTO packages VALUES ('meson')")
+            pin.normalize(root, {}, 1000, rpmdb_epoch_offset=1)
+            installed = db.stat()
+
+            with sqlite3.connect(db) as connection:
+                connection.execute("DELETE FROM packages WHERE name = 'meson'")
+            pin.normalize(root, {}, 1000, rpmdb_epoch_offset=2)
+            removed = db.stat()
+            self.assertEqual(installed.st_size, removed.st_size)
+            self.assertNotEqual(installed.st_mtime_ns, removed.st_mtime_ns)
+
+            pin.normalize(root, {}, 1000)
+            self.assertEqual(db.stat().st_mtime_ns, removed.st_mtime_ns)
 
     def test_symlink_target_outside_the_root_is_not_modified(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -83,7 +105,7 @@ class MainTests(unittest.TestCase):
                 mock.patch.object(pin.subprocess, "run", return_value=result) as run, \
                 mock.patch.object(pin.Path, "read_text", return_value=MOUNTINFO), \
                 mock.patch.object(pin, "normalize") as normalize:
-            for name in ("SOURCE_DATE_EPOCH", "UTAH_REWRITE_TIMESTAMPS"):
+            for name in ("SOURCE_DATE_EPOCH", "UTAH_REWRITE_TIMESTAMPS", "UTAH_RPMDB_EPOCH_OFFSET"):
                 if name not in (env or {}):
                     os.environ.pop(name, None)
             pin.main()
@@ -105,6 +127,11 @@ class MainTests(unittest.TestCase):
         _, normalize = self.run_main("/usr/bin/bash\t1700000000\n",
                                      {"SOURCE_DATE_EPOCH": "1710000000"})
         self.assertEqual(normalize.call_args.args[2], 1710000000)
+
+    def test_package_layer_offset_reaches_normalize(self):
+        _, normalize = self.run_main("/usr/bin/bash\t1700000000\n",
+                                     {"UTAH_RPMDB_EPOCH_OFFSET": "2"})
+        self.assertEqual(normalize.call_args.kwargs["rpmdb_epoch_offset"], 2)
 
     def test_empty_rpm_database_refuses_before_touching_the_tree(self):
         with self.assertRaisesRegex(RuntimeError, "no payload mtimes"):

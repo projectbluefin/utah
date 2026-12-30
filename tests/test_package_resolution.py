@@ -490,7 +490,7 @@ class ParityContractTests(unittest.TestCase):
         expected = {
             "anthy-unicode", "fcitx5-gtk",
             "ibus-anthy", "ibus-hangul", "ibus-libpinyin",
-            "ibus-typing-booster",
+            "ibus-rime", "ibus-typing-booster", "emoji-picker",
             "libhangul", "libpinyin", "m17n-db", "m17n-lib",
             "ibus-mozc", "ibus-unikey",
         }
@@ -604,8 +604,10 @@ class ImageSizeTests(unittest.TestCase):
         command = self.flip_command()
         self.assertIn("grep -q '^enabled=0$'", command)
         self.assertRegex(command, r"grep -q '\^# [^']+' /etc/yum\.repos\.d/utah-packages\.repo")
-        self.assertIn("/utah-pin-build-mtimes",
-                      (ROOT / "Containerfile").read_text().split(command, 1)[1][:200])
+        after_flip = (ROOT / "Containerfile").read_text().split(command, 1)[1]
+        # Follow the continued RUN instruction, allowing Dockerfile comments.
+        rest_of_run = re.match(r"(?:[^\n]*\\\n|[ \t]*#[^\n]*\n)*[^\n]*", after_flip)
+        self.assertIn("/utah-pin-build-mtimes", rest_of_run.group())
 
     def test_package_repository_file_is_enabled_only_during_the_build(self):
         text = (ROOT / "packages/utah-packages.repo").read_text()
@@ -685,8 +687,37 @@ class DesktopUnitEnablementTests(unittest.TestCase):
             contract.get("services", {}).get("enabled", []),
         )
         overlay = tomllib.loads((ROOT / "packages/utah.toml").read_text())
+        services = overlay.get("services", {}).get("packages", [])
+        # systemd 263 split systemd-boot-update.service into systemd-boot and
+        # split systemd-boot-unsigned into per-arch noarch packages (-x64 and
+        # -aa64) that both Provide systemd-boot-unsigned (#2287). Requesting
+        # the old Provide picked -aa64 alphabetically on x86_64 and broke
+        # verify-rpm-contract; keep both concrete x64 subpackages in [services].
+        self.assertIn("systemd-boot", services)
+        self.assertIn("systemd-boot-unsigned-x64", services)
+        self.assertNotIn("systemd-boot-unsigned", services)
+        # The image installs the resolved base + overlay list, so no manifest
+        # may add the generic or ARM name from another section either.
+        resolved = installer.contract(
+            ROOT / "packages/base.toml", ROOT / "packages/utah.toml", "44"
+        )
+        self.assertIn("systemd-boot-unsigned-x64", resolved)
+        self.assertNotIn("systemd-boot-unsigned", resolved)
+        self.assertNotIn("systemd-boot-unsigned-aa64", resolved)
+
+    def test_systemd_imds_subpackage_matches_desktop_contract_socket(self):
+        # systemd 263 moved systemd-imdsd.socket out of systemd/systemd-udev
+        # into systemd-imds (#2287). The desktop contract enables the socket
+        # for Dakota parity (#1271, #1272), so [services] must request the
+        # subpackage explicitly.
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
         self.assertIn(
-            "systemd-boot-unsigned",
+            "systemd-imdsd.socket",
+            contract.get("services", {}).get("enabled", []),
+        )
+        overlay = tomllib.loads((ROOT / "packages/utah.toml").read_text())
+        self.assertIn(
+            "systemd-imds",
             overlay.get("services", {}).get("packages", []),
         )
 
@@ -744,17 +775,20 @@ class FlathubCollectionIdTests(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
 
     def test_preinstall_does_not_hold_up_boot(self):
-        # As a oneshot wanted by multi-user.target with default dependencies,
-        # graphical.target waited 60s for the Flathub download on first boot.
-        import configparser
+        # The start-up ordering (DefaultDependencies=no and friends) comes from
+        # common's unit (common#1812); the desktop contract asserts it in the
+        # image. Utah's drop-in only wraps ExecStart and must not reintroduce a
+        # [Unit] section.
         dropin = ROOT / ("system_files/shared/usr/lib/systemd/system/"
                          "flatpak-preinstall.service.d/10-utah-background.conf")
-        parser = configparser.ConfigParser(strict=False, interpolation=None)
-        parser.optionxform = str
-        parser.read_string(dropin.read_text())
-        self.assertEqual(parser["Unit"]["DefaultDependencies"], "no")
-        self.assertIn("basic.target", parser["Unit"]["After"].split())
-        self.assertIn("shutdown.target", parser["Unit"]["Conflicts"].split())
+        lines = [line.strip() for line in dropin.read_text().splitlines()]
+        self.assertNotIn("[Unit]", lines)
+        self.assertIn("[Service]", lines)
+        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
+        guarded = contract["configuration"]["file_contains"][
+            "/usr/lib/systemd/system/flatpak-preinstall.service"]
+        self.assertIn("DefaultDependencies=no", guarded)
+        self.assertIn("IOSchedulingClass=idle", guarded)
 
     def test_preinstall_service_is_not_disabled_by_a_preset(self):
         # Enable-by-default (#1233) turns it on unless a preset disables it;

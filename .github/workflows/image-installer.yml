@@ -279,7 +279,15 @@ jobs:
             UTAH_RAW_BACKEND="$BACKEND" \
             bash iso/raw/build-raw-image.sh localhost/utah-raw:ci "$WORK/medium.raw" "${SOURCE_REF%@*}:testing"
           # The backend the build chose (backend.json), for the steps below.
-          echo "MEDIUM_BACKEND=$(jq -r .backend "$WORK/raw-evidence/backend.json")" >> "$GITHUB_ENV"
+          # When an explicit backend was requested (for example backend: composefs
+          # from the blocking Post-Testing E2E gate), fail if the build selected
+          # another backend (#2270).
+          MEDIUM_BACKEND=$(jq -r .backend "$WORK/raw-evidence/backend.json")
+          if [[ "$BACKEND" != auto && "$MEDIUM_BACKEND" != "$BACKEND" ]]; then
+            echo "::error::requested backend '$BACKEND' but build selected '$MEDIUM_BACKEND'"
+            exit 1
+          fi
+          echo "MEDIUM_BACKEND=$MEDIUM_BACKEND" >> "$GITHUB_ENV"
       - name: Bake the Flatpaks into the medium and shrink it
         id: medium
         run: |

@@ -127,7 +127,6 @@ files = [
   "/etc/dconf/profile/user",
   "/etc/dconf/db/distro.d/01-bluefin-folders",
   "/etc/dconf/db/distro.d/02-bluefin-keybindings",
-  "/etc/dconf/db/distro.d/03-bluefin-ptyxis-palette",
   "/etc/dconf/db/distro.d/04-bluefin-custom-command-menu",
   # Dakota's extension defaults and keybindings (dakota-config-custom-command-menu-dconf).
   "/etc/dconf/db/distro.d/06-dakota-keybindings",
@@ -141,7 +140,7 @@ files = [
   # and the login screen shows the Fedora wordmark instead of Bluefin (#378).
   "/etc/dconf/db/gdm.d/01-bluefin-gdm-logo",
   "/usr/share/glib-2.0/schemas/zz3-bluefin-unsupported-stuff.gschema.override",
-  # GTK3 apps follow the light/dark style (#1342): the user service that
+  # GTK3 apps follow the light/dark style (#1342): Common's user service that
   # switches gtk-theme between adw-gtk3 and adw-gtk3-dark, and the theme.
   "/usr/libexec/ublue-gtk3-theme-sync",
   "/usr/lib/systemd/user/ublue-gtk3-theme-sync.service",
@@ -167,11 +166,6 @@ files = [
   "/usr/lib/systemd/system/ublue-booted-image.service",
   "/usr/bin/ublue-booted-image-sync",
   "/usr/lib/systemd/system/bluefin-remove-installer.service",
-  # Dakota's two monthly-wallpaper units (#1266); the default wallpaper stays
-  # common's (see configure-services.sh).
-  "/usr/lib/systemd/system/ublue-wallpaper-month.service",
-  "/usr/lib/systemd/system/bluefin-wallpaper-month.service",
-  "/usr/libexec/bluefin-wallpaper-month-sync",
   # GNOME OS's fallback NTP server for systemd-timesyncd (#1228).
   "/usr/lib/systemd/timesyncd.conf.d/10-gnome-os-fallback-ntp.conf",
   # Common files configure-services.sh patches or checks for Dakota parity.
@@ -184,6 +178,10 @@ files = [
   # Common's countme unit carries the start limits (#741) Utah once added by
   # drop-in; file_contains below fails the build if Common drops them.
   "/usr/lib/systemd/system/projectbluefin-countme.service",
+  # Common's first-boot Flatpak unit, which Utah's drop-in extends. Its
+  # background ordering and idle I/O priority (common#1812) are asserted by
+  # file_contains below.
+  "/usr/lib/systemd/system/flatpak-preinstall.service",
   "/etc/skel/.config/ghostty/config.ghostty",
   # Dakota's key remapper and its uinput helper (#1222): kanata's opt-in unit
   # and preset, and ydotool's uinput udev rule and modules-load drop-in.
@@ -245,6 +243,9 @@ files = [
   "/usr/lib/sysusers.d/bluefin-udev-groups.conf",
   "/usr/lib/udev/rules.d/90-hide-composefs-loop.rules",
   "/usr/lib/systemd/journald.conf.d/90-persistent-journal.conf",
+  # dakota-config-gnome-software-shim: the app chooser's "Find More in
+  # Software" runs gnome-software, which this helper turns into Bazaar (#2391).
+  "/usr/bin/gnome-software",
   # Dakota's zswap and disk-backed swapfile (elements/bluefin/zswap-config.bst,
   # swapfile.bst), plus the zstd initramfs driver and swapfile_t label Utah's
   # kernel and SELinux need (#1224). The swap unit is wanted statically.
@@ -275,11 +276,15 @@ files = [
   # manual updates, and the hardware-check config that replaces Common's
   # distrobox-only one (dakota-config-uupd; the binary is downloaded by the
   # Containerfile). file_contains below pins the units' contents.
+  # The polkit rule is required at Common's /usr/share path (#2061, common#1857),
+  # not Dakota's /etc copy: once dakota#2102 drops the /etc copy the /etc entry
+  # would fail the build, while the /usr/share entry passes whether or not the
+  # /etc copy is still present. The rule's contents are narrowed by common#1869.
   "/usr/bin/uupd",
   "/usr/lib/systemd/system/uupd.service",
   "/usr/lib/systemd/system/uupd.timer",
   "/usr/lib/systemd/system/uupd-manual.service",
-  "/etc/polkit-1/rules.d/uupd.rules",
+  "/usr/share/polkit-1/rules.d/uupd.rules",
   "/etc/uupd/config.json",
   # Dakota ships freedesktop-sdk's git-lfs with a system LFS filter; the
   # git-lfs RPM's %post writes it (`git lfs install --system`).
@@ -377,6 +382,10 @@ files = [
 "/usr/lib/systemd/system/projectbluefin-countme.service" = [
   "StartLimitBurst=20",
   "StartLimitIntervalSec=120",
+]
+"/usr/lib/systemd/system/flatpak-preinstall.service" = [
+  "DefaultDependencies=no",
+  "IOSchedulingClass=idle",
 ]
 "/etc/profile.d/bluefin-shell-defaults.sh" = [
   ": \"${BLUEFIN_SHELL_ENABLE_MOTD:=0}\"",
@@ -490,7 +499,7 @@ files = [
   'subject.isInGroup("wheel")',
   "subject.local",
 ]
-# Dakota's elements/bluefin/uupd.bst units: configure-services.sh installs
+# Dakota's elements/bluefin/uupd.bst units: dakota-config-uupd installs
 # upstream's daily timer over Common's four-a-day one, and adds the flag.
 "/usr/lib/systemd/system/uupd.timer" = [
   "OnCalendar=*-*-* 04:00:00",
@@ -500,6 +509,12 @@ files = [
 ]
 "/etc/uupd/config.json" = [
   '"bat-min-percent": 20',
+]
+# Common's narrowed rule (common#1869); configure-services.sh removes the
+# unrestricted /etc copy from dakota-config-uupd that would shadow it.
+"/usr/share/polkit-1/rules.d/uupd.rules" = [
+  "subject.local && subject.active",
+  'subject.isInGroup("wheel")',
 ]
 # Dakota parity (#1259): freedesktop-sdk components/git-lfs.bst appends this
 # [filter "lfs"] stanza to /etc/gitconfig; Hummingbird's git-lfs writes the
@@ -536,9 +551,6 @@ files = [
   "/usr/share/flatpak/preinstall.d/ghostty.preinstall",
   # Spacebar file previews in Files (Sushi), from Flathub (#1015).
   "/usr/share/flatpak/preinstall.d/nautilus-previewer.preinstall",
-  # BudsLink backs the default-enabled BudsLink-Companion extension
-  # (dakota-config-flatpak-apps: Dakota's files/oci/bluefin-flatpak/preinstall.d/).
-  "/usr/share/flatpak/preinstall.d/io.github.maniacx.BudsLink.preinstall",
   "/etc/flatpak/remotes.d/tuna-os.flatpakrepo",
   "/usr/share/ublue-os/privileged-setup.hooks.d/99-flatpaks.sh",
   "/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile",
@@ -583,29 +595,40 @@ apps = [
   "org.gtk.Gtk3theme.adw-gtk3",
   "org.gtk.Gtk3theme.adw-gtk3-dark",
   "org.mozilla.firefox",
-  # Not in common's Brewfile: configure-services.sh appends it, as Dakota does
-  # (projectbluefin/dakota elements/bluefin/common.bst).
-  "io.github.maniacx.BudsLink",
 ]
 
-# Software decoders that must load, not merely be installed (#1116). Utah's
-# supported H.264 path is openh264dec; the factory's libav plugin is built
-# against ffmpeg-free, which registers no H.264 decoder, so avdec_h264 is not
-# part of the contract.
+# Software decoders that must load, not merely be installed (#1116). The
+# factory FFmpeg is built with every native encoder and decoder, as Dakota's
+# 0002-ffmpeg-enable-all-native-codecs.patch builds it (utah-packages#1448), so
+# gst-libav registers avdec_h264 and avdec_h265 and OpenH264 is no longer
+# shipped (#12).
 [media]
-# dav1ddec is gstreamer-plugins-rs's AV1 decoder (gstreamer1-plugin-dav1d), as
-# Dakota ships it (#12).
-decoders = ["openh264dec", "dav1ddec"]
+# avdec_* come from gst-libav over the factory FFmpeg; dav1ddec is
+# gstreamer-plugins-rs's AV1 decoder (gstreamer1-plugin-dav1d) and vp9dec is
+# gst-plugins-good's libvpx decoder, as Dakota ships them (#12).
+decoders = ["avdec_h264", "avdec_h265", "dav1ddec", "vp9dec"]
+# Native decoders `ffmpeg -decoders` must list. Fedora's allowlist build leaves
+# these four out, so their absence means a curated FFmpeg replaced the factory's.
+ffmpeg_decoders = ["h264", "hevc", "vc1", "vvc"]
 
 # Every [section] in schema_dir/*.gschema.override must name a schema some
 # *.gschema.xml there declares. glib-compile-schemas drops a section for a
 # missing schema without a message or a failing exit: common's
-# [org.gnome.shell.extensions.dash-to-dock] (disable-overview-on-startup=true)
-# and two blur-my-shell sections were lost that way while the extensions kept
-# their schemas in their own directories, so GNOME opened the Activities
-# overview at login. A second file declaring a schema id fails here too.
+# [org.gnome.shell.extensions.dash-to-dock] and two blur-my-shell sections
+# were lost that way, with no error, while the extensions kept their schemas
+# in their own directories. A second file declaring a schema id fails here
+# too.
 [gsettings]
 schema_dir = "/usr/share/glib-2.0/schemas"
+# Extension dconf keyfiles whose [section] headers must match a `path=`
+# declared by an installed *.gschema.xml in schema_dir (#754, #2261).
+# 08-dakota-extension-defaults is installed at build time by
+# dakota-config-custom-command-menu-dconf (#1297), not checked into
+# system_files, so this guard runs in the composed image.
+dconf_files = [
+  "/etc/dconf/db/distro.d/04-bluefin-custom-command-menu",
+  "/etc/dconf/db/distro.d/08-dakota-extension-defaults",
+]
 
 # Override sections that may stay unresolved, with the reason. A listed schema
 # that becomes installed, or that no override names any more, fails the check.
@@ -619,25 +642,37 @@ schema_dir = "/usr/share/glib-2.0/schemas"
 # nautilus-open-any-terminal, so there is no parity gap to track.
 "com.github.stunkymonkey.nautilus-open-any-terminal" = "nautilus-open-any-terminal is not in Utah's or Dakota's package set"
 
+# Extension dconf sections that may stay unresolved, with the reason. A listed
+# section that matches an installed schema, or disappears from the checked
+# dconf files, fails the check so the list cannot go stale.
+[gsettings.unresolved_dconf_sections]
+# Utah dropped BudsLink-Companion (#1950); the pinned
+# dakota-config-custom-command-menu-dconf RPM still carries its section until
+# utah-packages#1446 catches dakota-config up past Dakota 7d663749.
+"org/gnome/shell/extensions/BudsLink-Companion" = "BudsLink-Companion was dropped (#1950); dakota-config still carries this section until utah-packages#1446 updates past Dakota 7d663749"
+
 # Effective values `gsettings get SCHEMA KEY` must print in the composed image.
 [gsettings.values]
-"org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup" = "true"
 # GTK3 reads gtk-theme, not color-scheme; ublue-gtk3-theme-sync.service keeps
 # it on the matching adw-gtk3 variant (#1342).
 "org.gnome.desktop.interface gtk-theme" = "'adw-gtk3'"
 # Default-enabled extensions are exactly Dakota's set, in Dakota's order
 # (projectbluefin/dakota elements/bluefin/shell-extensions/disable-ext-validator.bst).
 # Utah's other bundled extensions stay installed but opt-in.
-"org.gnome.shell enabled-extensions" = "['caffeine@patapon.info', 'appindicatorsupport@rgcjonas.gmail.com', 'bazaar-integration@kolunmi.github.io', 'blur-my-shell@aunetx', 'dash-to-dock@micxgx.gmail.com', 'fuzzy-application-search@mkhl.codeberg.page', 'gradia-integration@alexandervanhee.github.io', 'gsconnect@andyholmes.github.io', 'custom-command-list@storageb.github.com', 'BudsLink-Companion@maniacx.github.com', 'tilingshell@ferrarodomenico.com']"
+"org.gnome.shell enabled-extensions" = "['caffeine@patapon.info', 'appindicatorsupport@rgcjonas.gmail.com', 'bazaar-integration@kolunmi.github.io', 'blur-my-shell@aunetx', 'dash-to-dock@micxgx.gmail.com', 'fuzzy-application-search@mkhl.codeberg.page', 'gradia-integration@alexandervanhee.github.io', 'gsconnect@andyholmes.github.io', 'custom-command-list@storageb.github.com', 'tilingshell@ferrarodomenico.com']"
 
 # Policy modules the image build loads (Containerfile, semodule -n -i), checked
 # with `semodule -l`. The store lives under /etc/selinux (#551); these are the
 # modules every image must ship, whatever users add locally.
 # utah_bootc_probe: dontaudit bootc's expected mac_admin probe from plain
 # services, two AVC denials every boot otherwise (#1198). Also dontaudit
-# systemd_nsresourced_t dac_read_search on its own domain (#1329).
+# systemd_nsresourced_t dac_read_search on its own domain (#1329) and
+# sshd_session_t searching the module store (#1979).
+# utah_coredumpd: allow systemd_coredump_t rw_dir_perms on
+# systemd_coredump_var_run_t:dir so systemd-coredumpd can bind
+# /run/systemd/coredumpd/kernel (#2308).
 [selinux]
-modules = ["utah_bootc_probe"]
+modules = ["utah_bootc_probe", "utah_coredumpd"]
 
 [services]
 enabled = [
@@ -657,8 +692,6 @@ enabled = [
   "bootc-unified-storage.timer",
   "brew-setup.service",
   "cups.socket",
-  "ublue-wallpaper-month.service",
-  "bluefin-wallpaper-month.service",
   "dconf-update.service",
   "flatpak-nuke-fedora.service",
   "flatpak-preinstall.service",
@@ -831,14 +864,14 @@ disabled = [
   # iscsi.service is not listed: Fedora's [Install] section holds only
   # Also=iscsi-starter.service, so `systemctl is-enabled` reports it as
   # "indirect" whatever the preset says. iscsi-starter.service is the unit
-  # that starts it at boot, and it is asserted below.
+  # that starts it at boot, and it is asserted below. iscsiuio.service and
+  # .socket are not listed either: Fedora builds the -iscsiuio subpackage
+  # only below RHEL 11, so the factory no longer publishes it (#1946).
   "iscsi-init.service",
   "iscsi-starter.service",
   "iscsi-onboot.service",
   "iscsid.service",
   "iscsid.socket",
-  "iscsiuio.service",
-  "iscsiuio.socket",
   "isnsd.service",
   # Enable-by-default must not reach these (#1233): authselect-first-boot
   # would reset the build's authselect features on first boot, livesys is

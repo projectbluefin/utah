@@ -8,7 +8,10 @@ fails when a declared gate does not really enforce anything:
   * the workflow file, job or script named by a gate does not exist;
   * the workflow is not reachable from any active trigger
     (never_tested_is_not_green);
-  * a *blocking* gate's job is not in the promotion job's `needs`;
+  * a *blocking* gate's job is not in the promotion job's `needs` -- for a
+    gate in a reusable workflow, the job that calls that workflow from
+    post-testing-e2e.yml must be in `needs` and satisfy any `with:` inputs
+    declared on the gate;
   * a *blocking* gate's job can fail silently with `continue-on-error`
     (skipped_is_not_green);
   * a scheduled gate's cadence is slower than its freshness_sla_days
@@ -28,6 +31,7 @@ from pathlib import Path
 import yaml
 
 PROMOTE_JOB_DEFAULT = "promote-to-testing"
+PROMOTE_WORKFLOW = ".github/workflows/post-testing-e2e.yml"
 ACTIVE_TRIGGERS = (
     "schedule",
     "push",
@@ -140,8 +144,69 @@ def max_schedule_gap_days(schedule) -> int | None:
     return max((matching[i] - matching[i - 1]).days for i in range(1, len(matching)))
 
 
+def normalize_local_workflow(ref) -> str | None:
+    """Normalize a local reusable-workflow reference to a repo-relative path.
+
+    ``uses: ./.github/workflows/image-installer.yml`` and a gate's
+    ``workflow: .github/workflows/image-installer.yml`` name the same file.
+    External actions and non-workflow uses return None.
+    """
+    if not isinstance(ref, str) or not ref:
+        return None
+    ref = ref.split("@", 1)[0]
+    if ref.startswith("./"):
+        ref = ref[2:]
+    if not ref.startswith(".github/workflows/"):
+        return None
+    return ref
+
+
+def workflow_call_inputs(wf: dict) -> dict | None:
+    """The ``on.workflow_call.inputs`` mapping, or None if not callable."""
+    on = workflow_on(wf)
+    if isinstance(on, dict):
+        if "workflow_call" not in on:
+            return None
+        wc = on.get("workflow_call")
+        if isinstance(wc, dict):
+            inputs = wc.get("inputs")
+            return inputs if isinstance(inputs, dict) else {}
+        return {}
+    if isinstance(on, list) and "workflow_call" in on:
+        return {}
+    return None
+
+
+def _input_matches(actual, expected) -> bool:
+    """Exact comparison for workflow_call inputs without bool/int conflation."""
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return type(actual) is type(expected) and actual == expected
+    return actual == expected
+
+
+def _caller_input_mismatches(caller_def: dict, required_with: dict,
+                             call_inputs: dict) -> list:
+    """Return (key, expected, actual) for each required input the caller misses."""
+    caller_with = (caller_def or {}).get("with")
+    if not isinstance(caller_with, dict):
+        caller_with = {}
+    mismatches = []
+    for key, expected in required_with.items():
+        if key not in call_inputs:
+            continue
+        if key in caller_with:
+            actual = caller_with[key]
+        else:
+            input_def = call_inputs.get(key)
+            actual = (input_def.get("default")
+                      if isinstance(input_def, dict) else None)
+        if not _input_matches(actual, expected):
+            mismatches.append((key, expected, actual))
+    return mismatches
+
+
 def promote_needs(root: Path, promote_job: str) -> set:
-    wf = load_yaml(root / ".github" / "workflows" / "post-testing-e2e.yml")
+    wf = load_yaml(root / PROMOTE_WORKFLOW)
     needs = wf.get("jobs", {}).get(promote_job, {}).get("needs", [])
     return set(needs) if isinstance(needs, list) else set()
 
@@ -150,7 +215,7 @@ def promote_if(root: Path, promote_job: str) -> str | None:
     """The promote job's ``if:`` condition, or None if the job/condition is
     absent. A promote job that runs unconditionally (no ``if:`` or
     ``if: always()``) lets promotion proceed even after a gated job fails."""
-    wf = load_yaml(root / ".github" / "workflows" / "post-testing-e2e.yml")
+    wf = load_yaml(root / PROMOTE_WORKFLOW)
     job = wf.get("jobs", {}).get(promote_job)
     if not job:
         return None
@@ -162,6 +227,8 @@ def check_spec(spec: dict, root: Path, promote_job: str = PROMOTE_JOB_DEFAULT) -
     errors: list = []
     needs = promote_needs(root, promote_job)
     promote_condition = promote_if(root, promote_job)
+    promote_jobs = load_yaml(root / PROMOTE_WORKFLOW).get("jobs", {})
+    promote_workflow = normalize_local_workflow(PROMOTE_WORKFLOW)
 
     for crit in spec.get("criteria", []):
         cid = crit.get("id", "<unnamed>")
@@ -192,20 +259,111 @@ def check_spec(spec: dict, root: Path, promote_job: str = PROMOTE_JOB_DEFAULT) -
             if not active_triggers(workflow_on(wf)):
                 errors.append(f"{cid}: {wf_rel} is not reachable from any trigger")
 
+            gate_workflow = normalize_local_workflow(wf_rel) or wf_rel
+            gate_with = gate.get("with")
+            call_inputs = workflow_call_inputs(wf)
+            if gate_with is not None:
+                if not isinstance(gate_with, dict):
+                    errors.append(f"{cid}: gate {job!r} with: must be a mapping")
+                    gate_with = {}
+                elif gate_with:
+                    if gate_workflow == promote_workflow:
+                        errors.append(
+                            f"{cid}: gate {job!r} in {wf_rel} cannot specify "
+                            f"with: inputs on a direct promotion job"
+                        )
+                    elif call_inputs is None:
+                        errors.append(
+                            f"{cid}: gate {job!r} in {wf_rel} specifies with: "
+                            f"inputs, but {wf_rel} has no workflow_call trigger"
+                        )
+                    else:
+                        for key in gate_with:
+                            if key not in call_inputs:
+                                errors.append(
+                                    f"{cid}: gate {job!r} in {wf_rel} requires "
+                                    f"unknown workflow_call input {key!r}"
+                                )
+
             if enforcement != "blocking":
                 continue
 
-            if job not in needs:
-                errors.append(
-                    f"{cid}: blocking gate {job!r} is not in "
-                    f"{promote_job}'s needs {sorted(needs)}"
-                )
             if job_def.get("continue-on-error"):
                 errors.append(
                     f"{cid}: blocking gate {job!r} sets continue-on-error and "
                     f"can fail silently"
                 )
 
+            # A gate in post-testing-e2e.yml blocks through its own job in the
+            # promotion `needs`. A gate in a reusable workflow (for example
+            # image-installer.yml's e2e job) blocks through the job in
+            # post-testing-e2e.yml that calls that workflow: the caller's
+            # failure includes a failure of any job it calls, and its effective
+            # `with:` inputs must satisfy any inputs required by the gate.
+            if gate_workflow == promote_workflow:
+                callers = [job]
+            else:
+                all_callers = [
+                    name for name, caller_def in promote_jobs.items()
+                    if normalize_local_workflow((caller_def or {}).get("uses"))
+                    == gate_workflow
+                ]
+                if not all_callers:
+                    errors.append(
+                        f"{cid}: blocking gate {job!r} in {wf_rel} is not "
+                        f"called from {PROMOTE_WORKFLOW}"
+                    )
+                    callers = []
+                elif gate_with and call_inputs is not None:
+                    matching_callers = []
+                    mismatched = []
+                    for name in all_callers:
+                        mismatches = _caller_input_mismatches(
+                            promote_jobs.get(name) or {}, gate_with, call_inputs
+                        )
+                        if mismatches:
+                            mismatched.append((name, mismatches))
+                        else:
+                            matching_callers.append(name)
+                    if matching_callers:
+                        callers = matching_callers
+                    else:
+                        for name, mismatches in mismatched:
+                            for key, expected, actual in mismatches:
+                                errors.append(
+                                    f"{cid}: blocking gate {job!r} in {wf_rel} "
+                                    f"requires input {key!r}={expected!r}, but "
+                                    f"caller {name!r} resolves to {actual!r}"
+                                )
+                        callers = all_callers
+                else:
+                    callers = all_callers
+
+            enforcing = [name for name in callers if name in needs]
+            if callers and not enforcing:
+                if gate_workflow == promote_workflow:
+                    errors.append(
+                        f"{cid}: blocking gate {job!r} is not in "
+                        f"{promote_job}'s needs {sorted(needs)}"
+                    )
+                else:
+                    errors.append(
+                        f"{cid}: blocking gate {job!r} in {wf_rel} is called "
+                        f"by {sorted(callers)}, none in {promote_job}'s needs "
+                        f"{sorted(needs)}"
+                    )
+
+            for name in enforcing:
+                if name == job:
+                    continue
+                caller_def = promote_jobs.get(name) or {}
+                if caller_def.get("continue-on-error"):
+                    errors.append(
+                        f"{cid}: blocking gate {job!r} is called by {name!r} "
+                        f"which sets continue-on-error and can fail silently"
+                    )
+
+            condition_jobs = enforcing or callers
             # A promote job that runs unconditionally (no `if:`) or that runs on
             # always()/failure() lets promotion proceed after this gate fails,
             # so a dead or failing gate would still graduate. A bare
@@ -225,7 +383,10 @@ def check_spec(spec: dict, root: Path, promote_job: str = PROMOTE_JOB_DEFAULT) -
                     f"{cid}: {promote_job} if: {promote_condition!r} lets "
                     f"promotion proceed when {job!r} fails"
                 )
-            if f"needs.{job}.result == 'success'" not in (promote_condition or ""):
+            if not any(
+                f"needs.{name}.result == 'success'" in (promote_condition or "")
+                for name in condition_jobs
+            ):
                 errors.append(
                     f"{cid}: blocking gate {job!r} is not required to succeed "
                     f"in {promote_job}'s if:"

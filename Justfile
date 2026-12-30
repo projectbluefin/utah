@@ -125,6 +125,9 @@ check:
     # Every executable release asset fetched during composition must be pinned
     # and verified; no build may resolve a mutable latest release.
     python3 scripts/check-download-integrity.py
+    # Every published artifact must carry a signature made by the job that
+    # published it; a checksum pushed beside it authenticates nothing (#1726).
+    python3 scripts/check-signed-publish.py
     # Reject unpinned Python installs before running the rest of the suite.
     python3 tests/test_python_install_pins.py
     # The status page's package grid is generated from the manifests; a stale
@@ -149,6 +152,7 @@ check:
     bash scripts/check-skill-frontmatter.sh
     bash scripts/check-skill-index.sh
     python3 scripts/generate_skill_index.py --check
+    python3 scripts/check-doc-links.py
     python3 scripts/generate_agent_context.py --check
     # Neither workflows nor the Justfile may carry their own copy of the flavor
     # list or flavored image names. That drift is what config/flavors.json and
@@ -182,24 +186,84 @@ check-desktop-contract image_ref="localhost/utah:testing":
       "{{ image_ref }}" /tmp/verify-gnome-extensions.py
 
 # Fail fast when a contract package is in none of the repositories the image
-# actually enables, instead of discovering it twenty minutes into a build.
+# actually enables, or when the pinned Common image's system Flatpak list has
+# drifted from contracts/bluefin-desktop.toml, instead of discovering it twenty
+# minutes into a build.
 #
-# The pinned base image is pulled from a remote registry here, so a CDN that
-# drops a blob mid-read fails this gate before a single package is evaluated.
-# Exit 125 is the container engine refusing to run the container at all, which
-# is that failure and not a verdict about the package set. The flavor builds
-# already retry their registry work, and this gate gates them, so a transient
-# here is strictly more expensive than one there. Retry 125 and nothing else:
-# a real resolution failure must stay immediate and loud rather than paying for
-# three slow dnf resolves to reach the same answer.
+# The pinned Common and base images are pulled from remote registries here, so a
+# CDN that drops a blob mid-read fails this gate before a single package is
+# evaluated. Exit 125 is the container engine refusing to create or run the
+# container at all, which is that failure and not a verdict about the contract.
+# The flavor builds already retry their registry work, and this gate gates them,
+# so a transient here is strictly more expensive than one there. Retry 125 and
+# nothing else: a real mismatch or resolution failure must stay immediate and
+# loud rather than paying for three slow attempts to reach the same answer.
 #
-# Resolves dependencies on the pinned base and package image. Needs podman and network.
-# Then probes each [unavailable] entry the same way: a blocked entry that now
-# resolves is stale parity debt, and the base image is already cached.
+# Checks the pinned Common Brewfile against [flatpak].apps, then resolves
+# dependencies on the pinned base and package image, and finally probes each
+# [unavailable] entry the same way. Needs podman and network.
 check-repos:
     #!/usr/bin/env bash
     set -uo pipefail
     python3 scripts/check-retag-names.py || exit "$?"
+    check_common_flatpaks() {
+      local common_image common_sha common_ref tmp cid status
+      common_image="$(sed -n 's/^ARG COMMON_IMAGE=//p' Containerfile | head -n 1)"
+      common_sha="$(sed -n 's/^ARG COMMON_IMAGE_SHA=//p' Containerfile | head -n 1)"
+      common_ref="$(sed -n 's/^ARG COMMON_IMAGE_REF=//p' Containerfile | head -n 1)"
+      common_ref="${common_ref//\$\{COMMON_IMAGE\}/${common_image}}"
+      common_ref="${common_ref//\$\{COMMON_IMAGE_SHA\}/${common_sha}}"
+      if [[ ! "$common_ref" =~ ^[a-zA-Z0-9./:_-]+@sha256:[0-9a-f]{64}$ ]]; then
+        echo "check-repos: expected digest-pinned COMMON_IMAGE_REF in Containerfile, got '${common_ref}'" >&2
+        return 1
+      fi
+      tmp="$(mktemp -d "${TMPDIR:-/tmp}/utah-common-flatpaks.XXXXXX")" || return 1
+      cid=""
+      status=0
+      # Common is a scratch data image (no entrypoint/cmd), so pass a dummy
+      # command to podman create; it is never started, only copied from.
+      for attempt in 1 2 3; do
+        cid="$(podman create "$common_ref" true)"
+        status=$?
+        if [ "$status" -eq 0 ]; then
+          break
+        fi
+        if [ "$status" -ne 125 ]; then
+          rm -rf "$tmp"
+          return "$status"
+        fi
+        echo "check-repos: container engine could not create Common container (exit 125), attempt ${attempt}/3" >&2
+        if [ "$attempt" -ne 3 ]; then
+          sleep $(( attempt * 15 ))
+        fi
+      done
+      if [ "$status" -ne 0 ]; then
+        echo "check-repos: giving up after 3 engine failures; the registry is not serving ${common_ref}" >&2
+        rm -rf "$tmp"
+        return 125
+      fi
+      if [ -z "$cid" ]; then
+        echo "check-repos: podman create returned an empty container ID for ${common_ref}" >&2
+        rm -rf "$tmp"
+        return 1
+      fi
+      # Containerfile copies /system_files/bluefin from common into /.
+      podman cp "${cid}:/system_files/bluefin/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile" \
+        "${tmp}/system-flatpaks.Brewfile"
+      status=$?
+      podman rm -f "$cid" >/dev/null 2>&1 || true
+      if [ "$status" -ne 0 ]; then
+        echo "check-repos: could not copy system-flatpaks.Brewfile from ${common_ref}" >&2
+        rm -rf "$tmp"
+        return 1
+      fi
+      python3 scripts/verify-desktop-contract.py --compare-flatpaks \
+        "${tmp}/system-flatpaks.Brewfile" contracts/bluefin-desktop.toml
+      status=$?
+      rm -rf "$tmp"
+      return "$status"
+    }
+    check_common_flatpaks || exit "$?"
     gate() {
       for attempt in 1 2 3; do
         python3 scripts/check-repo-availability.py "$@"
@@ -278,7 +342,7 @@ generate-default-tag stream build_number:
 setup-cache base_name stream build_number event_name:
     @echo "utah-{{ stream }} 1"
 
-# The half-hour OGC kernel compile and the NVIDIA module build live in their own
+# The kernel builds (a couple of hours) and the NVIDIA module build live in their own
 # image, keyed by their own inputs, so a push that touches neither does not pay
 # for them.  See Containerfile.kernel.
 kernel-cache-tag:

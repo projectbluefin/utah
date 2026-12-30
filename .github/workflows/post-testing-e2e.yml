@@ -26,6 +26,7 @@ jobs:
       sha: ${{ steps.inputs.outputs.sha }}
       run: ${{ steps.inputs.outputs.run }}
       digests: ${{ steps.inputs.outputs.digests }}
+      testsuite_refs: ${{ steps.inputs.outputs.testsuite_refs }}
       suites: ${{ steps.inputs.outputs.suites }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -48,6 +49,10 @@ jobs:
             --pattern 'image-digest-testing-*' --dir digests
           matrix=$(python3 scripts/resolve-e2e-inputs.py run.json digests "$REPOSITORY")
           digests=$(jq -c 'reduce .include[] as $i ({}; . + {($i.image): $i.ref})' <<< "$matrix")
+          # testsuite names its published results after the ref it is given: a
+          # bare name@digest gets a new tag every build, name:testing@digest
+          # updates <name>-testing. The digest still picks what boots (#2413).
+          testsuite_refs=$(jq -c 'map_values(sub("@"; ":testing@"))' <<< "$digests")
           suites_json=$(python3 scripts/flavors.py suites)
           missing=$(jq -r --argjson d "$digests" \
             '[.[] | .image | select(($d[.]) == null or ($d[.] | length) == 0)]
@@ -61,6 +66,7 @@ jobs:
             echo "sha=$(jq -r .head_sha run.json)"
             echo "run=$BUILD_RUN"
             echo "digests=$digests"
+            echo "testsuite_refs=$testsuite_refs"
             echo "suites=$suites_json"
           } >> "$GITHUB_OUTPUT"
 
@@ -104,6 +110,9 @@ jobs:
   # from the exact digest each flavor tests, then live boot, GUI install into
   # LUKS2, first boot, gnome-initial-setup, bootc switch and rollback. It
   # replaced the fisherman luks, lifecycle and production-iso jobs.
+  # Pass backend: composefs explicitly because composefs_lifecycle is a
+  # blocking gate (.github/green-criteria.yml): a kernel lacking the btrfs
+  # fs-verity fix must fail this gate instead of falling back to ostree (#2270).
   gnome-setup:
     name: gnome-setup (${{ matrix.image }})
     needs: [resolve, verify-provenance]
@@ -116,6 +125,7 @@ jobs:
     uses: ./.github/workflows/image-installer.yml
     with:
       image_ref: ${{ matrix.ref }}
+      backend: composefs
 
   # Update a lived-in install of what users run today (:testing) to the tested
   # digest, then roll back (scripts/upgrade-lifecycle.py). Every other job
@@ -197,15 +207,15 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.resolve.outputs.suites) }}
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@e1e4380332978cf54ea96084db3995db9d92c44a # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@f5d2c7d7f7f4996987bd27db5dfb08ca6dfd2959 # v1
     with:
-      image: ${{ fromJSON(needs.resolve.outputs.digests)[matrix.image] }}
+      image: ${{ fromJSON(needs.resolve.outputs.testsuite_refs)[matrix.image] }}
       compose_image: false
       suites: ${{ matrix.suites }}
       test_repository: projectbluefin/testsuite
       # The tests checked out must be the commit the e2e.yml above comes from,
       # or workflow and tests drift apart (#946). Renovate bumps both together.
-      test_ref: e1e4380332978cf54ea96084db3995db9d92c44a # v1
+      test_ref: f5d2c7d7f7f4996987bd27db5dfb08ca6dfd2959 # v1
 
   # :testing is a ratchet over commits, not a mirror of the branch tip. The
   # tested digests become :testing when their commit is the promoted commit or
@@ -342,7 +352,7 @@ jobs:
           SOURCE_SHA: ${{ needs.resolve.outputs.sha }}
         run: |
           set -euo pipefail
-          test -f "$RECORD/screenshots/14-first-boot-desktop.png"
+          test -f "$RECORD/screenshots/14-first-boot-fastfetch.png"
           git worktree add --orphan -b verification "$RUNNER_TEMP/record"
           cp -a "$RECORD/." "$RUNNER_TEMP/record/"
           git -C "$RUNNER_TEMP/record" add -A
@@ -365,7 +375,7 @@ jobs:
       - name: Get repository-scoped mergeraptor token
         if: github.repository_owner == 'projectbluefin' && github.ref == 'refs/heads/main'
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           client-id: ${{ secrets.MERGERAPTOR_APP_ID }}
           private-key: ${{ secrets.MERGERAPTOR_PRIVATE_KEY }}
@@ -374,7 +384,7 @@ jobs:
           permission-pull-requests: write
       - name: Propose updated verification link
         if: github.repository_owner == 'projectbluefin' && github.ref == 'refs/heads/main'
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           token: ${{ steps.app-token.outputs.token }}
           branch: automation/iso-verification

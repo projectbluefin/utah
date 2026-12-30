@@ -6,7 +6,10 @@ from pathlib import Path
 import subprocess
 
 
-def normalize(root, packaged, epoch, mounts=()):
+RPMDB = "/usr/lib/sysimage/rpm/rpmdb.sqlite"
+
+
+def normalize(root, packaged, epoch, mounts=(), *, rpmdb_epoch_offset=None):
     mounts = set(mounts)
     paths = [root]
     for base in ("usr", "etc", "var", "boot", "tmp", "run"):
@@ -20,10 +23,21 @@ def normalize(root, packaged, epoch, mounts=()):
     for path in paths:
         if (path in mounts or path.is_mount()) and path != root:
             continue
-        info = path.lstat()
         name = "/" + str(path.relative_to(root))
-        if info.st_mtime_ns != packaged.get(name, -1) * 1_000_000_000:
-            os.utime(path, ns=(info.st_atime_ns, epoch * 1_000_000_000), follow_symlinks=False)
+        info = path.lstat()
+        if name == RPMDB:
+            # Keep distinct, reproducible mtimes across package transactions.
+            # A size-preserving SQLite update otherwise disappears in the
+            # native layer diff when both versions are stamped with the epoch.
+            if rpmdb_epoch_offset is None:
+                continue
+            stamp = epoch - rpmdb_epoch_offset
+        elif info.st_mtime_ns != packaged.get(name, -1) * 1_000_000_000:
+            stamp = epoch
+        else:
+            continue
+        if info.st_mtime_ns != stamp * 1_000_000_000:
+            os.utime(path, ns=(info.st_atime_ns, stamp * 1_000_000_000), follow_symlinks=False)
 
 
 def check_rewrite_epoch(packaged, epoch):
@@ -48,7 +62,9 @@ def main():
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1704067200"))
     if os.environ.get("UTAH_REWRITE_TIMESTAMPS") == "1":
         check_rewrite_epoch(packaged, epoch)
-    normalize(root, packaged, epoch, mounts)
+    rpmdb_offset = os.environ.get("UTAH_RPMDB_EPOCH_OFFSET")
+    normalize(root, packaged, epoch, mounts,
+              rpmdb_epoch_offset=int(rpmdb_offset) if rpmdb_offset is not None else None)
 
 
 if __name__ == "__main__":

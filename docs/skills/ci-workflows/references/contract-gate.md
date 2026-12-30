@@ -11,8 +11,12 @@ opaque `exit status 71` from the image build (comment,
   (`scripts/check-script-syntax.py`), host-side unit tests (`just test`),
   and the ban on flavor literals in workflows. It also fails on any Dakota
   parity gap missing from `baselines/triage.toml` (`image-baseline.py check`).
-- `just check-repos` -- the complete installation transaction against the
-  digest-pinned base and package repository, including extension build tools.
+- `just check-repos` -- verifies release retag names, compares the pinned
+  Common image's `system-flatpaks.Brewfile` (plus Utah's appends) against
+  `contracts/bluefin-desktop.toml` `[flatpak].apps` via
+  `scripts/verify-desktop-contract.py --compare-flatpaks` (#1921), and resolves
+  the complete installation transaction against the digest-pinned base and
+  package repository, including extension build tools.
 - `just verify-rhhi-signatures` -- `cosign verify` of every Red Hat Hardened
   Images pin (`registry.access.redhat.com/hi/...@sha256:`) in the
   Containerfiles against Red Hat's key, `config/redhat-hi-cosign.pub`, with

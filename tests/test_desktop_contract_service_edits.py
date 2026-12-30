@@ -151,6 +151,24 @@ class DakotaCommonEditTests(unittest.TestCase):
       "type": "host"
     }
 """
+    COMMON_GUARDED_STATS = """    "break",
+    {
+      "type": "command",
+      "text": "grep -qv '^\u2026$' /usr/share/ublue-os/fastfetch-user-count 2>/dev/null && cat /usr/share/ublue-os/fastfetch-user-count",
+      "shell": "/bin/bash",
+      "format": "Murder Chickens: {1} (weekly)"
+    },
+    {
+      "type": "command",
+      "text": "grep -qv '^\u2026$' /usr/share/ublue-os/bazaar-install-count 2>/dev/null && cat /usr/share/ublue-os/bazaar-install-count",
+      "shell": "/bin/bash",
+      "format": "Bazaar Installs: {1} (weekly)"
+    },
+    "break",
+    {
+      "type": "host"
+    }
+"""
     DAKOTA_STATS = """    "break",
     {
       "type": "host"
@@ -174,16 +192,26 @@ class DakotaCommonEditTests(unittest.TestCase):
         block = self.block("# Weekly community stats")
         with tempfile.TemporaryDirectory() as tmp:
             jsonc = Path(tmp) / "fastfetch.jsonc"
-            jsonc.write_text(self.COMMON_STATS)
-            for _ in range(2):
-                result = self.run_block(block, f"FASTFETCH_JSONC={jsonc}")
-                self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(jsonc.read_text(), self.DAKOTA_STATS)
+            for label, sample in (
+                ("legacy cat", self.COMMON_STATS),
+                ("common#1827 guarded", self.COMMON_GUARDED_STATS),
+            ):
+                with self.subTest(shape=label):
+                    jsonc.write_text(sample, encoding="utf-8")
+                    for _ in range(2):
+                        result = self.run_block(block, f"FASTFETCH_JSONC={jsonc}")
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(jsonc.read_text(encoding="utf-8"), self.DAKOTA_STATS)
 
-            jsonc.write_text('      "text": "cat /usr/share/ublue-os/fastfetch-user-count",\n')
-            result = self.run_block(block, f"FASTFETCH_JSONC={jsonc}")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("re-fit Dakota's weekly-stats drop", result.stderr)
+            for label, foreign in (
+                ("bare line", '      "text": "cat /usr/share/ublue-os/fastfetch-user-count",\n'),
+                ("unrecognized guard", self.COMMON_GUARDED_STATS.replace("\u2026", "-")),
+            ):
+                with self.subTest(foreign=label):
+                    jsonc.write_text(foreign, encoding="utf-8")
+                    result = self.run_block(block, f"FASTFETCH_JSONC={jsonc}")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("re-fit Dakota's weekly-stats drop", result.stderr)
 
     def test_ghostty_skel_follows_light_and_dark_once(self):
         block = self.block("GHOSTTY_SKEL=")
@@ -220,18 +248,6 @@ class DakotaCommonEditTests(unittest.TestCase):
             self.assertIn("projectbluefin/dakota#1902", result.stderr)
             override.write_text("picture-uri='file:///var/lib/ublue-os/current-bluefin.xml'\n")
             self.assertNotEqual(self.run_block(block, "").returncode, 0)
-
-    def test_month_units_ship_as_dakota_and_are_enabled(self):
-        import os
-
-        contract = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())
-        for unit in ("ublue-wallpaper-month.service", "bluefin-wallpaper-month.service"):
-            with self.subTest(unit=unit):
-                self.assertTrue((ROOT / "system_files/shared/usr/lib/systemd/system" / unit).is_file())
-                self.assertIn(unit, contract["services"]["enabled"])
-                self.assertEqual(preset_verdict(unit)[0], "enable")
-        sync = ROOT / "system_files/shared/usr/libexec/bluefin-wallpaper-month-sync"
-        self.assertTrue(os.access(sync, os.X_OK))
 
     def test_passwd_stack_switches_keyring_hook_to_pam_oo7_once(self):
         # Hummingbird's shadow-utils /etc/pam.d/passwd; Dakota's

@@ -402,6 +402,42 @@ class MainTests(SkillsTreeTestCase):
         self.assertIn("index.json is stale", stderr)
         self.assertIn("index.md is stale", stderr)
 
+    def pointer(self, name: str) -> Path:
+        return self.repo_root / ".claude" / "skills" / name / "SKILL.md"
+
+    def test_write_produces_a_claude_code_pointer_per_skill(self):
+        self.write_skill("alpha.md", id="alpha", description="Use when: it's \"quoted\".")
+        self.run_main("--write")
+
+        _, front, body = self.pointer("alpha").read_text().split("---\n", 2)
+        self.assertEqual(self.module.yaml.safe_load(front),
+                         {"name": "alpha", "description": "Use when: it's \"quoted\"."})
+        self.assertIn("`docs/skills/alpha.md`", body)
+
+    def test_check_fails_on_an_edited_or_missing_pointer(self):
+        self.write_skill("alpha.md", id="alpha")
+        self.run_main("--write")
+        for change in (lambda p: p.write_text("edited\n"), lambda p: p.unlink()):
+            change(self.pointer("alpha"))
+            code, _, stderr = self.run_main("--check")
+            self.assertEqual(code, 1)
+            self.assertIn(".claude/skills/alpha/SKILL.md is stale", stderr)
+
+    def test_retired_pointer_is_removed_and_hand_written_skill_is_kept(self):
+        self.write_skill("alpha.md", id="alpha")
+        beta = self.write_skill("beta.md", id="beta")
+        self.run_main("--write")
+        self.pointer("own").parent.mkdir()
+        self.pointer("own").write_text("---\ndescription: by hand\n---\n")
+        beta.unlink()
+
+        self.assertIn("beta/SKILL.md is stale", self.run_main("--check")[2])
+        self.run_main("--write")
+
+        self.assertFalse(self.pointer("beta").exists())
+        self.assertTrue(self.pointer("own").exists())
+        self.assertEqual(self.run_main("--check")[0], 0)
+
     def test_check_does_not_write_anything(self):
         self.write_skill("alpha.md", id="alpha")
 
@@ -409,6 +445,7 @@ class MainTests(SkillsTreeTestCase):
 
         self.assertFalse(self.module.INDEX_PATH.exists())
         self.assertFalse(self.md_path.exists())
+        self.assertFalse(self.pointer("alpha").exists())
 
     def test_catalog_is_deterministic_without_timestamp(self):
         """The catalog contains no timestamp, ensuring deterministic --check."""

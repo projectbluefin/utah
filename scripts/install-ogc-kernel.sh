@@ -57,6 +57,11 @@ DNF="$(command -v dnf5 || command -v dnf)"
 # with "crun: bpf create ``: Invalid argument". That broke the composefs
 # installer on the gaming flavors, which runs bootc install in a container
 # (#1129).
+#
+# NF_TABLES and the NFT_* expressions are what firewalld loads its rules with
+# (FirewallBackend=nftables), and what the image's iptables command uses too.
+# defconfig has none of them, so firewalld exited seconds after boot, with
+# status 0, and the gaming flavors ran without a firewall.
 required_config=(SCHED_CLASS_EXT NTSYNC ANDROID_BINDERFS
                  OVERLAY_FS SQUASHFS SQUASHFS_ZSTD EROFS_FS BTRFS_FS
                  BLK_DEV_LOOP ISO9660_FS BLK_DEV_DM DM_SNAPSHOT DM_CRYPT
@@ -64,7 +69,10 @@ required_config=(SCHED_CLASS_EXT NTSYNC ANDROID_BINDERFS
                  SYSFB_SIMPLEFB DRM_SIMPLEDRM VIDEO_DEV USER_NS TUN
                  INPUT_UINPUT ZSWAP CRYPTO_ZSTD CGROUP_BPF
                  DRM_AMDGPU DRM_XE TCG_TPM TCG_TIS TCG_CRB
-                 VSOCKETS VIRTIO_VSOCKETS)
+                 VSOCKETS VIRTIO_VSOCKETS
+                 NF_TABLES NF_TABLES_INET NFT_CT NFT_FIB_INET NFT_REJECT_INET
+                 NFT_LOG NFT_LIMIT NFT_NAT NFT_MASQ NFT_REDIR NFT_COMPAT
+                 NF_CONNTRACK_NETBIOS_NS)
 verify_config() {
   local config="$1" symbol
   for symbol in "${required_config[@]}"; do
@@ -101,8 +109,12 @@ OGC_TAG="${OGC_KERNEL_TAG:-v7.1.8-ogc1}"
 OGC_COMMIT="${OGC_KERNEL_COMMIT:-86a4e13f16fb876282a12cc7680b3eb73d990e6b}"
 builddir=/usr/src/utah-ogc
 
+# perl-interpreter, not the `perl` metapackage: the kernel build only runs the
+# interpreter, and `perl` drags in perl-CPAN -> perl(Module::Build), which the
+# Fedora 44 buildroot only has built against an older libperl than
+# Hummingbird's, so dnf could not resolve it and the cache build died there.
 toolchain=(bc bison cpio elfutils-libelf-devel flex gcc git make openssl-devel
-           pahole perl python3 rsync xz zstd)
+           pahole perl-interpreter python3 rsync xz zstd)
 # Which of those the image did not already have.  The unconditional `dnf remove`
 # this used to end with would happily take out git, python3 or perl when they
 # were part of the package contract rather than something we pulled in.
@@ -200,6 +212,18 @@ scripts/config --enable TCG_TPM --enable TCG_TIS --enable TCG_CRB --enable HW_RA
 # "no SSH from the live ISO" (run 45858480299) while main and nvidia, on the
 # Fedora kernel, passed. Built in, as Fedora ships them.
 scripts/config --enable VSOCKETS --enable VIRTIO_VSOCKETS
+# The firewall (see required_config). Modules, as Fedora ships them; the kernel
+# loads each one when a rule first uses it. NFT_FIB_INET is firewalld's IPv6
+# reverse-path filter and needs both per-family halves. NFT_REJECT_INET has no
+# prompt and follows NFT_REJECT. NFT_COMPAT carries the xt matches that iptables
+# rules use. NF_CONNTRACK_NETBIOS_NS is the helper of the samba-client service
+# in the default lax zone: without it firewalld cannot apply that zone.
+scripts/config --module NF_TABLES --enable NF_TABLES_INET \
+               --module NFT_CT --module NFT_FIB_IPV4 --module NFT_FIB_IPV6 \
+               --module NFT_FIB_INET --module NFT_REJECT \
+               --module NFT_LOG --module NFT_LIMIT --module NFT_NAT \
+               --module NFT_MASQ --module NFT_REDIR --module NFT_COMPAT \
+               --module NF_CONNTRACK_NETBIOS_NS
 # Swap is a /var/swap/swapfile fronted by zswap, as on Dakota (#1224):
 # kargs.d/20-zswap.toml sets zswap.enabled=1 zswap.compressor=zstd on every
 # image, and x86_64_defconfig has neither, so the kargs would be ignored and

@@ -1,26 +1,169 @@
-# vim: set ft=make :
-# Vendored from projectbluefin/dakota bf271777 files/just-overrides/system.just
-# (#1231). Utah edits:
-#   - rebase-helper switches between Utah's images and streams;
-#   - enroll-secure-boot-key fails on purpose and asks for no key: Utah has
-#     none of its own (2026-11-20 owner decision, #1225). shim and GRUB are
-#     Fedora's, and the kernel, systemd-boot and module signing are taken
-#     upstream (#1379, #1380, #1381);
-#   - secure-boot-status, check-anticheat and reseal-tpm-unlock report and
-#     reseal this machine's own chain through /usr/libexec/utah-secure-boot
-#     (UTAH_SECURE_BOOT replaces that path, which the tests use), instead of
-#     driving Dakota's signed systemd-boot chain;
-#   - toggle-network-monitoring is a stub: Utah ships no nethogs mount unit;
-#   - user-facing text names Utah, not Dakota, where it describes the image.
-# Utah-specific behaviour lives in 60-custom.just, which overrides recipes here.
-# This file should only contain bluefin specific stuff
+# Common's 00-entry.just imports this file ahead of 00-common.just, so these
+# recipes sit at a shallower depth than Common's default.just and system.just,
+# and win. Utah ships no default.just or system.just of its own: the recipes it
+# used to vendor from Dakota (#1231) now come from Common, which dispatches the
+# Secure Boot recipes to /usr/libexec/utah-secure-boot, refuses
+# enroll-secure-boot-key on Utah, and routes confirm and verify to
+# projectbluefin/utah (projectbluefin/common#1855).
 
-# Configure Bluefin-CLI Terminal Experience with Brew
+# Show device diagnostics locally; optionally upload when fpaste is installed
+[group('System')]
+device-info:
+    #!/usr/bin/bash
+    set -euo pipefail
+    report="$(mktemp "${TMPDIR:-/tmp}/utah-device-info.XXXXXX")"
+    trap 'rm -f "$report"' EXIT
+    {
+        echo '--#--# bootc status --verbose:'
+        bootc status --verbose
+        if command -v fpaste >/dev/null; then
+            echo '--#--# fpaste --sysinfo --printonly:'
+            fpaste --sysinfo --printonly
+        else
+            echo '--#--# OS:'
+            cat /etc/os-release
+            echo '--#--# Kernel:'
+            uname -a
+            echo '--#--# CPU:'
+            lscpu
+            echo '--#--# Block devices:'
+            lsblk
+            echo '--#--# Memory:'
+            free -h
+        fi
+        echo '--#--# flatpak list --columns=application,version,options:'
+        flatpak list --columns=application,version,options
+    } > "$report"
+    cat "$report"
+    if ! command -v fpaste >/dev/null; then
+        echo 'fpaste is unavailable on Utah; diagnostics are shown above. Review them before sharing.' >&2
+    elif gum confirm 'Submit this information to the CentOS pastebin?'; then
+        fpaste < "$report"
+    fi
+
+# Show release notes, using plain text when glow is unavailable
+changelogs:
+    #!/usr/bin/bash
+    set -euo pipefail
+    IMAGE_INFO_FILE="${IMAGE_INFO_FILE:-/usr/share/ublue-os/image-info.json}"
+    TAG="$(jq -r '.["image-tag"]' < "$IMAGE_INFO_FILE")"
+    IMAGE_NAME="$(jq -r '.["image-name"] // empty' < "$IMAGE_INFO_FILE")"
+    # Resolve the owning repo through ublue-image-repo. utah is not in the
+    # shared grammar, so it falls through to --default; that default must be
+    # Utah's own repo, not bluefin's (otherwise ujust changelogs opens
+    # projectbluefin/bluefin releases). See projectbluefin/utah#466.
+    REPO="$("${UBLUE_IMAGE_REPO_BIN:-/usr/libexec/ublue-image-repo}" \
+        --default 'projectbluefin/utah' "$IMAGE_NAME" "$TAG")"
+    CONTENT=''
+    if [[ "$TAG" =~ gts$|stable$|^lts ]]; then
+        DATE="$(grep -oP 'OSTREE_VERSION=.*\d{2}\.\K\d{8}[.0-9]*' /etc/os-release || true)"
+        CONTENT="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases" | \
+            jq -r --arg tag "${TAG}-${DATE}" '.[] | select(.tag_name == $tag) | .body // empty')"
+    fi
+    if [[ -z "$CONTENT" ]]; then
+        echo 'WARN: Could not find a release specific to your image' >&2
+        CONTENT="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | jq -er '.body // empty')"
+    fi
+    if command -v glow >/dev/null; then
+        printf '%s\n' "$CONTENT" | glow -p
+    else
+        printf '%s\n' "$CONTENT"
+    fi
+
+# Install gdb and elfutils until reboot to diagnose shell hangs
+[group('System')]
+install-debug-tools:
+    #!/usr/bin/bash
+    set -euo pipefail
+    if [[ "$(id -u)" -ne 0 ]]; then
+        exec sudo "$0" "$@"
+    fi
+    # /usr is read-only on a bootc system; the overlay is discarded on reboot.
+    # bootc refuses when an overlay already exists, so only that case is
+    # tolerated; any other failure leaves /usr read-only and stops here.
+    if ! overlay_err="$(bootc usr-overlay 2>&1)"; then
+        if [[ ! -w /usr ]]; then
+            printf '%s\n' "$overlay_err" >&2
+            echo 'error: could not unlock /usr with bootc usr-overlay.' >&2
+            exit 1
+        fi
+        echo 'Using the existing /usr overlay.' >&2
+    fi
+    DNF="$(command -v dnf5 || command -v dnf)"
+    "$DNF" install -y gdb-headless elfutils
+    echo 'Installed until the next reboot. Attach with: sudo gdb -p $(pgrep -u "$USER" -x gnome-shell)'
+
+# Set up VMM and local libvirt together, or disable activation without removing data
+[group('System')]
+manage-virtualization: (_virtualization "virtualization")
+
+# Install Virtual Machine Manager together with its working system libvirt backend
+[group('System')]
+setup-virtualization: (_virtualization "setup")
+
+# Dakota's recipes (files/just-overrides/system.just) run its devmode helper
+# directly; it drives the libvirt the image ships, off by preset (#1232).
+_virtualization action:
+    #!/usr/bin/bash
+    set -euo pipefail
+    exec "${DAKOTA_DEVMODE:-/usr/libexec/dakota-devmode}" "{{ action }}"
+
+# Turn the Bluefin CLI terminal experience on or off for your shell
 [group('System')]
 [no-exit-message]
 bluefin-cli:
-    @ublue-bling
-    brew bundle --file=/usr/share/ublue-os/homebrew/cli.Brewfile
+    #!/usr/bin/bash
+    set -euo pipefail
+    # bluefin-cli replaces Common's ublue-bling and bling.sh/bling.fish. It
+    # writes one marked line into the rc file and removes bling's lines.
+    # uwelcome stays the greeting; bluefin-cli's init greets through it.
+    shell="${SHELL##*/}"
+    case "$shell" in
+        bash) rc="${HOME}/.bashrc" ;;
+        zsh) rc="${HOME}/.zshrc" ;;
+        fish) rc="${HOME}/.config/fish/config.fish" ;;
+        *) echo "error: unsupported shell: ${shell:-unknown}" >&2; exit 1 ;;
+    esac
+    if [[ -f "$rc" ]] && grep -qF '# bluefin-cli shell-config' "$rc"; then
+        bluefin-cli shell "$shell" off
+    else
+        bluefin-cli shell "$shell" on
+        bluefin-cli install cli
+    fi
+
+# Utah-only recipes. Common ships the rest of what Utah used to vendor from
+# Dakota in default.just and system.just (projectbluefin/common#1855).
+
+clean-system:
+    #!/usr/bin/bash
+    if gum confirm "Prune all Podman images and volumes?"; then
+        podman image prune -af
+        podman volume prune -f
+    fi
+
+    if command -v docker >/dev/null 2>&1; then
+      if gum confirm "Prune all Docker images and volumes?"; then
+        docker image prune -af
+        docker volume prune -f
+      fi
+    fi
+
+    flatpak uninstall --unused
+    if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+        brew autoremove
+        brew cleanup
+    fi
+
+# Open the Utah issue tracker in your browser.
+# Usage: ujust file-issue
+file-issue:
+    #!/usr/bin/bash
+    TEMPLATE=$(gum choose "Bug report" "Feature request" "Help this project")
+    case "$TEMPLATE" in
+        Bug*|Feature*|Help*) URL="https://github.com/projectbluefin/utah/issues/new" ;;
+    esac
+    echo "Opening: $URL"
+    xdg-open "$URL" 2>/dev/null || echo "Could not open browser. Visit: $URL"
 
 # alias for toggle-devmode
 [group('System')]
@@ -31,16 +174,6 @@ devmode:
 [group('System')]
 toggle-devmode:
     @/usr/libexec/dakota-devmode menu
-
-# Set up VMM and local libvirt together, or disable activation without removing data
-[group('System')]
-manage-virtualization:
-    @/usr/libexec/dakota-devmode virtualization
-
-# Install Virtual Machine Manager together with its working system libvirt backend
-[group('System')]
-setup-virtualization:
-    @/usr/libexec/dakota-devmode setup
 
 # Explicitly choose installed developer apps to remove, keeping their user data
 [group('System')]
@@ -53,7 +186,7 @@ install-dev-tools:
     #!/usr/bin/env bash
     set -euo pipefail
     echo "Utah ships Podman, Distrobox, Git and Skopeo in every image."
-    echo "This setup offers optional IDEs, development apps, virtualization, and fonts; it does not install Docker."
+    echo "This setup offers optional development apps and virtualization; it does not install Docker. Use ChairLift (Applications page) for IDEs and extra fonts."
     echo "No image switch, group changes, or reboot is needed."
     if [[ ! -t 0 || ! -t 1 ]]; then
         echo "Run ujust install-dev-tools in a terminal to choose optional tools." >&2
@@ -61,108 +194,20 @@ install-dev-tools:
     fi
     # Keep optional installs independent so one failure does not block the other.
     status=0
-    ujust install-dev-ides || status=$?
     ujust install-dev-flatpaks || status=$?
     if gum confirm "Include virtualization (Virtual Machine Manager + system libvirt)?"; then
         ujust setup-virtualization || status=$?
     fi
-    ujust install-dev-fonts || status=$?
     if [ "$status" -ne 0 ]; then
         echo "Some optional tools could not be installed; use the retry commands above." >&2
         exit "$status"
     fi
     echo "Optional developer setup finished. Run ujust devmode again to add tools or retry."
 
-# Compatibility entry point: Dakota no longer applies blanket developer groups
-[group('System')]
-dx-group:
-    @echo "Rootless Podman does not require docker group membership."
-    @echo "No group memberships were changed; no reboot is needed for this command."
-
-# Choose optional IDEs from Homebrew and GNOME Builder from Flathub
-[group('System')]
-install-dev-ides:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [[ ! -t 0 || ! -t 1 ]]; then
-        echo "Run ujust install-dev-ides in a terminal to choose IDEs." >&2
-        exit 1
-    fi
-    echo "Use the arrow keys to navigate and x to select IDEs, then Enter to install."
-    echo "Nothing is preselected. Press Escape or submit an empty selection to skip."
-    echo "Homebrew options use ublue-os/tap; GNOME Builder uses the existing system Flathub remote."
-    echo "JetBrains Toolbox manages IDE installations; it is not itself an IDE."
-    options=("Visual Studio Code (Homebrew)" "Visual Studio Code Insiders (Homebrew)"
-        "VSCodium (Homebrew)" "Antigravity IDE (Homebrew)")
-    # These tap casks currently download x86_64-only builds.
-    if [[ "$(uname -m)" == x86_64 ]]; then
-        options+=("Zed (Homebrew)" "JetBrains Toolbox (Homebrew)")
-    else
-        echo "Zed and JetBrains Toolbox are omitted: their tap casks currently target x86_64."
-    fi
-    options+=("GNOME Builder (Flatpak)")
-    if selections=$(gum choose --no-limit --selected="" --header="Choose optional IDEs" "${options[@]}"); then
-        [[ -n "$selections" ]] || { echo "IDE installation skipped."; exit 0; }
-    else
-        choice_status=$?
-        case "$choice_status" in
-            1|130) echo "IDE installation skipped."; exit 0 ;;
-            *) echo "IDE selection failed. Retry with: ujust install-dev-ides" >&2; exit "$choice_status" ;;
-        esac
-    fi
-    failed=()
-    while IFS= read -r selection; do
-        case "$selection" in
-            "Visual Studio Code (Homebrew)") cask=visual-studio-code-linux ;;
-            "Visual Studio Code Insiders (Homebrew)") cask=visual-studio-code-linux@insiders ;;
-            "VSCodium (Homebrew)") cask=vscodium-linux ;;
-            "Antigravity IDE (Homebrew)") cask=antigravity-ide-linux ;;
-            "Zed (Homebrew)") cask=zed-linux ;;
-            "JetBrains Toolbox (Homebrew)") cask=jetbrains-toolbox-linux ;;
-            "GNOME Builder (Flatpak)")
-                if flatpak info --system org.gnome.Builder >/dev/null 2>&1 || flatpak info --user org.gnome.Builder >/dev/null 2>&1; then
-                    echo "GNOME Builder is already installed; leaving it unchanged."
-                elif ! /usr/libexec/dakota-devmode flatpak-install org.gnome.Builder; then
-                    failed+=("$selection")
-                fi
-                continue
-                ;;
-            *) echo "Unknown IDE selection: $selection" >&2; failed+=("$selection"); continue ;;
-        esac
-        if /home/linuxbrew/.linuxbrew/bin/brew list --cask "ublue-os/tap/$cask" >/dev/null 2>&1; then
-            echo "$selection is already installed; leaving it unchanged."
-        elif ! /home/linuxbrew/.linuxbrew/bin/brew install --cask "ublue-os/tap/$cask"; then
-            failed+=("$selection")
-        fi
-    done <<< "$selections"
-    if [[ ${#failed[@]} -ne 0 ]]; then
-        printf 'Could not install: %s\n' "${failed[@]}" >&2
-        echo "Other selections were still attempted. Retry with: ujust install-dev-ides" >&2
-        exit 1
-    fi
-    echo "Selected IDE setup finished. Existing IDEs and user settings were not removed."
-
-# Install optional development Flatpaks (IDEs and virtualization are chosen separately)
+# Install optional development Flatpaks (virtualization is chosen separately)
 [group('System')]
 install-dev-flatpaks:
     @ADD_DEVMODE=1 ujust install-system-flatpaks 1 1
-
-# Install optional accessibility, office, and other fonts through Homebrew
-[group('System')]
-install-dev-fonts:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Includes OpenDyslexic Nerd Font (different family names from original OpenDyslexic)."
-    echo "This does not remove original OpenDyslexic fonts or change application font selections."
-    gum confirm "Install optional extra fonts through Homebrew?" || exit 0
-    if brew bundle install --file=/usr/share/ublue-os/homebrew/dakota-fonts.Brewfile; then
-        echo "Optional fonts installed."
-    else
-        status=$?
-        echo "Optional font installation failed; some fonts may have installed." >&2
-        echo "Developer tools are unaffected. Retry with: ujust install-dev-fonts" >&2
-        exit "$status"
-    fi
 
 # Install system flatpaks for rebasers
 [group('System')]
@@ -293,41 +338,12 @@ rebase-helper:
     sudo bootc switch "${TARGET}"
     reboot_prompt
 
-# Explain why Utah has no Secure Boot key of its own to enroll
-[group('System')]
-enroll-secure-boot-key:
-    #!/usr/bin/env bash
-    echo "There is no Utah Secure Boot key to enroll, and none is needed." >&2
-    echo "This chain is Fedora's: shim and GRUB come from Fedora, and the signature on" >&2
-    echo "the kernel, systemd-boot and out-of-tree modules is being taken upstream in" >&2
-    echo "Fedora and Hummingbird (projectbluefin/utah#1379, #1380, #1381)." >&2
-    echo "Run 'ujust secure-boot-status' to see what this machine trusts today." >&2
-    exit 1
-
-# Show the Secure Boot chain as booted: firmware, loader, kernel and module signatures, lockdown
-[group('System')]
-secure-boot-status:
-    #!/usr/bin/env bash
-    exec "${UTAH_SECURE_BOOT:-/usr/libexec/utah-secure-boot}" status
-
-# Check whether this system meets Easy Anti-Cheat for Linux v2 requirements
-[group('System')]
-check-anticheat:
-    #!/usr/bin/env bash
-    exec "${UTAH_SECURE_BOOT:-/usr/libexec/utah-secure-boot}" anticheat
-
 # Allow per-process network statistics (Mission Center, nethogs) for all users
 [group('System')]
 toggle-network-monitoring:
     #!/usr/bin/env bash
     echo "Utah does not ship nethogs or its capability mount unit yet." >&2
     exit 1
-
-# Seal TPM disk unlock to the current boot state, after firmware or Secure Boot changes
-[group('System')]
-reseal-tpm-unlock:
-    #!/usr/bin/env bash
-    exec "${UTAH_SECURE_BOOT:-/usr/libexec/utah-secure-boot}" reseal
 
 # Show current kernel parameters and explain how to add persistent ones
 [group('System')]
@@ -341,14 +357,17 @@ kargs:
     echo "write to /usr/lib/bootc/kargs.d/ at runtime."
     echo ""
     echo "Options:"
-    echo "  1. For a one-time test (lost on next upgrade):"
+    echo "  1. To set it on this machine only:"
     echo "     Edit the current BLS entry in /boot/loader/entries/ and add"
     echo "     your parameter to the 'options' line, then reboot."
+    echo "     Upgrades keep it. To undo it, remove it from the 'options' line"
+    echo "     of the current entry and reboot."
+    echo "     If an update is already waiting for a reboot, reboot before you"
+    echo "     edit: that update was prepared with the old options."
     echo ""
-    echo "  2. For persistent kargs across upgrades, create a local image layer"
+    echo "  2. To ship it as part of an image, create a local image layer"
     echo "     with a file at /usr/lib/bootc/kargs.d/99-custom.toml containing:"
-    echo "     [kargs]"
-    echo "     append = [\"your.karg=value\"]"
+    echo "     kargs = [\"your.karg=value\"]"
 
 # Mount a drive persistently using a systemd.mount unit
 [group('System')]
@@ -364,6 +383,9 @@ mount-drive:
 
     MOUNTPOINT=$(gum input --placeholder "/mnt/data")
     [[ -z "$MOUNTPOINT" ]] && echo "No mountpoint entered." && exit 1
+    # systemd refuses a mount path that contains a symlink, and /mnt, /home,
+    # /opt and /srv are symlinks into /var on Utah.
+    MOUNTPOINT="$(realpath -m -- "$MOUNTPOINT")"
 
     FSTYPE=$(gum choose --header="Filesystem type?" "auto" "ext4" "btrfs" "xfs" "vfat" "ntfs")
 

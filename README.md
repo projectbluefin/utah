@@ -1,9 +1,9 @@
 # Utahraptor
 
 <!-- BEGIN E2E VERIFICATION -->
-[![Verified install desktop](https://github.com/projectbluefin/utah/raw/b04d20fe52a2bf652e0ae1a20dea20c82453464d/screenshots/14-first-boot-desktop.png)](https://github.com/projectbluefin/utah/tree/b04d20fe52a2bf652e0ae1a20dea20c82453464d)
+[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/655b1dda3bb74d05b1261baba5230ef80a81032c/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/655b1dda3bb74d05b1261baba5230ef80a81032c)
 
-*gnome-setup install test passed for commit `8dc0154ff4d4`. [CI run](https://github.com/projectbluefin/utah/actions/runs/47471175225) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/b04d20fe52a2bf652e0ae1a20dea20c82453464d).*
+*gnome-setup install test passed for commit `e7bafdd901db`. [CI run](https://github.com/projectbluefin/utah/actions/runs/52687029683) also runs independent desktop tests, an update-and-rollback test and the :testing promotion, none of which gates this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/655b1dda3bb74d05b1261baba5230ef80a81032c).*
 <!-- END E2E VERIFICATION -->
 
 †Utahraptor ostrommaysi
@@ -63,10 +63,17 @@ Utah is built across two repositories:
   xz -dc utah-installer-latest.raw.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
   ```
 - **Same medium as an ISO (Secure Boot off):** [`utah-installer-latest.iso`](https://projectbluefin.dev/utah-installer-latest.iso) ([SHA-256 checksum](https://projectbluefin.dev/utah-installer-latest.iso-CHECKSUM), [checksum signature](https://projectbluefin.dev/utah-installer-latest.iso-CHECKSUM.sigstore.json)), published with the `.raw.xz` after its install test passes booted as a CD-ROM and as a USB disk. It is a hybrid ISO (El Torito, shim → systemd-boot; #1404) for tools and virtual machines that expect an ISO; write it to a USB stick as-is with Fedora Media Writer or `sudo dd if=utah-installer-latest.iso of=/dev/sdX bs=4M status=progress conv=fsync`. It is uncompressed and about 9.5 GB, so it does not fit on a DVD. Verify its checksum the same way as the `.raw.xz` (`cosign verify-blob` and `sha256sum -c` with `iso` in place of `raw.xz`).
-- **Testing-channel install medium:** [`ghcr.io/projectbluefin/utah-installer`](https://github.com/projectbluefin/utah/pkgs/container/utah-installer) (`testing` tag), the same medium built weekly and on demand from `:testing`, published as a zstd-compressed OCI artifact. The GUI writers above do not decode zstd, so write it from a terminal; `--long=31` is required because it was compressed with it:
+- **Testing-channel install medium:** [`ghcr.io/projectbluefin/utah-installer`](https://github.com/projectbluefin/utah/pkgs/container/utah-installer) (`testing` tag), the same medium built weekly and on demand from `:testing`, published as a zstd-compressed OCI artifact. The GUI writers above do not decode zstd, so write it from a terminal; `--long=31` is required because it was compressed with it. The artifact carries a keyless signature made by the workflow that published it, so verify it before pulling; the checksum inside the artifact cannot do this job, because whoever replaces the artifact replaces the checksum with it:
 
   ```sh
-  oras pull ghcr.io/projectbluefin/utah-installer:testing
+  # Resolve the tag once, then verify and pull that digest, so a tag moved
+  # between the two commands cannot swap the artifact after the check.
+  ref=ghcr.io/projectbluefin/utah-installer@$(oras resolve ghcr.io/projectbluefin/utah-installer:testing)
+  # Refuse a medium this repository's publish workflow did not sign.
+  cosign verify "$ref" \
+    --certificate-identity https://github.com/projectbluefin/utah/.github/workflows/publish-installer.yml@refs/heads/main \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  oras pull "$ref"
   sha256sum -c medium.zst.sha256
   zstd -dc --long=31 medium.zst | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
   ```
@@ -84,7 +91,7 @@ Like Bluefin, Utah builds four hardware flavors (`utah`, `utah-nvidia`,
 | Tag | Stream | Status |
 | ---: | ---: | :--- |
 | `:testing` | Testing | Published at `ghcr.io/projectbluefin/utah:testing` after every flavor passes the gnome-setup install test and the testsuite. |
-| `:stable` | Stable | Rolling tag, moved from `:testing` on each promotion to `main` after the release gate passes on the exact candidate digests, and by a daily check once `:stable` is over a week old and `:testing` has moved on. Pre-alpha like everything here. |
+| `:stable` | Stable | Rolling tag, moved from `:testing` on each promotion to `main` after the release gate passes on the exact candidate digests, and by a daily check whenever `:testing` has moved on — no minimum age, no manual step. Pre-alpha like everything here. |
 
 ## Parity with Dakota
 
@@ -101,14 +108,14 @@ Bluefin's `base.toml` and is now edited by hand as Dakota parity work lands.
 | | count |
 | --- | --- |
 | Base manifest installed | **57** |
-| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 378 |
-| Genuinely unavailable | **5** |
+| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 377 |
+| Genuinely unavailable | **4** |
 
 ## Known gaps
 
 Why this is still pre-alpha:
 
-- **Disable Secure Boot.** No flavor boots with Secure Boot on yet. Every flavor runs Fedora's kernel rebuilt with a btrfs fs-verity fix, and that rebuild is not Fedora-signed. The gaming flavors' OGC kernel, the NVIDIA module and `v4l2loopback` are unsigned too. Utah will not sign them with its own key or ask you to enroll a MOK. Signing comes from upstream instead: the kernel fix going into Fedora's signed kernel, and signed systemd-boot and kernel modules through Hummingbird (#1225, #1379, #1380, #1381). Boot via UEFI with Secure Boot off, and write the install medium straight to the USB stick with Fedora Media Writer, GNOME Disks, Impression or `dd` (Ventoy and legacy BIOS are unsupported). The live session runs SELinux permissive; installed systems run Enforcing. Run `ujust secure-boot-status` on an installed system to see what it actually trusts, and `ujust check-anticheat` to see which anti-cheat requirement it misses.
+- **Disable Secure Boot.** No flavor boots with Secure Boot on yet. Every flavor runs Fedora's kernel rebuilt with a btrfs fs-verity fix, and that rebuild is not Fedora-signed. The gaming flavors' OGC kernel, the NVIDIA module and `v4l2loopback` are unsigned too. Utah will not sign them with its own key or ask you to enroll a MOK. Signing comes from upstream instead: the kernel fix going into Fedora's signed kernel, and signed systemd-boot and kernel modules through Hummingbird (#1225, #1379, #1380, #1381). Boot via UEFI with Secure Boot off, and write the install medium straight to the USB stick with Fedora Media Writer, GNOME Disks, Impression or `dd` (Ventoy and legacy BIOS are unsupported). The live session and installed systems run SELinux Enforcing. Run `ujust secure-boot-status` on an installed system to see what it actually trusts, and `ujust check-anticheat` to see which anti-cheat requirement it misses.
 - **Switching from another `bootc` image.** Ostree's 3-way `/etc` merge can carry over `bootc-fetch-apply-updates.timer` from another image. Utah masks `bootc-fetch-apply-updates` so background updates go through `uupd` instead of silently undoing a `bootc rollback`. After switching, check `systemctl is-enabled bootc-fetch-apply-updates.timer`.
 - **Coming from Bluefin: two tools are gone.** Utah follows Dakota, so two things Bluefin ships are not in the image. Time sync is `systemd-timesyncd`, not chrony: there is no `chronyc`, so use `timedatectl timesync-status` (#1228). Input Remapper is replaced by [kanata](https://github.com/jtroo/kanata) and `ydotool` (#1222), and your Input Remapper presets do not carry over. Kanata has no GUI: write a config to `/etc/kanata/kanata.kbd`, then run `sudo systemctl enable --now kanata`.
 - **Updates from `testing-20261202` are silently dropped on ostree installs.** On that image, an update or `bootc switch` is staged, then lost at shutdown (bootc-dev/bootc#2622). If `/proc/cmdline` contains `ostree=`, run `sudo systemctl mask boot.automount && systemctl reboot` once, then update; once you are on a newer image, `sudo systemctl unmask boot.automount`. Composefs installs (`composefs=` in `/proc/cmdline`) are not affected; do not mask there.

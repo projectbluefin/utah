@@ -70,7 +70,7 @@ class World:
         self.labels: dict[str, dict] = {}  # digest -> labels
         self.statuses: dict[str, list[dict]] = {}
         self.calls: list[list[str]] = []
-        self.skopeo_error: str | None = None  # stderr for tag lookups (`inspect --format`)
+        self.skopeo_error: str | None = None  # stderr for tag lookups (`inspect --no-tags`)
         self.api_error: str | None = None  # substring of an api path that fails
         self.posted: list[dict] = []
 
@@ -133,11 +133,12 @@ class World:
 
     def _skopeo(self, args):
         assert args[0] == "inspect", args
-        if self.skopeo_error and args[1] == "--format":
+        assert "--format" not in args or "--no-tags" in args, f"digest read lists every tag: {args}"
+        if self.skopeo_error and args[1] == "--no-tags":
             return "", self.skopeo_error, 1
         ref = args[-1].removeprefix("docker://")
-        if args[1] == "--format":
-            assert args[2] == "{{.Digest}}", args
+        if args[1] == "--no-tags":
+            assert args[2:4] == ["--format", "{{.Digest}}"], args
             if "@" in ref:
                 return ref.split("@")[1] + "\n", "", 0
             if ref not in self.tags:

@@ -34,10 +34,6 @@
 	path = system_files/shared/usr/share/gnome-shell/extensions/tmp/tilingshell@ferrarodomenico.com
 	url = https://github.com/domferr/tilingshell.git
 	branch = v18.0
-[submodule "system_files/shared/usr/share/gnome-shell/extensions/BudsLink-Companion@maniacx.github.com"]
-	path = system_files/shared/usr/share/gnome-shell/extensions/BudsLink-Companion@maniacx.github.com
-	url = https://github.com/maniacx/BudsLink-Companion.git
-	branch = Gnome-Extension
 [submodule "system_files/shared/usr/share/gnome-shell/extensions/fuzzy-application-search@mkhl.codeberg.page"]
 	path = system_files/shared/usr/share/gnome-shell/extensions/fuzzy-application-search@mkhl.codeberg.page
 	url = https://codeberg.org/mkhl/gnome-shell-extension-fuzzy-application-search.git

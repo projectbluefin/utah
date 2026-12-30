@@ -33,11 +33,13 @@
     },
     {
       "customType": "regex",
+      "description": "Tracks only the floating v1 ref of projectbluefin/testsuite: both matchStrings capture a literal (?<currentValue>v1), so Renovate only refreshes the v1 digest and never proposes a testsuite v2. Majors are bumped by hand: change the v1 comment and the pinned SHA on every uses: and (gate_)test_ref pin together, then update the v1 capture in these matchStrings, the '# v1$' sed patterns that read testsuite_sha in .github/workflows/candidate-common.yml, and the currentValue == 'v1' assertion in tests/test_iso_ci.py.",
       "managerFilePatterns": [
         "/^\\.github/workflows/(post-testing-e2e|execute-release|candidate-common)\\.yml$/"
       ],
       "matchStrings": [
-        "\\s(?:gate_)?test_ref: (?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v1)\\s"
+        "\\s(?:gate_)?test_ref: (?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v1)\\s",
+        "\\suses: projectbluefin/testsuite/\\.github/workflows/e2e\\.yml@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v1)\\s"
       ],
       "depNameTemplate": "projectbluefin/testsuite",
       "packageNameTemplate": "https://github.com/projectbluefin/testsuite",
@@ -78,6 +80,16 @@
       "groupName": "projectbluefin/testsuite"
     },
     {
+      "description": "Both the uses: digest and (gate_)?test_ref pins for projectbluefin/testsuite are tracked by the custom.regex git-refs manager above so one v1 lookup updates every pin together (#1738). Disable github-actions for this dependency so the two managers cannot resolve v1 to different commits.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "projectbluefin/testsuite"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Red Hat Hardened Images pins (registry.access.redhat.com/hi), extracted from Containerfile ARGs by the built-in Dockerfile manager. They rebuild daily; take the digest weekly.",
       "matchDatasources": [
         "docker"
@@ -91,11 +103,10 @@
       ]
     },
     {
-      "description": "These 11 workflows are human-merge paths in the hive (they build, test, release or publish, or hold the App key). Give their updates their own branches, so a pin-only update to them is a PR of its own that the hive's pin-only exception can merge, instead of being held with other workflows. Renovate doesn't merge these updates itself, because its own merge would skip the hive's hold on these files. The hive merges a pin-only update (including the projectbluefin/testsuite test_ref lines that move with their uses: pin), and anything else, a major included, waits for a person. Keep this list equal to the hive's human_merge_paths for utah.",
+      "description": "These 10 workflows are human-merge paths in the hive (they build, test, release or publish, or hold the App key). Give their updates their own branches, so a pin-only update to them is a PR of its own that the hive's pin-only exception can merge, instead of being held with other workflows. Renovate doesn't merge these updates itself, because its own merge would skip the hive's hold on these files. The hive merges a pin-only update (including the projectbluefin/testsuite test_ref lines that move with their uses: pin), and anything else, a major included, waits for a person. Keep this list equal to the hive's human_merge_paths for utah.",
       "matchFileNames": [
         ".github/workflows/build.yml",
         ".github/workflows/execute-release.yml",
-        ".github/workflows/promote-testing-to-main.yml",
         ".github/workflows/post-testing-e2e.yml",
         ".github/workflows/sync-main-to-testing.yml",
         ".github/workflows/image-baselines.yml",

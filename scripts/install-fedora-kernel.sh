@@ -85,8 +85,21 @@ check() {
   fi
 }
 
+# Write RPM $1 with its signature header replaced by the header in file $2 to
+# $3. An RPM is a 96-byte lead, the signature header (a 16-byte preamble whose
+# last 8 bytes are the index entry count and data size, 16 bytes per entry, the
+# data, padded to 8 bytes), then the main header and payload, which the
+# signature covers and which stay as they are. Koji writes its signed copies
+# the same way.
+splice_signature() {
+  local hex size
+  hex="$(od -An -tx1 -j104 -N8 "$1" | tr -d ' \n')"
+  size=$(( (16 + 16 * 16#${hex:0:8} + 16#${hex:8:8} + 7) / 8 * 8 ))
+  { head -c 96 "$1"; cat "$2"; tail -c +$((96 + size + 1)) "$1"; } >"$3"
+}
+
 build() {
-  local out="$1" topdir=/var/tmp/utah-fedora-kernel srpm url sig patches name rpm
+  local out="$1" topdir=/var/tmp/utah-fedora-kernel srpm koji sig patches name rpm
   local nvr="${FEDORA_KERNEL_VERSION}-${FEDORA_KERNEL_RELEASE}"
   patches=("${PATCH_DIR}"/*.patch)
   if [ "${#patches[@]}" -eq 0 ]; then
@@ -95,9 +108,17 @@ build() {
   fi
   "$DNF" -y install rpm-build 'dnf5-command(builddep)'
   srpm="kernel-${nvr}.src.rpm"
-  url="https://kojipkgs.fedoraproject.org/packages/kernel/${FEDORA_KERNEL_VERSION}/${FEDORA_KERNEL_RELEASE}/data/signed/${FEDORA_KEY_ID}/src/${srpm}"
-  echo "Taking ${srpm} from ${url}"
-  curl --retry 3 --retry-all-errors -fsSLo "/tmp/${srpm}" "$url"
+  koji="https://kojipkgs.fedoraproject.org/packages/kernel/${FEDORA_KERNEL_VERSION}/${FEDORA_KERNEL_RELEASE}"
+  # Koji prunes the signed copy (data/signed/) once a newer kernel supersedes
+  # this one, but keeps the unsigned source RPM and the signature header it cut
+  # the signed copy from (data/sigcache/). Splicing the two rebuilds the signed
+  # copy byte for byte, so the digest and signature checks below still gate it.
+  echo "Taking ${srpm} from ${koji}/src/ with its ${FEDORA_KEY_ID} signature from data/sigcache/"
+  curl --retry 3 --retry-all-errors -fsSLo "/tmp/${srpm}.unsigned" "${koji}/src/${srpm}"
+  curl --retry 3 --retry-all-errors -fsSLo "/tmp/${srpm}.sig" \
+    "${koji}/data/sigcache/${FEDORA_KEY_ID}/src/${srpm}.sig"
+  splice_signature "/tmp/${srpm}.unsigned" "/tmp/${srpm}.sig" "/tmp/${srpm}"
+  rm -f "/tmp/${srpm}.unsigned" "/tmp/${srpm}.sig"
   echo "${FEDORA_KERNEL_SRPM_SHA256}  /tmp/${srpm}" | sha256sum --check --strict
   rpmkeys --import "$FEDORA_KEY"
   # rpmkeys exits 0 for an unsigned package ("digests OK"), so the word

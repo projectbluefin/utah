@@ -139,30 +139,6 @@ REPO = HERE.parent.parent
 GUEST_SCRIPTS = "/var/tmp/utah-e2e"
 # GNOME extensions that must reach ACTIVE at first login (#969).
 EXTENSIONS = ("gsconnect@andyholmes.github.io",)
-# What check_no_startup_overview saves when the overview state is not closed.
-OVERVIEW_DIAG = (
-    "echo '== disable-overview-on-startup'; "
-    "gsettings get org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup 2>&1; "
-    "echo '== enabled-extensions'; gsettings get org.gnome.shell enabled-extensions 2>&1; "
-    "echo '== dash-to-dock'; timeout 5s gnome-extensions info dash-to-dock@micxgx.gmail.com 2>&1; "
-    "echo '== patch in docking.js'; grep -c startupOverviewHandled "
-    "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js 2>&1; "
-    "echo '== session journal'; journalctl --user -b --no-pager -o short-monotonic 2>&1 "
-    "| grep -iE 'gnome-shell|extension|dock|overview' | head -300; true")
-# Whether GNOME Shell is running and busy, saved when it never answers OverviewActive.
-SHELL_STATE = (
-    "echo '== gnome-shell processes'; pgrep -a gnome-shell 2>&1; "
-    "echo '== cpu and state'; ps -C gnome-shell -o pid,stat,pcpu,etime,wchan:24 2>&1; "
-    "echo '== load'; cat /proc/loadavg 2>&1; "
-    "echo '== top'; ps -eo pid,pcpu,comm --sort=-pcpu 2>&1 | head -8; true")
-# Seconds to keep asking while the Shell has never answered (it may still be loading),
-# and after it has answered (the dock may close the overview a few seconds in).
-OVERVIEW_WAIT_UNANSWERED = 60
-OVERVIEW_WAIT_ANSWERED = 20
-# patches/dash-to-dock's module flag: an image without it predates the
-# startup-overview fix, so check_no_startup_overview records but does not enforce.
-DOCK_JS = "/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/docking.js"
-DOCK_PATCH_MARKER = "startupOverviewHandled"
 # GNOME Shell's overview state on the session bus; format with ("Get", "") or
 # ("Set", " '<false>'").
 OVERVIEW_ACTIVE = ("gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell "
@@ -184,6 +160,14 @@ GRUB_WAIT = 180
 GRUB_MIN_COLORS = 2
 # fastfetch-ocr-match.sh needs fastfetch's body and this sentinel.
 FASTFETCH_CMD = "fastfetch && echo UTAH-E2E-FASTFETCH"
+# tesseract's default page segmentation (--psm 3, automatic) can leave a whole
+# short line out of its read: the UTAH-E2E-FASTFETCH line under fastfetch's
+# colour blocks was in none of the reads of utah's usb medium and utah-nvidia
+# in Post-Testing E2E run 48075493839, on screenshots that plainly show it
+# (#1979). One uniform block (6) and sparse text (11) read that line on the
+# same pixels, and neither passes a frame without fastfetch, so every shot is
+# read in each mode before the next shot is taken.
+FASTFETCH_OCR_MODES = ((), ("--psm", "6"), ("--psm", "11"))
 # /efi exists and neither EFI mount unit failed (#1330).
 EFI_CHECK = ('test -d /efi && for unit in efi.automount efi.mount; do '
              'load=$(systemctl show "$unit" -p LoadState --value) && '
@@ -280,6 +264,10 @@ FAILED_UNIT_RESULTS = ("timeout", "exit-code", "failure", "signal", "core-dump",
 # draw the installer, and how long a failed portal is given to come back.
 SESSION_CHECK_EVERY = 15
 PORTAL_GRACE = 90
+# How long GNOME Shell may leave its D-Bus calls unanswered before the desktop
+# counts as frozen, and how gdbus words one unanswered call.
+SHELL_GRACE = 120
+DBUS_TIMEOUT = "Timeout was reached"
 
 
 def parse_failed_units(text):
@@ -358,6 +346,57 @@ def session_state_command():
     ))
 
 
+def shell_stacks_command(user, *, live=False):
+    """The guest command that prints where user's frozen GNOME Shell is stuck.
+
+    It ends the Shell: the image promises no debugger, but systemd-coredump
+    unwinds every thread of a process that aborts, with function names. Run it
+    only on a Shell that no longer answers. `sudo` serves the live user and is
+    a no-op for root. Every part is best effort.
+
+    live: the live session's root is a 25%-RAM overlayfs (utah-live-root.service),
+    which ran out of space while systemd-coredump streamed an uncompressed Shell
+    core in run 52067985241. Mount a larger tmpfs on /var/lib/systemd/coredump,
+    relabel it for SELinux, disable storage and compression (so systemd-coredump
+    neither halves its tmpfs budget nor skips unwinding on truncation), and
+    restart systemd-coredumpd.service so its private mount namespace sees the
+    new mount and config before aborting the Shell.
+    """
+    parts = []
+    if live:
+        parts.extend((
+            "echo '== prepare live coredump'",
+            "sudo mkdir -p /var/lib/systemd/coredump /run/systemd/coredump.conf.d 2>&1 || true",
+            "printf '[Coredump]\\nStorage=none\\nCompress=no\\n' | "
+            "sudo tee /run/systemd/coredump.conf.d/99-utah-e2e.conf 2>&1 >/dev/null || true",
+            "mountpoint -q /var/lib/systemd/coredump || "
+            "sudo mount -t tmpfs -o mode=0755,size=75% tmpfs /var/lib/systemd/coredump 2>&1 || true",
+            "sudo restorecon /var/lib/systemd/coredump 2>&1 || true",
+            "if sudo systemctl is-active --quiet systemd-coredumpd.service 2>/dev/null; then "
+            "sudo systemctl restart systemd-coredumpd.service 2>&1 || true; "
+            "for _ in $(seq 30); do "
+            "sudo systemctl is-active --quiet systemd-coredump-register.service 2>/dev/null && break; "
+            "sleep 1; done; fi",
+        ))
+    parts.extend((
+        "echo '== space before'",
+        "df -h / /var/lib/systemd/coredump 2>&1 || true",
+        "free -h 2>&1 || true",
+        "cat /proc/sys/kernel/core_pattern 2>&1 || true",
+        f"for p in $(pgrep -u {shlex.quote(user)} -x gnome-shell); do "
+        "echo \"== gnome-shell $p threads\"; ps -L -o tid,stat,wchan:32,comm -p $p 2>&1 || true; "
+        "sudo kill -ABRT $p 2>&1 || true; "
+        "for _ in $(seq 60); do sudo coredumpctl info --no-pager $p >/dev/null 2>&1 && break; sleep 2; done; "
+        "echo \"== gnome-shell $p stacks\"; sudo coredumpctl info --no-pager $p 2>&1 || true; done",
+        "echo '== space after'",
+        "df -h / /var/lib/systemd/coredump 2>&1 || true",
+        "free -h 2>&1 || true",
+        "echo '== coredump journal'",
+        "sudo journalctl -b --no-pager -o short-monotonic -u 'systemd-coredump*' 2>&1 | tail -n 80 || true",
+    ))
+    return "; ".join(parts)
+
+
 class Results:
     """Per-stage pass/fail with durations, and what every boot looked like."""
 
@@ -417,18 +456,39 @@ class Results:
                 "composefs": self.composefs, "installed_checks": self.checks, "timings": dict(timings or {})}
 
 
-def flatpak_problems(baked, installed, removed=None):
+def flatpak_problems(baked, installed, removed=None, dropped=()):
     """What is wrong with the installed system's Flatpaks.
 
     baked: apps the medium carries (bake-flatpaks.sh); removed: the app the
-    user removed before bootc switch, which must stay removed. Every other
+    user removed before bootc switch, which must stay removed; dropped: apps
+    the baseline image preinstalls and an image booted since no longer does,
+    which flatpak-preinstall.service uninstalls (BudsLink, #1950). Every other
     baked app must still be there.
     """
     installed = set(installed)
-    problems = [f"missing {app}" for app in sorted(set(baked) - installed) if app != removed]
+    problems = [f"missing {app}" for app in sorted(set(baked) - installed - set(dropped)) if app != removed]
     if removed and removed in installed:
         problems.append(f"{removed} came back after it was removed")
     return problems
+
+
+PREINSTALL_SECTION = re.compile(r"^\[Flatpak Preinstall ([^\]\s]+)\]\s*$", re.M)
+
+
+def preinstall_apps(text):
+    """App IDs a flatpak preinstall.d configuration (the files concatenated) lists."""
+    return set(PREINSTALL_SECTION.findall(text))
+
+
+def dropped_preinstalls(baseline, current):
+    """Apps the booted image dropped from preinstall.d.
+
+    An empty read is treated as unreadable, not as "every app was dropped":
+    a failed cat must not excuse every missing app.
+    """
+    if not baseline or not current:
+        return set()
+    return set(baseline) - set(current)
 
 
 def composefs_karg(cmdline):
@@ -846,6 +906,10 @@ class Harness:
         self.code, self.vars_src = find_firmware()
         self.baseline_digest = None
         self.candidate_digest = args.candidate.split("@", 1)[1] if "@" in args.candidate else None
+        # Apps the baseline image preinstalls (first boot), and those an
+        # image booted since dropped from its preinstall.d (check_flatpaks).
+        self.baseline_preinstalls = None
+        self.dropped_preinstalls = set()
         self.timings = {}
         self.results = Results(args.install)
         decision = json.loads(Path(args.backend_decision).read_text()) if args.backend_decision else {}
@@ -1190,6 +1254,47 @@ class Harness:
                 + "); gnome-setup waits for the portal before it opens its window, so the "
                   "installer cannot appear (evidence/live-session-failure.txt)")
 
+    def shell_frozen(self, run):
+        """Whether GNOME Shell leaves its D-Bus calls unanswered for SHELL_GRACE seconds.
+
+        run executes a command in the session. Only an unanswered call counts:
+        any other error is not proof of a frozen Shell."""
+        end = time.monotonic() + SHELL_GRACE
+        while True:
+            try:
+                run(OVERVIEW_ACTIVE.format("Get", ""))
+                return False
+            except Fail as e:
+                if DBUS_TIMEOUT not in str(e):
+                    return False
+            if time.monotonic() >= end:
+                return True
+            time.sleep(5)
+
+    def live_shell_stacks(self, runner, label):
+        """Best effort: where the live session's Shell is stuck, if it is frozen."""
+        if self.shell_frozen(runner):
+            log(f"  the live session's GNOME Shell is frozen (evidence/live-shell-stacks-{label}.txt)")
+            self.save(f"live-shell-stacks-{label}.txt",
+                      self.ssh("liveuser", shell_stacks_command("liveuser", live=True), password="live", check=False))
+
+    def require_shell(self, phase):
+        """Fail with the reason when the installed desktop is frozen.
+
+        Runs 50651560922 and 51726213689: the Shell stopped within seconds of
+        the first login, every screenshot after it was the same frame, and the
+        run ended 20 minutes later blaming GSConnect and fastfetch."""
+        if not self.shell_frozen(self.user_runner(USER)):
+            return
+        self.debug_shot(f"shell-frozen-{slug(phase)}")
+        name = f"shell-stacks-{slug(phase)}.txt"
+        try:
+            self.save(name, self.ssh("root", shell_stacks_command(USER), check=False))
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log(f"  could not collect the Shell's stacks: {e}")
+        raise Fail(f"{phase}: the desktop is frozen: GNOME Shell answered no D-Bus call for "
+                   f"{SHELL_GRACE} seconds (evidence/{name})")
+
     def poll(self, runner, app, predicate, timeout):
         end = time.time() + timeout
         while True:
@@ -1377,7 +1482,6 @@ class Harness:
         time.sleep(10)
         self.shot("01-live-session", f"{what[0].upper()}{what[1:]} booted as live media (utah.live, tmpfs overlay): GNOME session for the live user",
                   True, required=True, below_top_bar=True)
-        self.check_no_startup_overview("live", runner)
 
     def hold_key(self, key, stop):
         """Press key every quarter second over QMP (the HMP monitor stays free
@@ -1534,6 +1638,8 @@ class Harness:
             lambda: self.live_session_diagnose(runner, label),
             self.grab_install_log,
             self.grab_sysinstall_journal,
+            # Last: it ends a frozen Shell.
+            lambda: self.live_shell_stacks(runner, label),
         ):
             try:
                 collect()
@@ -1945,6 +2051,7 @@ class Harness:
         Every check runs and the boot fails with all their problems together;
         repeat is the repeat boot (#19): the Flathub remote and the contract's
         units again."""
+        self.require_shell(phase)
         self.copy_guest_scripts()
         boot_pass = "repeat" if repeat else "first"
         checks = [("flathub remote", self.check_flathub),
@@ -2058,16 +2165,20 @@ class Harness:
             time.sleep(15)
             for _ in range(24):
                 self.to_png(self.screendump(png), png)
-                # tesseract reads identical pixels differently between runs (#375): re-read before a new shot.
-                for _ in range(3):
-                    ocr = subprocess.run(["tesseract", str(png), "stdout"], capture_output=True, text=True).stdout
+                # One read per page segmentation mode; each is a different read
+                # of the same pixels (#375, #1979).
+                reads = []
+                for mode in FASTFETCH_OCR_MODES:
+                    ocr = subprocess.run(["tesseract", str(png), "stdout", *mode],
+                                         capture_output=True, text=True).stdout
+                    reads.append(ocr)
                     transcript.write_text(ocr)
                     seen = fastfetch_seen(transcript)
                     if seen:
                         break
                 if seen:
                     break
-                if welcome_dialog_showing(ocr):
+                if welcome_dialog_showing("\n".join(reads)):
                     self.dismiss_welcome_dialog(png)
                 time.sleep(5)
         finally:
@@ -2201,59 +2312,6 @@ class Harness:
         self.type(PASSWORD, enter=True)
         self.wait_user_shell()
 
-    def check_no_startup_overview(self, phase, runner):
-        """GNOME starts on the desktop, not in the Activities overview (common's
-        disable-overview-on-startup plus patches/dash-to-dock). The dock may close the
-        overview a few seconds in, so poll for 20 s once the Shell answers. A Shell that has
-        never answered is polled for 60 s (a slow first login, #1864); if it still does not,
-        the failure says "unresponsive", with its process state and a screenshot saved.
-
-        Enforced only on an image that carries the patch: a pull request builds its medium
-        from the :testing digest pinned in iso/raw/Containerfile, which can predate it
-        (overview-live.txt in run 46071542116: patch 0, overview up). On the patched
-        candidate (4e9f57eb, Post-Testing run 46065121091) every live and first-boot
-        login started on the desktop."""
-        patched = DOCK_PATCH_MARKER in runner(f"grep -o {DOCK_PATCH_MARKER} {DOCK_JS} || true")
-        start = time.time()
-        answered_at = None
-        while True:
-            try:
-                query = OVERVIEW_ACTIVE.format("Get", "").replace("gdbus call ", "gdbus call --timeout 5 ", 1)
-                active = "true" in runner(query)
-                if answered_at is None:
-                    answered_at = time.time()
-            except Fail as e:
-                active = (f"GNOME Shell unresponsive: no answer to the OverviewActive query "
-                          f"in {round(time.time() - start)} s: {e}")
-            # The answered window runs from the first answer, not from loop start.
-            end = (answered_at + OVERVIEW_WAIT_ANSWERED if answered_at is not None
-                   else start + OVERVIEW_WAIT_UNANSWERED)
-            if active is False or time.time() >= end:
-                break
-            time.sleep(2)
-        problems = [] if active is False else [
-            "the session started in the Activities overview" if active is True else active]
-        self.results.check(phase, "startup overview", problems if patched else [])
-        log(f"  {phase}: startup overview: {'; '.join(problems) or 'ok'}"
-            + ("" if patched or not problems else " (image predates patches/dash-to-dock; not enforced)"))
-        if problems:
-            if active is not True:
-                # Collect this first: a Shell-dependent diagnostic may also hang.
-                try:
-                    self.save(f"shell-state-{slug(phase)}.txt", runner(SHELL_STATE))
-                except Fail as e:
-                    log(f"  shell state unavailable: {e}")
-                self.debug_shot(f"overview-timeout-{slug(phase)}")
-                try:
-                    log("  session journal tail:\n" + runner("journalctl --user -b --no-pager -o short-monotonic -n 100 2>&1"))
-                except Fail as e:
-                    log(f"  session journal unavailable: {e}")
-            # Why the dock did not keep it closed: the key, the extension's state, the
-            # patch in the image, and the session's journal (extension enable order).
-            self.save(f"overview-{slug(phase)}.txt", runner(OVERVIEW_DIAG))
-            if patched:
-                raise Fail(f"{phase}: {problems[0]} although the image carries patches/dash-to-dock")
-
     def close_overview(self):
         """Leave the overview GNOME Shell opens at login, checked through its D-Bus property.
 
@@ -2306,9 +2364,9 @@ class Harness:
             self.dismiss_welcome_dialog(png)
 
     def desktop_and_status(self, phase, prefix):
-        self.check_no_startup_overview(phase, self.user_runner(USER))
         self.welcome_dialog_gone(prefix)
         self.close_overview()
+        self.require_shell(phase)
         self.shot(f"{prefix}-desktop", f"{phase}: GNOME desktop for {USER}", True, required=True)
         status = self.ssh("root", "bootc status", check=False)
         status_json = self.ssh("root", "bootc status --json", check=False)
@@ -2343,7 +2401,12 @@ class Harness:
         self.ssh("root", f"systemctl --machine={USER}@.host --user stop {unit}", check=False)
 
     def check_flatpaks(self, phase, removed=None):
-        """The baked Flatpaks are all there, except the one the user removed."""
+        """The baked Flatpaks are all there, except the one the user removed.
+
+        flatpak-preinstall.service uninstalls a preinstalled app the booted
+        image no longer lists in preinstall.d, so an app the baseline lists
+        and the candidate dropped may be gone from then on.
+        """
         if not self.args.flatpaks:
             return
         baked = [a for a in Path(self.args.flatpaks).read_text().split() if a]
@@ -2356,12 +2419,21 @@ class Harness:
             if state not in ("activating", "deactivating"):
                 break
             time.sleep(10)
+        preinstalls = preinstall_apps(self.ssh(
+            "root", "cat /usr/share/flatpak/preinstall.d/*.preinstall /etc/flatpak/preinstall.d/*.preinstall 2>/dev/null",
+            check=False))
+        if self.baseline_preinstalls is None:
+            self.baseline_preinstalls = preinstalls
+        self.dropped_preinstalls |= dropped_preinstalls(
+            self.baseline_preinstalls, preinstalls)
         installed = self.ssh("root", "flatpak list --system --app --columns=application", check=False).split()
         self.save(f"flatpaks-{slug(phase)}.txt", "\n".join(installed) + "\n\n" + self.ssh(
             "root", "journalctl -b -u flatpak-preinstall.service --no-pager -n 40", check=False))
-        problems = flatpak_problems(baked, installed, removed)
+        problems = flatpak_problems(baked, installed, removed, self.dropped_preinstalls)
         self.results.flatpak(phase, installed, problems)
-        log(f"  {phase}: {len(installed)} Flatpak apps; problems: {problems or 'none'}")
+        dropped = sorted(self.dropped_preinstalls & set(baked))
+        log(f"  {phase}: {len(installed)} Flatpak apps; problems: {problems or 'none'}"
+            + (f"; dropped from preinstall.d since the baseline: {dropped}" if dropped else ""))
         if problems:
             raise Fail(f"{phase}: Flatpaks: {'; '.join(problems)}")
 

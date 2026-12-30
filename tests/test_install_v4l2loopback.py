@@ -8,8 +8,12 @@ and an image that lacks the module or v4l2loopback-ctl passing anyway. These
 drive the real script against a synthetic root with stub dnf/depmod/modinfo;
 the compile itself needs a kernel tree and is exercised by the image build.
 """
+import hashlib
+import io
 import os
+import struct
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -146,6 +150,219 @@ class InstallV4l2loopbackTests(unittest.TestCase):
         result = self.run_script("base")
         self.assertEqual(result.returncode, 1)
         self.assertIn("No base kernel module tree", result.stderr)
+
+    def _build_rpm_parts(self) -> tuple[bytes, bytes, bytes]:
+        lead = b"\xed\xab\xee\xdb" + b"\x00" * 92
+        # Signature header with 1 index entry and 5 data bytes -> 37 unpadded, 40 padded to 8 bytes.
+        unsigned_nindex, unsigned_hsize = 1, 5
+        unsigned_sig = (
+            b"\x8e\xad\xe8\x01\x00\x00\x00\x00"
+            + struct.pack(">II", unsigned_nindex, unsigned_hsize)
+            + b"U" * (16 * unsigned_nindex + unsigned_hsize + 3)
+        )
+        # Cached sig header with 2 index entries and 12 data bytes -> 60 unpadded, 64 padded.
+        sig_nindex, sig_hsize = 2, 12
+        sigcache_hdr = (
+            b"\x8e\xad\xe8\x01\x00\x00\x00\x00"
+            + struct.pack(">II", sig_nindex, sig_hsize)
+            + b"S" * (16 * sig_nindex + sig_hsize + 4)
+        )
+        payload = b"MAIN_HEADER_AND_PAYLOAD_BYTES"
+        return lead + unsigned_sig + payload, sigcache_hdr, lead + sigcache_hdr + payload
+
+    def _setup_fallback_env(
+        self,
+        unsigned_rpm: bytes,
+        sigcache_hdr: bytes,
+        checksig_stdout: str = "kernel-devel.rpm: digests signatures OK",
+        checksig_rc: int = 0,
+    ) -> tuple[Path, Path, Path]:
+        bin_dir = self.tmp / "bin"
+        workdir = self.tmp / "work"
+        workdir.mkdir()
+        self.env["TMPDIR"] = str(workdir)
+        version = f"0.15.4-test-{os.getpid()}"
+        self.env["UTAH_V4L2LOOPBACK_VERSION"] = version
+
+        tar_buf = io.BytesIO()
+        with tarfile.open(fileobj=tar_buf, mode="w:gz") as tf:
+            for rel in (f"v4l2loopback-{version}/Makefile", f"v4l2loopback-{version}/utils/Makefile"):
+                info = tarfile.TarInfo(rel)
+                info.size = 0
+                tf.addfile(info, io.BytesIO(b""))
+        tar_bytes = tar_buf.getvalue()
+        self.env["UTAH_V4L2LOOPBACK_SHA256"] = hashlib.sha256(tar_bytes).hexdigest()
+
+        fixtures = self.tmp / "fixtures"
+        fixtures.mkdir()
+        (fixtures / "unsigned.rpm").write_bytes(unsigned_rpm)
+        (fixtures / "header.sig").write_bytes(sigcache_hdr)
+        (fixtures / "v4l2loopback.tar.gz").write_bytes(tar_bytes)
+        (self.root / "etc/pki/rpm-gpg").mkdir(parents=True, exist_ok=True)
+        (self.root / "etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary").write_text("KEY")
+
+        checked_copy = self.tmp / "checked.rpm"
+        installed_copy = self.tmp / "installed.rpm"
+
+        rpm_stub = bin_dir / "rpm"
+        rpm_stub.write_text("#!/bin/sh\nexit 0\n")
+        rpm_stub.chmod(0o755)
+
+        curl_stub = bin_dir / "curl"
+        curl_stub.write_text(
+            f"""#!/usr/bin/env python3
+import sys
+args = sys.argv[1:]
+print("curl " + " ".join(args), file=open({str(self.calls)!r}, "a"))
+out = args[args.index("-o") + 1] if "-o" in args else args[args.index("-fsSLo") + 1]
+url = args[-1]
+if url.endswith("/x86_64/kernel-devel-7.2.5-200.fc44.x86_64.rpm"):
+    data = open({str(fixtures / "unsigned.rpm")!r}, "rb").read()
+elif url.endswith("/data/sigcache/6d9f90a6/x86_64/kernel-devel-7.2.5-200.fc44.x86_64.rpm.sig"):
+    data = open({str(fixtures / "header.sig")!r}, "rb").read()
+elif url.endswith(".tar.gz"):
+    data = open({str(fixtures / "v4l2loopback.tar.gz")!r}, "rb").read()
+else:
+    sys.stderr.write(f"unexpected curl url: {{url}}\\n")
+    sys.exit(22)
+with open(out, "wb") as f:
+    f.write(data)
+"""
+        )
+        curl_stub.chmod(0o755)
+
+        rpmkeys_stub = bin_dir / "rpmkeys"
+        rpmkeys_stub.write_text(
+            f"""#!/usr/bin/env python3
+import shutil, sys
+args = sys.argv[1:]
+with open({str(self.calls)!r}, "a") as f:
+    f.write("rpmkeys " + " ".join(args) + "\\n")
+if args[0] == "--checksig":
+    shutil.copyfile(args[1], {str(checked_copy)!r})
+    print({checksig_stdout!r})
+    sys.exit({checksig_rc})
+"""
+        )
+        rpmkeys_stub.chmod(0o755)
+
+        dnf_stub = bin_dir / "dnf"
+        dnf_stub.write_text(
+            f"""#!/usr/bin/env python3
+import os, shutil, sys
+args = sys.argv[1:]
+with open({str(self.calls)!r}, "a") as f:
+    f.write("dnf " + " ".join(args) + "\\n")
+pkg = args[-1]
+if pkg.endswith(".rpm"):
+    shutil.copyfile(pkg, {str(installed_copy)!r})
+    os.makedirs({str(self.root / "usr/lib/modules" / BASE / "build")!r}, exist_ok=True)
+"""
+        )
+        dnf_stub.chmod(0o755)
+
+        make_stub = bin_dir / "make"
+        make_stub.write_text(
+            f"""#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+with open({str(self.calls)!r}, "a") as f:
+    f.write("make " + " ".join(args) + "\\n")
+for a in args:
+    if a.startswith("M="):
+        src = a[2:]
+        open(os.path.join(src, "v4l2loopback.ko"), "wb").write(b"KO")
+    elif a == "-C":
+        idx = args.index("-C")
+        target = args[idx + 1]
+        if target.endswith("/utils"):
+            open(os.path.join(target, "v4l2loopback-ctl"), "wb").write(b"CTL")
+"""
+        )
+        make_stub.chmod(0o755)
+        return workdir, checked_copy, installed_copy
+
+    def test_base_fallback_splices_sigcache_and_checks_signature(self):
+        unsigned_rpm, sigcache_hdr, expected_rpm = self._build_rpm_parts()
+        workdir, checked_copy, installed_copy = self._setup_fallback_env(
+            unsigned_rpm, sigcache_hdr
+        )
+        stage = self.tmp / "out"
+        result = self.run_script("base", str(stage))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.called()
+        self.assertFalse(any("data/signed/" in c for c in calls), calls)
+        self.assertTrue(
+            any("/x86_64/kernel-devel-7.2.5-200.fc44.x86_64.rpm" in c for c in calls), calls
+        )
+        self.assertTrue(
+            any(
+                "/data/sigcache/6d9f90a6/x86_64/kernel-devel-7.2.5-200.fc44.x86_64.rpm.sig"
+                in c
+                for c in calls
+            ),
+            calls,
+        )
+        key_path = f"{self.root}/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary"
+        self.assertIn(f"rpmkeys --import {key_path}", calls)
+        self.assertEqual(checked_copy.read_bytes(), expected_rpm)
+        self.assertEqual(installed_copy.read_bytes(), expected_rpm)
+        self.assertTrue((stage / MODULE.format(BASE)).is_file())
+        self.assertTrue((stage / "usr/bin/v4l2loopback-ctl").is_file())
+        self.assertEqual(list(workdir.iterdir()), [])
+
+    def test_base_fallback_prefers_kernel_cache_over_koji(self):
+        unsigned_rpm, sigcache_hdr, _ = self._build_rpm_parts()
+        workdir, _, _ = self._setup_fallback_env(unsigned_rpm, sigcache_hdr)
+        cached = self.root / f"utah-cache/fedora-kernel/kernel-devel-{BASE}.rpm"
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        cached.write_bytes(b"CACHED")
+        stage = self.tmp / "out"
+        result = self.run_script("base", str(stage))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.called()
+        self.assertIn(f"dnf -y install {cached}", calls)
+        self.assertFalse(any(c.startswith("rpmkeys ") for c in calls), calls)
+        self.assertFalse(any("kojipkgs.fedoraproject.org" in c for c in calls), calls)
+        self.assertEqual(list(workdir.iterdir()), [])
+
+    def test_base_fallback_fails_closed_when_rpmkeys_reports_unsigned(self):
+        unsigned_rpm, sigcache_hdr, _ = self._build_rpm_parts()
+        workdir, _, installed_copy = self._setup_fallback_env(
+            unsigned_rpm,
+            sigcache_hdr,
+            checksig_stdout="kernel-devel.rpm: digests OK",
+            checksig_rc=0,
+        )
+        result = self.run_script("base", str(self.tmp / "out"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("kernel-devel signature check failed", result.stderr)
+        self.assertFalse(installed_copy.exists())
+        self.assertEqual(list(workdir.iterdir()), [])
+
+    def test_base_fallback_fails_when_rpmkeys_errors(self):
+        unsigned_rpm, sigcache_hdr, _ = self._build_rpm_parts()
+        workdir, _, installed_copy = self._setup_fallback_env(
+            unsigned_rpm,
+            sigcache_hdr,
+            checksig_stdout="error: bad signature",
+            checksig_rc=1,
+        )
+        result = self.run_script("base", str(self.tmp / "out"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("kernel-devel signature check failed", result.stderr)
+        self.assertFalse(installed_copy.exists())
+        self.assertEqual(list(workdir.iterdir()), [])
+
+    def test_base_fallback_fails_on_truncated_rpm_and_cleans_up(self):
+        _, sigcache_hdr, _ = self._build_rpm_parts()
+        workdir, _, installed_copy = self._setup_fallback_env(b"short", sigcache_hdr)
+        result = self.run_script("base", str(self.tmp / "out"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Malformed RPM header", result.stderr)
+        self.assertFalse(installed_copy.exists())
+        self.assertFalse(any(c.startswith("rpmkeys ") for c in self.called()))
+        self.assertEqual(list(workdir.iterdir()), [])
 
 
 if __name__ == "__main__":

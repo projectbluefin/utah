@@ -12,8 +12,11 @@ copies in `system_files`, and asserts the files it relies on in
 - `dakota-config-kexec-disable`: `60-kexec-disable.conf` sets
   `kernel.kexec_load_disabled = 1`; bootc upgrades and soft-reboot do not use
   kexec, and Easy Anti-Cheat requires it off.
-- `dakota-config-udev-groups`, `-firstboot-date`, `-uupd`, `-flatpak-apps`
-  (BudsLink preinstall), `-custom-command-menu-dconf`
+- `dakota-config-gnome-software-shim`: `/usr/bin/gnome-software` opens Bazaar
+  when GNOME's app chooser runs it for "Find More in Software". The
+  `gnome-software` package stays excluded (#2391).
+- `dakota-config-udev-groups`, `-firstboot-date`, `-uupd`,
+  `-custom-command-menu-dconf`
   (`08-dakota-extension-defaults`), and the rest of the adopted list in
   `packages/utah.toml` `[parity]`. `dakota-config-firstboot-date`'s
   `ublue-firstboot-date.path` waits for systemd-timesyncd's sync flag, so the
@@ -76,6 +79,9 @@ Swap follows Dakota (#1224), not zram: `zram-generator(-defaults)` are gone.
   need and skips small disks and filesystems that cannot hold a swapfile (the
   live ISO's overlay). The `.swap` unit is pulled in by a static
   `swap.target.wants` link, so existing installs get it on upgrade.
+- Utah-only: `bluefin-swapfile-init` replaces a swapfile that has no swap
+  signature. A power loss while it was being written leaves one, and Dakota's
+  script keeps it, so swap never comes up on that machine.
 - Utah-only: Hummingbird builds zstd as a module (`CONFIG_CRYPTO_ZSTD=m`),
   and zswap resolves `zswap.compressor=zstd` during kernel init, before the
   root is mounted. `usr/lib/dracut/dracut.conf.d/50-utah-zswap-zstd.conf`
