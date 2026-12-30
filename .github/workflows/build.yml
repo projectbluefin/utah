@@ -280,7 +280,7 @@ jobs:
   build_main:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@83a75c6e08f88cd21f5109534130aa9e537b3afc # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@8690907fb1f00260e471ca957081b0d8dde883da # actions#891 candidate, do not merge
     permissions:
       contents: read
       packages: write
@@ -374,7 +374,7 @@ jobs:
   build_kernel:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.kernel_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@83a75c6e08f88cd21f5109534130aa9e537b3afc # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@8690907fb1f00260e471ca957081b0d8dde883da # actions#891 candidate, do not merge
     permissions:
       contents: read
       packages: write
