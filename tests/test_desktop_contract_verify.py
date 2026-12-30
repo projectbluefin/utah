@@ -330,8 +330,8 @@ class FfmpegDecoderTests(VerifyModeTests):
 
 class SelinuxModuleTests(VerifyModeTests):
     """[selinux].modules must be loaded in the image's policy store, as
-    `semodule -l` lists it. The build is the only place to load one (#551),
-    so the check fails closed when semodule is missing or cannot list."""
+    `semodule -l` lists it. The image must ship them whatever users add
+    locally (#551), so the check fails closed when semodule is missing or cannot list."""
 
     def contract_with_modules(self, *modules):
         contract = base_contract()

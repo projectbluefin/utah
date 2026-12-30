@@ -7,8 +7,8 @@ systemd_coredump_var_run_t:dir (manage_sock_files_pattern), so bind() fails
 with EACCES and trips the desktop testsuite's SELinux denial gate on all four
 flavors (Post-Testing E2E run 51224290782).
 
-The module store is on read-only /usr once booted (#551), so the build loads
-it, and the desktop contract's [selinux] list makes the build fail if it is
+The image ships the module from the build (the store lives under /etc/selinux
+since #551), and the desktop contract's [selinux] list makes the build fail if it is
 not loaded (`semodule -l`, tests/test_desktop_contract_verify.py).
 """
 import re

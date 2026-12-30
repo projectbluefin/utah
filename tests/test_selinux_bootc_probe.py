@@ -2,8 +2,8 @@
 
 It also carries one rule for systemd_nsresourced_t dac_read_search (#1329),
 and one for sshd_session_t searching policy_src_t dirs (#1979): libselinux 3.12
-falls back from /etc/selinux to /usr/lib/selinux, which on Hummingbird is the
-module store and holds no runtime file, so the search can only come up empty.
+falls back from /etc/selinux to /usr/lib/selinux, which on Hummingbird was the
+module store (until #551) with no runtime file, so the search came up empty.
 
 `bootc status` probes for mac_admin with a chcon to a label the policy does
 not define. Run from a plain service (common's projectbluefin-countme) the

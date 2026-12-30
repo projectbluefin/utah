@@ -57,9 +57,9 @@ ostree-finalize-staged.service` names the failure. Recovery is
 These update and recovery semantics apply to the OSTree backend. Composefs
 remains opt-in (#1129); neither its policy refresh nor a pristine-store path
 is established here. The lifecycle verifier refuses a guest without
-`/run/ostree-booted` before performing its OSTree-specific checks. Keep the
-hold until booted update/rollback evidence on the new head establishes the
-supported backend; a passing image build or host fixture is insufficient.
+`/run/ostree-booted` before performing its OSTree-specific checks. A passing
+image build or host fixture does not prove these semantics; the booted update
+lifecycle below does.
 
 The update lifecycle checks this on a booted OSTree guest
 (`iso/scripts/verify-selinux-store.sh` run by `scripts/upgrade-lifecycle.py`,
@@ -69,14 +69,18 @@ takes the new image's store whole; a machine switched in from Bluefin
 carries whatever store files it changed there, which become live again at
 its first update -- they are kept, not promised to work.
 
+## Policy upgrades reach the store (#2313)
+
 `selinux-policy-targeted` installs its modules into the default store,
 `/var/lib/selinux/targeted`, where nothing reads them. Every rebuild
 (the package's own `semodule --refresh`, `utah-fix-home-labels`, and each
-`semodule -n -i` below) compiles the policy from `/usr/lib/selinux`, so a
+`semodule -n -i` below) compiles the policy from the store `semanage.conf`
+names (`/usr/lib/selinux` until the relocation, `/etc/selinux` after it), so a
 policy upgrade alone leaves the image enforcing the base image's policy while
 `rpm -q` reports the new one. After the build upgrades the policy,
 `utah-sync-selinux-store` (`scripts/sync-selinux-store.sh`) replaces the
-store's priority-100 modules with the packaged ones and rebuilds. Without it
+store's priority-100 modules with the packaged ones and rebuilds. It runs just
+before `utah-relocate-selinux-store`, which moves the synced store. Without it
 the 45.34 upgrade of #2309 changed nothing at boot, and the systemd 263
 denials it was meant to fix kept failing the SELinux gate (#2313). Pinned by
 `tests/test_sync_selinux_store.py`.
@@ -134,15 +138,17 @@ The last is for #1979:
 `(dontaudit sshd_session_t policy_src_t (dir (search)))`. libselinux 3.12
 looks every runtime file up under a list of configuration roots, `/etc/selinux`
 then `/usr/lib/selinux`, and moves on to the next root on ENOENT or EACCES.
-Hummingbird's `/usr/lib/selinux` is the module store above, labelled
-`policy_src_t`, with no runtime file in it, so the fallback can never find
-anything. Every ssh session's `sshd-session` still falls back to it and is
+Hummingbird's `/usr/lib/selinux` was then the module store, labelled
+`policy_src_t`, with no runtime file in it, so the fallback could never find
+anything. Every ssh session's `sshd-session` still fell back to it and was
 denied the search (`name="selinux" dev="overlay"`), hundreds of times per
 testsuite leg. From Post-Testing E2E run 47940198582, the first image with
 3.12 (`selinux-3.12.dist-info` in place of `3.11`, nothing else SELinux-related
 changed), it failed the SELinux gate on every testsuite leg and `:testing`
 stopped moving. dontaudit, not allow: the result is what 3.11 gave by looking
-in `/etc` alone, and nothing is granted. Another domain that starts hitting the
+in `/etc` alone, and nothing is granted. The store has since moved to
+`/etc/selinux` (#551) and the build removes the empty `/usr/lib/selinux`; the
+rule stays and grants nothing. Another domain that starts hitting the
 same fallback gets its own rule, with the run that shows it.
 
 Pinned by `tests/test_selinux_bootc_probe.py`. The verifier side is covered

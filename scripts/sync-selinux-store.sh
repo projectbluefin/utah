@@ -17,6 +17,9 @@
 # still denied, and every desktop leg of Post-Testing E2E run 51294568874
 # failed the SELinux gate (#2313).
 #
+# This runs before utah-relocate-selinux-store moves the store to /etc/selinux
+# (#551), so it still finds the store under /usr/lib/selinux.
+#
 # Replace the store's priority-100 modules with the packaged ones and rebuild.
 # Other priorities are left alone: flatpak-selinux and other packages install
 # into the store through semodule, and Utah's own modules are added later.
