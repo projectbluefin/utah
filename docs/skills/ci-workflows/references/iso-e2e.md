@@ -64,8 +64,13 @@ stopped is not in the journal, which is why the coredumps matter.
 The harness now says so instead of guessing. While it waits for the first
 page it asks the guest whether the session's portal units failed; a portal
 that failed is given `PORTAL_GRACE` seconds to come back (the installer can
-open its window without a portal) and the stage then fails with the reason
-rather than running out its whole 300 s budget. Every stage-2 failure also
+open its window without a portal) and the wait then raises `LiveSessionStall` with the reason
+rather than running out its whole 300 s budget. `main()` boots the live session
+again, up to `LIVE_ATTEMPTS` (2) times, since a fresh boot of the same medium
+does not hit the deadlock; only the last stall fails the stage. A discarded
+attempt's evidence, journal, serial and QEMU logs are kept under
+`evidence/attempt-N/`, and a run that passed on a retry says so in
+`results.json` under `live_retries`. Every stage-2 failure also
 writes `evidence/live-session-failure.txt`: the session's portal and
 accessibility units with their results and journal, the shell's and the
 installer's process state (including the shell's kernel stack), the system's

@@ -268,6 +268,11 @@ PORTAL_GRACE = 90
 # counts as frozen, and how gdbus words one unanswered call.
 SHELL_GRACE = 120
 DBUS_TIMEOUT = "Timeout was reached"
+# A wedged live session is a deadlock inside GNOME Shell (run 52662735401: its
+# main thread and the dconf worker thread wait on each other, so the portal
+# times out and gnome-setup never opens). A fresh boot of the same medium
+# does not hit it, so the live stage is attempted this many times.
+LIVE_ATTEMPTS = 2
 
 
 def parse_failed_units(text):
@@ -415,6 +420,7 @@ class Results:
         self.started = None
         self.error = None
         self.checks = {}
+        self.live_retries = []
 
     def begin(self, stage):
         if stage not in STAGES:
@@ -453,7 +459,8 @@ class Results:
                 "installer": self.installer, "medium": self.medium, "backend": self.backend,
                 "encryption": self.encryption,
                 "stages": stages, "boots": self.boots, "flatpaks": self.flatpaks,
-                "composefs": self.composefs, "installed_checks": self.checks, "timings": dict(timings or {})}
+                "composefs": self.composefs, "installed_checks": self.checks,
+                "live_retries": self.live_retries, "timings": dict(timings or {})}
 
 
 def flatpak_problems(baked, installed, removed=None, dropped=()):
@@ -626,6 +633,10 @@ def setup_state_script(boot_pass):
 
 class Fail(Exception):
     pass
+
+
+class LiveSessionStall(Fail):
+    """The live session cannot draw the installer's window: a boot to retry, not an image to blame."""
 
 
 def accel_args(kvm_writable, ci):
@@ -938,6 +949,9 @@ class Harness:
         self.mon_sock = str(self.work / f"{name}-monitor.sock")
         self.qmp_sock = str(self.work / f"{name}-qmp.sock")
         self.serial = self.work / f"{name}-serial.log"
+        # A killed VM leaves its sockets behind; a reboot must not mistake them for its own.
+        for stale in (self.mon_sock, self.qmp_sock):
+            Path(stale).unlink(missing_ok=True)
         self.ssh_port = ssh_port
         cmd = ["qemu-system-x86_64", "-name", name, "-machine", "q35", "-m", str(self.args.ram),
                "-smp", str(self.args.cpus),
@@ -1324,7 +1338,7 @@ class Harness:
                 message = stall()
                 if message:
                     self.record_wait_failure(what, nodes)
-                    raise Fail(message)
+                    raise LiveSessionStall(message)
             if now >= end:
                 break
             time.sleep(2)
@@ -1629,6 +1643,24 @@ class Harness:
             self.setup_diagnose(r, "failure")
             raise
         self.after_install()
+
+    def restart_live(self, attempt, reason=""):
+        """Stop the stalled live VM and keep its evidence under attempt-N/ for the next boot."""
+        if self.vm is not None and self.vm.poll() is None:
+            self.collect_journal(f"attempt-{attempt}")
+        self.stop_vm()
+        kept = self.evidence / f"attempt-{attempt}"
+        kept.mkdir(exist_ok=True)
+        for f in list(self.evidence.iterdir()):
+            if f.is_file():
+                f.rename(kept / f.name)
+        # The next boot truncates the serial and QEMU logs; keep this boot's.
+        for log_file in (getattr(self, "serial", None), getattr(self, "work", None) and self.work / "live-qemu.log"):
+            if log_file is not None and Path(log_file).is_file():
+                shutil.copy(log_file, kept / Path(log_file).name)
+        self.results.live_retries.append({"attempt": attempt, "reason": str(reason), "evidence": kept.name})
+        self.results.current = None
+        self.portal_failed_at = None
 
     def setup_diagnose(self, runner, label):
         """Best effort: never replace the original failure with a diagnostic error."""
@@ -2685,11 +2717,19 @@ def main():
         ap.error("--iso and --boot-as go together")
     h = Harness(args)
     try:
-        h.live()
-        if args.install == "gui":
-            h.gnome_setup_install()
-        else:
-            h.gnome_setup_script_install()
+        for attempt in range(1, LIVE_ATTEMPTS + 1):
+            h.live()
+            try:
+                if args.install == "gui":
+                    h.gnome_setup_install()
+                else:
+                    h.gnome_setup_script_install()
+                break
+            except LiveSessionStall as stall:
+                if attempt == LIVE_ATTEMPTS:
+                    raise
+                log(f"live session stalled (attempt {attempt} of {LIVE_ATTEMPTS}), booting it again: {stall}")
+                h.restart_live(attempt, stall)
         h.installed()
         h.results.finish()
         log("PASS: all stages")

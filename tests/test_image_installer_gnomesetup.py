@@ -322,6 +322,34 @@ class LiveSessionDiagnosticsTests(unittest.TestCase):
         self.assertIn("xdg-desktop-portal.service", message)
         self.assertIn("portal", message)
 
+    def test_a_stalled_wait_raises_the_retryable_stall(self):
+        harness = object.__new__(raw_e2e.Harness)
+        harness.snapshot = lambda *args: []
+        harness.record_wait_failure = lambda *args: None
+        with self.assertRaises(raw_e2e.LiveSessionStall) as ctx:
+            harness.wait_for(None, "app", lambda nodes: False, "page", 60, stall=lambda: "wedged")
+        self.assertIn("wedged", str(ctx.exception))
+        self.assertIsInstance(ctx.exception, raw_e2e.Fail)
+
+    def test_restarting_the_live_session_keeps_the_failed_attempts_evidence(self):
+        import tempfile
+        from pathlib import Path
+        harness = object.__new__(raw_e2e.Harness)
+        with tempfile.TemporaryDirectory() as tmp:
+            harness.evidence = Path(tmp)
+            (harness.evidence / "live-session-failure.txt").write_text("x")
+            harness.vm = None
+            harness.swtpm = None
+            harness.results = raw_e2e.Results("gui")
+            harness.results.current = "install"
+            harness.portal_failed_at = 5.0
+            harness.restart_live(1)
+            self.assertTrue((harness.evidence / "attempt-1" / "live-session-failure.txt").is_file())
+            self.assertFalse((harness.evidence / "live-session-failure.txt").exists())
+            self.assertIsNone(harness.results.current)
+            self.assertIsNone(harness.portal_failed_at)
+            self.assertEqual(harness.results.live_retries[0]["attempt"], 1)
+
     def test_a_healthy_portal_never_stalls_the_wait(self):
         harness = object.__new__(raw_e2e.Harness)
         harness.portal_failed_at = None
