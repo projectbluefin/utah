@@ -271,16 +271,32 @@ class WorkflowTests(unittest.TestCase):
 
     def test_a_schedule_finds_runs_that_build_yml_started(self):
         # GITHUB_TOKEN-started runs send no workflow_run event, so poll.
-        self.assertIn("schedule", self.workflow[True])
+        self.assertEqual(self.workflow[True]["schedule"], [{"cron": "11,26,41,56 * * * *"}])
         steps = self.workflow["jobs"]["classify"]["steps"]
         pick = next(step for step in steps if step.get("id") == "pick")["run"]
         for needle in ("post-testing-e2e.yml/runs?per_page=1", '.status == "completed"',
                        '.conclusion == "failure"', ".run_attempt == 1", ".head_repository.full_name"):
             self.assertIn(needle, pick)
         classify = next(step for step in steps if step.get("id") == "classify")
-        self.assertEqual(classify["if"], "steps.pick.outputs.run_id != ''")
+        self.assertEqual(classify["if"],
+                         "steps.pick.outputs.run_id != '' && steps.previous.outputs.cache-hit != 'true'")
         rerun_job = self.workflow["jobs"]["rerun"]
         self.assertEqual(rerun_job["steps"][0]["env"]["RUN_ID"], "${{ needs.classify.outputs.run_id }}")
+
+    def test_only_automatic_negative_decisions_skip_repeat_downloads(self):
+        steps = self.workflow["jobs"]["classify"]["steps"]
+        previous = next(step for step in steps if step.get("id") == "previous")
+        self.assertIn("actions/cache/restore@", previous["uses"])
+        self.assertEqual(previous["if"],
+                         "steps.pick.outputs.run_id != '' && github.event_name != 'workflow_dispatch'")
+        self.assertTrue(previous["with"]["lookup-only"])
+        self.assertEqual(previous["with"]["key"],
+                         "e2e-no-retry-${{ steps.pick.outputs.run_id }}-${{ hashFiles('scripts/e2e-infra-rerun.py') }}")
+        save = next(step for step in steps if "actions/cache/save@" in step.get("uses", ""))
+        self.assertEqual(save["if"],
+                         "steps.classify.outputs.infra == 'false' && github.event_name != 'workflow_dispatch'")
+        self.assertEqual(save["with"]["key"], "${{ steps.previous.outputs.cache-primary-key }}")
+        self.assertEqual(save["with"]["path"], previous["with"]["path"])
 
     def test_only_the_re_run_job_can_write(self):
         self.assertEqual(self.workflow["permissions"], {})
