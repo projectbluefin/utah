@@ -78,7 +78,7 @@ jobs:
           fi
           for image in "${images[@]}"; do
             repo="ghcr.io/projectbluefin/$image"
-            digest=$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing") \
+            digest=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$repo:testing") \
               || { echo "::error::no :testing digest for $repo"; exit 1; }
             entries+=("$(jq -cn --arg image "$image" --arg ref "$repo@$digest" --arg digest "$digest" '{image:$image,ref:$ref,digest:$digest}')")
           done

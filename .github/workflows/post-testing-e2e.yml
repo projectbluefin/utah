@@ -168,7 +168,7 @@ jobs:
           set -euo pipefail
           [[ "$IMAGE_B" == *@sha256:* ]]
           repo="${IMAGE_B%@*}"
-          digest=$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing")
+          digest=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$repo:testing")
           echo "IMAGE_A=$repo@$digest" >> "$GITHUB_ENV"
           echo "A=$repo@$digest  B=$IMAGE_B"
       - name: Install A, live on it, update to B, roll back
