@@ -82,6 +82,13 @@ SIGNATURES = (
         "served metadata that did not match the metalink checksum (utah run 51759566500)",
     ),
     Signature(
+        "prepare-host-timeout",
+        re.compile(r"##\[error\]The action 'Prepare host \(podman storage and work dir on /mnt, QEMU, KVM\)'"
+                   r" has timed out after \d+ minutes"),
+        "Ubuntu package server so slow that apt-get install outlasted the 40-minute step "
+        "(utah run 52860943139)",
+    ),
+    Signature(
         "codeberg-dns",
         re.compile(r"Could not resolve host: codeberg\.org"),
         "codeberg.org DNS failure (fuzzy-application-search submodule)",

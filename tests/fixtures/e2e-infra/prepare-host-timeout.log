@@ -1,0 +1,16 @@
+2026-12-30T23:22:32.1204471Z ##[group]Run set -euo pipefail
+2026-12-30T23:22:32.1205637Z set -euo pipefail
+2026-12-30T23:22:32.1207395Z sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+2026-12-30T23:22:32.1209309Z sudo apt-get update
+2026-12-30T23:22:32.1212107Z sudo apt-get install -y podman skopeo qemu-system-x86 qemu-utils ovmf sshpass ffmpeg imagemagick zstd xz-utils tesseract-ocr swtpm swtpm-tools
+2026-12-30T23:54:12.4085965Z Get:176 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 qemu-system-common amd64 1:10.2.1+ds-1ubuntu3.4 [1033 kB]
+2026-12-30T23:54:53.6820135Z Get:177 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 qemu-utils amd64 1:10.2.1+ds-1ubuntu3.4 [2367 kB]
+2026-12-30T23:56:23.2598022Z Get:178 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 qemu-block-extra amd64 1:10.2.1+ds-1ubuntu3.4 [65.9 kB]
+2026-12-30T23:56:26.0725756Z Get:179 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 qemu-system-data all 1:10.2.1+ds-1ubuntu3.4 [2375 kB]
+2026-12-30T23:58:01.9496290Z Get:180 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 qemu-system-modules-opengl amd64 1:10.2.1+ds-1ubuntu3.4 [150 kB]
+2026-12-30T23:58:07.7613044Z Get:181 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 qemu-system-gui amd64 1:10.2.1+ds-1ubuntu3.4 [326 kB]
+2026-12-30T23:58:22.6507027Z Get:182 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 qemu-system-modules-spice amd64 1:10.2.1+ds-1ubuntu3.4 [69.0 kB]
+2026-12-30T23:58:28.9941931Z Get:183 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libfdt1 amd64 1.7.2-2ubuntu1 [21.2 kB]
+2026-12-30T23:58:31.1972140Z Get:184 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 seabios all 1.17.0-1ubuntu1 [167 kB]
+2026-12-30T23:58:41.5859102Z Get:185 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 qemu-system-x86 amd64 1:10.2.1+ds-1ubuntu3.4 [11.5 MB]
+2026-12-31T00:02:44.6232392Z ##[error]The action 'Prepare host (podman storage and work dir on /mnt, QEMU, KVM)' has timed out after 40 minutes.
