@@ -2484,6 +2484,27 @@ class Harness:
         self.stop_vm(lambda: self.ssh("root", "systemctl poweroff --no-block", check=False))
         self.start_vm(name, self.installed_drives, self.vars_installed, self.args.ssh_port + 1, tpm=tpm)
 
+    def switch_to_candidate(self, attempts=3, delay=30):
+        """`bootc switch` to the candidate; it must stage a deployment.
+
+        GHCR now and then answers "blob unknown" for a blob it served minutes
+        before, so that answer alone is retried. Any other failure is final.
+        """
+        output = ""
+        for attempt in range(1, attempts + 1):
+            out = self.ssh("root", f"bootc switch {shlex.quote(self.args.candidate)} 2>&1", timeout=3600, check=False)
+            output += out
+            self.save("bootc-switch.log", output)
+            staged = (json.loads(self.ssh("root", "bootc status --json"))["status"].get("staged") or {})
+            staged_digest = (staged.get("image") or {}).get("imageDigest")
+            log(f"  staged: {staged_digest}")
+            if staged_digest:
+                return
+            if "blob unknown" not in out or attempt == attempts:
+                raise Fail("bootc switch staged nothing (evidence/bootc-switch.log)")
+            log(f"  the registry answered 'blob unknown' (attempt {attempt} of {attempts}); trying again in {delay} s")
+            time.sleep(delay)
+
     def installed(self):
         log("=== Stage 3: first boot of the installed disk ===")
         self.results.begin("first boot unlock")
@@ -2509,14 +2530,8 @@ class Harness:
         log("=== Stage 4: bootc switch to the candidate digest ===")
         self.results.begin("bootc switch")
         start = time.time()
-        out = self.ssh("root", f"bootc switch {shlex.quote(self.args.candidate)} 2>&1", timeout=3600, check=False)
-        self.save("bootc-switch.log", out)
+        self.switch_to_candidate()
         self.timings["bootc-switch-seconds"] = int(time.time() - start)
-        staged = (json.loads(self.ssh("root", "bootc status --json"))["status"].get("staged") or {})
-        staged_digest = (staged.get("image") or {}).get("imageDigest")
-        log(f"  staged: {staged_digest}")
-        if not staged_digest:
-            raise Fail("bootc switch staged nothing (evidence/bootc-switch.log)")
         # Encrypted, without the TPM: the recovery key gnome-setup showed (the second key when there is no TPM).
         self.restart_installed("installed-switch", tpm=False)
         unlock, label = plan["after bootc switch"]

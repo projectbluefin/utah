@@ -369,6 +369,48 @@ class LiveSessionDiagnosticsTests(unittest.TestCase):
         self.assertIn("stall=self.live_session_stall", source)
 
 
+class SwitchToCandidateTests(unittest.TestCase):
+    """Only the registry's passing "blob unknown" is worth another `bootc switch`."""
+
+    # evidence/bootc-switch.log of run 52988485456
+    BLOB_UNKNOWN = "error: Switching: failed to invoke method GetBlob: fetching blob: blob unknown\n"
+
+    def switch(self, outputs):
+        """Run the step with one output per `bootc switch`; "" stages. Returns the saved log."""
+        harness = object.__new__(raw_e2e.Harness)
+        harness.args = mock.Mock(candidate="ghcr.io/o/i@sha256:new")
+        saved = {}
+        harness.save = saved.__setitem__
+        self.switches = []
+
+        def ssh(user, command, **kwargs):
+            if command.startswith("bootc switch"):
+                self.switches.append(outputs[len(self.switches)])
+                return self.switches[-1]
+            staged = None if self.switches[-1] else {"image": {"imageDigest": "sha256:new"}}
+            return json.dumps({"status": {"staged": staged}})
+
+        harness.ssh = ssh
+        with mock.patch.object(raw_e2e.time, "sleep"):
+            harness.switch_to_candidate()
+        return saved["bootc-switch.log"]
+
+    def test_a_blob_the_registry_lost_for_a_moment_is_tried_again(self):
+        log = self.switch([self.BLOB_UNKNOWN, ""])
+        self.assertEqual(len(self.switches), 2)
+        self.assertIn("blob unknown", log)
+
+    def test_a_blob_that_stays_unknown_fails(self):
+        with self.assertRaises(raw_e2e.Fail):
+            self.switch([self.BLOB_UNKNOWN] * 4)
+        self.assertEqual(len(self.switches), 3)
+
+    def test_any_other_failure_is_final(self):
+        with self.assertRaises(raw_e2e.Fail):
+            self.switch(["error: Switching: no space left on device\n", ""])
+        self.assertEqual(len(self.switches), 1)
+
+
 class FrozenShellTests(unittest.TestCase):
     """A frozen GNOME Shell is named, and its stacks are kept.
 
