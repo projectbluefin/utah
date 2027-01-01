@@ -372,8 +372,8 @@ ARG ENABLE_SSHD=0
 # so bump it when Dakota does. UUPD_SHA256 is the x86_64 tarball digest from
 # the release's published uupd_<version>_checksums.txt; a mutable download
 # that executed in the image is otherwise unverified. Change both together.
-ARG UUPD_VERSION=v1.5.10
-ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
+ARG UUPD_VERSION=v1.6.0
+ARG UUPD_SHA256=4d94be4db29b4fb939af054560b8cbfc6de5af1781c2acb154ca34a793ba57f3
 # The units, uupd-manual.service, the polkit rule and /etc/uupd/config.json
 # are Dakota's (elements/bluefin/uupd.bst), installed by the factory's
 # dakota-config-uupd package; only the binary is downloaded here.
