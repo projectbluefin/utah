@@ -110,9 +110,15 @@ All three are `scripts/secure-boot.sh`, installed as
 
 ## Kernel lockdown rollout
 
-`main` ships `lockdown=integrity` only when built with `KERNEL_LOCKDOWN=true` (default `false`, so shipped images are unchanged until #1379 lands). That build verifies that every module in its
-image has a signature during the build. The unsigned `v4l2loopback.ko` module
-is therefore omitted from that build; the OBS virtual camera remains available on
-the other flavors, where lockdown is not enabled. NVIDIA flavors stay out of
-lockdown until the NVIDIA module is signed under #1381, and gaming flavors
-stay out because their OGC kernel is unsigned.
+`main` boots Fedora's signed kernel, so it can run locked down, but lockdown is
+off by default and no published image enables it. Building `main` with
+`KERNEL_LOCKDOWN=true` adds the `lockdown=integrity` karg, omits the unsigned
+`v4l2loopback.ko` (so no OBS virtual camera), and runs
+`scripts/verify-module-signatures.sh`, which fails the build if any shipped
+module has no signature. It checks that a signature is present, not that the
+kernel trusts its key; the kernel refuses an untrusted module at load time.
+
+CI builds this variant without publishing it (`build_lockdown` in `build.yml`).
+Booting it has not been tested, and turning it on by default is a separate
+decision. NVIDIA flavors stay out of lockdown until the NVIDIA module is signed
+under #1381, and gaming flavors stay out because their OGC kernel is unsigned.

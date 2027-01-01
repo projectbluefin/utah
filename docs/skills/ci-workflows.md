@@ -78,7 +78,9 @@ post-build verification workflows, not the complete workflow inventory:
   actually produces when the cache changes.
   A merge group also runs `contract`, but `kernel_cache`, `build_main` and
   `build_kernel` skip it because they push and sign (see `merge-queue.yml`
-  below). A dispatch
+  below). `build_lockdown` builds `main` with `KERNEL_LOCKDOWN=true` on pull
+  requests that touch an input listed in `contract`'s "Detect kernel lockdown
+  inputs" step; it publishes nothing and is skipped everywhere else. A dispatch
   with `contract_only=true` skips the publication jobs and `dispatch-iso`.
   Publishing dispatches (`contract_only=false`) must target `testing`; a
   dispatch from any other ref, including the Actions UI default `main`,

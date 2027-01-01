@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "verify-module-signatures.sh"
 
@@ -55,6 +57,34 @@ class VerifyModuleSignaturesTests(unittest.TestCase):
         result = self.run_script()
         self.assertEqual(result.returncode, 1)
         self.assertIn("No kernel modules found", result.stderr)
+
+
+class LockdownBuildJobTests(unittest.TestCase):
+    """Only build_lockdown runs the signature check on a real image."""
+
+    def setUp(self):
+        self.jobs = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())["jobs"]
+        self.job = self.jobs["build_lockdown"]
+
+    def test_it_builds_main_with_lockdown_on_pull_requests_only(self):
+        self.assertTrue(self.job["if"].startswith("github.event_name == 'pull_request' &&"))
+        build = next(s for s in self.job["steps"] if "build-ghcr" in s.get("run", ""))
+        self.assertEqual(build["env"]["KERNEL_LOCKDOWN"], "true")
+        self.assertIn("just build-ghcr utah testing main", build["run"])
+
+    def test_it_cannot_publish(self):
+        self.assertEqual(self.job["permissions"], {"contents": "read", "packages": "read"})
+
+    def test_lockdown_stays_off_by_default(self):
+        self.assertIn("\nARG KERNEL_LOCKDOWN=false\n", (ROOT / "Containerfile").read_text())
+        self.assertIn('KERNEL_LOCKDOWN="${KERNEL_LOCKDOWN:-false}"', (ROOT / "Justfile").read_text())
+
+    def test_every_watched_path_exists(self):
+        step = next(s for s in self.jobs["contract"]["steps"] if s.get("id") == "lockdown")
+        paths = step["run"].split(" -- ", 1)[1].split(')"', 1)[0].replace("\\", " ").split()
+        self.assertIn("system_files/lockdown", paths)
+        for path in paths:
+            self.assertTrue((ROOT / path).exists(), path)
 
 
 if __name__ == "__main__":

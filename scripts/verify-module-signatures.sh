@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Every kernel module in a lockdown image must carry a signature.
+# Every kernel module in a lockdown image must carry a signature. This checks
+# presence, not trust: the kernel refuses an untrusted key at load time.
 set -euo pipefail
 
 root="${1:-}"
