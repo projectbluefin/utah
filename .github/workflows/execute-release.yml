@@ -17,10 +17,12 @@ on:
   workflow_dispatch:
 
 # One release at a time; a schedule that overlaps a manual run queues, never
-# cancels one mid-retag.
+# cancels one mid-retag. `queue: max` keeps every waiting entry: by default
+# GitHub keeps one, so a push to main would cancel a waiting rollback (#2549).
 concurrency:
   group: utah-stable-release
   cancel-in-progress: false
+  queue: max
 
 permissions: {}
 

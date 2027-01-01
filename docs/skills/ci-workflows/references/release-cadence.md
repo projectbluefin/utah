@@ -71,7 +71,11 @@ The cadence is RFC'd in #336. What runs today:
   `main` from 31 days before the latest audit, allowing for reruns and queue time.
   The daily report looks back eight days for the last retag from any trigger.
   An unreadable registry or Actions API fails `check-trigger` rather than
-  guessing. A run is serialized by the `utah-stable-release` concurrency group.
+  guessing. A run is serialized by the `utah-stable-release` concurrency group,
+  shared with live rollbacks. Both set `queue: max`, so waiting entries run in
+  turn instead of a newer one cancelling an older one. A rollback behind a
+  release that moves `:stable` fails its "Check stable has not changed" step;
+  dispatch it again.
   `just check-repos` fetches the reusable workflow at the caller's pinned
   commit and checks the job and step names used to read release history.
   A rename fails the contract; a fetch failure is reported separately.

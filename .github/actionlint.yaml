@@ -3,3 +3,10 @@
 self-hosted-runner:
   labels:
     - ubuntu-26.04
+
+# actionlint (v1.7.7 here, and v1.7.12) predates `concurrency.queue`. Ignore only
+# that key, only where the release lock uses it; remove once actionlint knows it.
+paths:
+  .github/workflows/{execute-release,rollback-stable}.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
