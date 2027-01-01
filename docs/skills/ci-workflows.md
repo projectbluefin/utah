@@ -80,7 +80,9 @@ post-build verification workflows, not the complete workflow inventory:
   `build_kernel` skip it because they push and sign (see `merge-queue.yml`
   below). `build_lockdown` builds `main` with `KERNEL_LOCKDOWN=true` on pull
   requests that touch an input listed in `contract`'s "Detect kernel lockdown
-  inputs" step; it publishes nothing and is skipped everywhere else. A dispatch
+  inputs" step; it publishes nothing and is skipped everywhere else.
+  `build_main` waits for it and does not run if it fails, so the required
+  `build_main` check stays missing and the pull request cannot merge. A dispatch
   with `contract_only=true` skips the publication jobs and `dispatch-iso`.
   Publishing dispatches (`contract_only=false`) must target `testing`; a
   dispatch from any other ref, including the Actions UI default `main`,

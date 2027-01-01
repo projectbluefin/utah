@@ -75,6 +75,14 @@ class LockdownBuildJobTests(unittest.TestCase):
     def test_it_cannot_publish(self):
         self.assertEqual(self.job["permissions"], {"contents": "read", "packages": "read"})
 
+    def test_a_failed_lockdown_build_withholds_the_required_check(self):
+        main = self.jobs["build_main"]
+        self.assertIn("build_lockdown", main["needs"])
+        self.assertIn(
+            "&& (needs.build_lockdown.result == 'success' || needs.build_lockdown.result == 'skipped') &&",
+            main["if"],
+        )
+
     def test_lockdown_stays_off_by_default(self):
         self.assertIn("\nARG KERNEL_LOCKDOWN=false\n", (ROOT / "Containerfile").read_text())
         self.assertIn('KERNEL_LOCKDOWN="${KERNEL_LOCKDOWN:-false}"', (ROOT / "Justfile").read_text())

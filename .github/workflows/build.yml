@@ -324,10 +324,13 @@ jobs:
         run: rm -rf "${DOCKER_CONFIG}"
 
   # main uses the kernel cache image as its base, so it waits for that job
-  # like the other flavors.
+  # like the other flavors. It also waits for build_lockdown, which is how that
+  # job blocks a merge: when it fails, this call is skipped, so the required
+  # `build_main / Check all testing builds successful` is never reported. Where
+  # build_lockdown does not apply it is skipped, and this runs as usual.
   build_main:
-    needs: [contract, kernel_cache]
-    if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
+    needs: [contract, kernel_cache, build_lockdown]
+    if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && (needs.build_lockdown.result == 'success' || needs.build_lockdown.result == 'skipped') && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
     uses: projectbluefin/actions/.github/workflows/reusable-build.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
     permissions:
       contents: read
