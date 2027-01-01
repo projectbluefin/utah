@@ -123,7 +123,7 @@ class InstalledSystemCheckTests(unittest.TestCase):
             ppm.write_bytes(b"P6\n%d %d\n255\n" % (w, h) + top * 10)
             self.assertTrue(raw_e2e.drawn(ppm, below_top_bar=True))
 
-    def run_setup_state(self, failed_unit, disabled="kanata.service"):
+    def run_setup_state(self, failed_unit, disabled="kanata.service", unreadable=""):
         """setup_state_script against e2e-services.sh, with systemctl, sudo and the contract parser stubbed."""
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
@@ -131,7 +131,8 @@ class InstalledSystemCheckTests(unittest.TestCase):
             (d / "bin").mkdir()
             shutil.copy(ROOT / "iso/scripts/e2e-services.sh", d / "e2e-services.sh")
             (d / "scripts/verify-desktop-contract.py").write_text(
-                'import sys\nprint({"enabled": "gdm.service", "user_enabled": "pipewire.socket", '
+                f'import sys\nif sys.argv[2] == {unreadable!r}: sys.exit(1)\n'
+                'print({"enabled": "gdm.service", "user_enabled": "pipewire.socket", '
                 f'"disabled": {disabled!r}}}[sys.argv[2]])\n')
             (d / "bin/sudo").write_text('#!/bin/bash\nwhile [[ $1 == -* ]]; do [[ $1 == -p ]] && shift; shift; done\n'
                                         'cat >/dev/null\nexec "$@"\n')
@@ -163,6 +164,13 @@ class InstalledSystemCheckTests(unittest.TestCase):
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("FAIL: system unit gdm.service failed during repeat boot", failed.stderr)
 
+    def test_an_unreadable_contract_fails_the_setup_state_check(self):
+        for kind in ("enabled", "user_enabled", "disabled"):
+            with self.subTest(kind=kind):
+                result = self.run_setup_state("none", unreadable=kind)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(f"FAIL: could not read [services].{kind} from the installed contract", result.stderr)
+
     def test_kanata_is_checked_only_when_the_installed_contract_lists_it(self):
         # A :stable built before kanata (#1297) has no unit and no contract
         # entry; the publish run of that image must not fail on it.
@@ -188,7 +196,10 @@ class KernelVeritySelectorTests(unittest.TestCase):
         return kernel_verity.decide(release, changelog, config)[0]
 
     def test_fixed_kernels(self):
-        self.assertTrue(self.decide("7.3.3-200.1.utah1.fc44.x86_64"))  # Utah's rebuild (main, nvidia)
+        self.assertTrue(self.decide("7.3.3-200.1.utah1.fc44.x86_64"))  # Utah's former rebuild
+        # Fedora's kernel since the base image moved to 7.3.8 (main, nvidia).
+        self.assertTrue(self.decide("7.3.8-200.fc44.x86_64", "- Linux v7.3.8\n- btrfs: fix the fsverity "
+                                    "callback where unexpected range is verified (Qu Wenruo)"))
         self.assertTrue(self.decide("7.1.8-ogc1"))  # gaming: before large data folios
         self.assertTrue(self.decide("7.3.9-200.fc44.x86_64", "- btrfs: fix the fsverity callback where "
                                     "unexpected range is verified (Qu Wenruo)"))
@@ -198,7 +209,7 @@ class KernelVeritySelectorTests(unittest.TestCase):
         self.assertTrue(self.decide("7.5.0-1.fc45.x86_64"))
 
     def test_unfixed_kernels(self):
-        self.assertFalse(self.decide("7.3.3-200.fc44.x86_64"))  # Fedora's signed kernel today (#1379)
+        self.assertFalse(self.decide("7.3.3-200.fc44.x86_64"))  # Fedora's kernel before the backport (#1379)
         self.assertFalse(self.decide("7.2.15-200.fc44.x86_64", "- btrfs: something else"))
         self.assertFalse(self.decide("7.4.0-0.rc1.20261012git1.fc45.x86_64"))
         self.assertFalse(self.decide("7.4.0-rc1"))

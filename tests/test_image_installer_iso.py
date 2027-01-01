@@ -139,7 +139,7 @@ class HybridIsoTests(unittest.TestCase):
     def test_the_installed_esp_gets_the_removable_path_back(self):
         post = (RAW / "src/usr/libexec/utah-sysinstall-post").read_text()
         self.assertIn(f"ISO_ESP_DIR={medium.ISO_ESP_DIR}\n", post)
-        self.assertIn('mv -f "$f" "${work}/mnt/efi/EFI/BOOT/${f##*/}"', post)
+        self.assertIn('mv -f "$f" "${boot_tree}/BOOT/${f##*/}"', post)
         self.assertIn('rm -rf "${iso_dir}" "${work}/mnt/efi/loader"', post)
         # Before the boot-config rewrite and the firmware entry.
         self.assertLess(post.index('iso_dir="${work}/mnt/efi/${ISO_ESP_DIR}"'), post.index('entry_dir="${bootdir}/loader/entries"'))

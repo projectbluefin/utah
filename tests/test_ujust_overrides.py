@@ -3,9 +3,11 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,6 +126,14 @@ class UjustEntryLayoutTests(unittest.TestCase):
                    and ":" in line and not line.startswith(("alias ", "set "))}
         for name in COMMON_OWNED_RECIPES:
             self.assertNotIn(name, defined, f"{name} is Common's (projectbluefin/common#1855)")
+
+    def test_kargs_example_is_a_file_bootc_accepts(self):
+        # bootc reads a top-level `kargs` list and refuses unknown keys, so an
+        # image built with any other shape can no longer be upgraded to.
+        recipe = RECIPES.read_text().split("\nkargs:\n", 1)[1].split("\n\n", 1)[0]
+        example = recipe.split("99-custom.toml containing:\"\n", 1)[1]
+        toml = "\n".join(shlex.split(line)[1] for line in example.splitlines())
+        self.assertEqual(tomllib.loads(toml), {"kargs": ["your.karg=value"]})
 
     def test_containerfile_does_not_move_commons_just_files(self):
         text = (ROOT / "Containerfile").read_text()
@@ -295,6 +305,27 @@ class UjustOverridesTests(unittest.TestCase):
         self.assertIn("utah(-nvidia)?(-gaming)?", body)
         self.assertNotIn("dakota", body.lower())
 
+    def test_mount_drive_resolves_symlinks_in_the_mount_point(self):
+        # /mnt is a symlink to /var/mnt on Utah, and systemd refuses to mount
+        # on a path that contains one.
+        root = self.root.resolve()
+        (root / "var/mnt").mkdir(parents=True)
+        (root / "mnt").symlink_to("var/mnt")
+        (self.bin / "realpath").symlink_to(shutil.which("realpath"))
+        self.mock("gum", 'case "$*" in\n'
+                  '*/dev/*) echo /dev/vdb1 ;;\n'
+                  f'*/mnt/data*) echo "{root}/mnt/data" ;;\n'
+                  '*) echo ext4 ;;\nesac')
+        self.mock("systemd-escape", 'echo "systemd-escape $*" >> "$CALLS"; echo data.mount')
+        self.mock("sudo", 'echo "sudo $*" >> "$CALLS"\n'
+                  'if [[ "$1" == tee ]]; then cat >> "$CALLS"; fi')
+        result = self.run_recipe("mount-drive")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"systemd-escape --path --suffix=mount {root}/var/mnt/data\n", self.calls())
+        self.assertIn(f"sudo mkdir -p {root}/var/mnt/data\n", self.calls())
+        self.assertIn(f"\nWhere={root}/var/mnt/data\n", self.calls())
+        self.assertIn("sudo systemctl enable --now data.mount\n", self.calls())
+
     def setup_bluefin_cli(self):
         self.mock("bluefin-cli", 'echo "bluefin-cli $*" >> "$CALLS"')
         self.home = self.root / "home"
@@ -375,6 +406,15 @@ class UjustOverridesTests(unittest.TestCase):
                 result = self.run_recipe(recipe)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.calls(), f"devmode {action}\n")
+
+    def test_chairlift_covered_ide_and_font_recipes_removed(self):
+        distro = (ROOT / "system_files/shared/usr/share/ublue-os/just/90-distro.just").read_text()
+        devmode = (ROOT / "system_files/shared/usr/libexec/dakota-devmode").read_text()
+        self.assertNotIn("install-dev-ides", distro)
+        self.assertNotIn("install-dev-fonts", distro)
+        self.assertNotIn("dx-group", distro)
+        self.assertNotIn("zed-linux", distro)
+        self.assertNotIn("zed-linux", devmode)
 
 
 if __name__ == "__main__":

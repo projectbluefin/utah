@@ -63,6 +63,11 @@ SIGNATURES = (
         "GHCR blob 500 in two testsuite legs (utah run 44538634534)",
     ),
     Signature(
+        "registry-timeout",
+        re.compile(r'Get "https://ghcr\.io/[^"]*": dial tcp \S+: i/o timeout'),
+        "GHCR did not answer `bootc switch` in upgrade-lifecycle (utah run 51977497371)",
+    ),
+    Signature(
         "sigstore-5xx",
         re.compile(r"(?:rekor|fulcio|tuf-repo-cdn)\.sigstore\.dev\S*.*"
                    r"(?:\b5\d\d\b|Bad Gateway|Service Unavailable)"),
@@ -70,8 +75,18 @@ SIGNATURES = (
     ),
     Signature(
         "rpm-mirrors",
-        re.compile(r"All mirrors were tried|Librepo error: Curl error"),
-        "dnf could reach no mirror for a package or metadata download",
+        re.compile(r"All mirrors were tried|Librepo error: Curl error"
+                   r"|Failed to download metadata \(metalink: \"https://mirrors\.fedoraproject\.org/"
+                   r"[^\"]*\"\) for repository \S+: Usable URL not found"),
+        "dnf could reach no mirror for a package or metadata download, or every Fedora mirror "
+        "served metadata that did not match the metalink checksum (utah run 51759566500)",
+    ),
+    Signature(
+        "prepare-host-timeout",
+        re.compile(r"##\[error\]The action 'Prepare host \(podman storage and work dir on /mnt, QEMU, KVM\)'"
+                   r" has timed out after \d+ minutes"),
+        "Ubuntu package server so slow that apt-get install outlasted the 40-minute step "
+        "(utah run 52860943139)",
     ),
     Signature(
         "codeberg-dns",
@@ -83,6 +98,12 @@ SIGNATURES = (
         re.compile(r"unable to access 'https://gitlab\.gnome\.org/\S*': "
                    r"The requested URL returned error: 5\d\d"),
         "GNOME GitLab 503 cloning gnome-ponytail-daemon failed 12 testsuite legs (utah run 45673646964)",
+    ),
+    Signature(
+        "gnome-gitlab-tls",
+        re.compile(r"unable to access 'https://gitlab\.gnome\.org/\S*': "
+                   r"TLS connect error:"),
+        "GNOME GitLab TLS EOF fetching blueprint-compiler failed gnome-setup (utah run 51494775301)",
     ),
     Signature(
         "libpod-lock",

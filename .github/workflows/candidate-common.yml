@@ -10,12 +10,16 @@ on:
 
 permissions: {}
 
+env:
+  # renovate: datasource=github-releases depName=casey/just
+  JUST_VERSION: "1.60.0"
+
 jobs:
   pinned_fetches:
     if: github.repository == 'projectbluefin/utah' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
-    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@a106d7bf332134f3ec1d885f6d1bd80f50cde2b2 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
     with:
       mode: fail
 
@@ -121,6 +125,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -236,7 +242,7 @@ jobs:
           set -euo pipefail
           image=$(python3 scripts/flavors.py image "$FLAVOR")
           repo="ghcr.io/projectbluefin/$image"
-          candidate="$repo@$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing")"
+          candidate="$repo@$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$repo:testing")"
           python3 iso/raw/raw_e2e.py --raw "$WORK/medium.raw" --work "$WORK/e2e" --install gui --tpm \
             --candidate "$candidate" --ssh-key "$WORK/id_ed25519" --backend "$MEDIUM_BACKEND" \
             --backend-decision "$WORK/raw-evidence/backend.json" \
@@ -265,7 +271,7 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           test "$digest" = "sha256:$(cut -d ' ' -f1 evidence/payload-manifest.sha256)"
           exact="${ref%:*}@$digest"
-          test "$(skopeo inspect --format '{{.Digest}}' "docker://$exact")" = "$digest"
+          test "$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$exact")" = "$digest"
           cosign sign --yes "$exact"
           cosign verify "$exact" \
             --certificate-identity "https://github.com/projectbluefin/utah/.github/workflows/candidate-common.yml@refs/heads/main" \
@@ -332,10 +338,10 @@ jobs:
     # The reviewed testsuite v1 commit, the one post-testing-e2e.yml runs: this
     # job holds packages: write, so it must never call unmerged testsuite code.
     # Renovate moves the uses: digest and test_ref together.
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@ead7cfdb76e6bca56cfdebdd780fe690b1a955ca # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@ddb4404b5574abcb53756215e5af865047b79027 # v1
     with:
       image: ${{ matrix.ref }}
       compose_image: false
       suites: ${{ matrix.suites }}
       test_repository: projectbluefin/testsuite
-      test_ref: ead7cfdb76e6bca56cfdebdd780fe690b1a955ca # v1
+      test_ref: ddb4404b5574abcb53756215e5af865047b79027 # v1

@@ -3,16 +3,17 @@
 The cadence is RFC'd in #336. What runs today:
 
 - Open pull requests against `main`, never `testing`. `sync-main-to-testing.yml`
-  resets `testing` to `main` on every push to `main` and again nightly on its
-  own `20 22 * * *` schedule. The `build` job dispatches `build.yml` only when
+  fast-forwards `testing` to `main` on every push to `main` and again nightly on
+  its own `20 22 * * *` schedule. The `build` job dispatches `build.yml` only when
   the commits the sync brought in touch an image path
   (`scripts/sync_needs_build.py`); nightly and manual runs always build. A push
   that touches only `README.md`, `docs/` (except `docs/agent/`), `site/`,
   `baselines/`, `tests/` or the installer track syncs `testing` without
   rebuilding the image (see
-  [kernel-and-build](kernel-and-build.md#sync-main-to-testing)). Because of
-  that reset, a commit merged straight into `testing` is
-  orphaned: #404 was lost this way and had to be re-landed. `build.yml` runs on
+  [kernel-and-build](kernel-and-build.md#sync-main-to-testing)). A
+  commit merged straight into `testing` makes the branches diverge. The sync
+  then refuses to force-reset and fails, which stops every new testing build
+  until someone resolves it. `build.yml` runs on
   every pull request and declares `push: branches: [testing]`, but that trigger
   is not how a `main` commit reaches the image tags: the sync pushes `testing`
   with the workflow's own `GITHUB_TOKEN`, and a `GITHUB_TOKEN` push starts no
@@ -21,8 +22,8 @@ The cadence is RFC'd in #336. What runs today:
   job returns, which is the path that actually produces the images.
 - `:testing` is the latest E2E-green commit, not the branch tip, and it only
   moves forward. The tags move in `post-testing-e2e.yml`, after every flavor's
-  `gnome-setup` install job (#1569) and the testsuite matrix
-  both pass (#1329), and only if the tested
+  `gnome-setup` install job (#1569), the testsuite matrix (#1329) and
+  `upgrade-lifecycle` pass, and only if the tested
   commit is the promoted commit or a descendant of it
   (`scripts/promotion-ratchet.py`; see `iso-e2e.md`). Merges to `main` while an
   E2E runs are safe and never block it: contribution is never paused to
@@ -32,13 +33,14 @@ The cadence is RFC'd in #336. What runs today:
   because releases never waited on it (the owner asked that releases not wait
   on them).
 - `:stable` is released whenever `:testing` has moved on and passes. Releases
-  wait on nobody: the owner's rule is "automate all releases, don't have them
+  wait on nobody outside a rollback pause: the owner's rule is "automate all releases, don't have them
   wait on me", which replaced the earlier seven-day minimum age, so a
   `:testing` that goes green overnight ships that morning.
   `execute-release.yml` checks daily at 06:00 UTC, after the nightly cycle
   (22:20 sync, the testing build it dispatches, then `post-testing-e2e`,
   usually done by about 02:30). It also runs on a manual dispatch, which
-  always releases, and still recognises a promotion push to `main`. A scheduled run has no head commit, so
+  requests a release, and recognises a promotion push to `main`. A scheduled
+  run has no head commit, so
   `scripts/release-trigger.py` decides it from the registry and the release
   history instead: for every flavor of `scripts/flavors.py releases` it reads
   the `:stable` and `:testing` digests (`skopeo inspect --no-tags`; without
@@ -46,14 +48,18 @@ The cadence is RFC'd in #336. What runs today:
   with no `:stable` (a first release, or a new flavor) releases. If
   `:testing` equals `:stable` everywhere, nothing is new and nothing is
   released. Otherwise it releases, however recently `:stable` moved. Before
-  any scheduled release, the check reads
-  published rollback audits and skips the release when one records a current
-  `:testing` digest as rolled back for its flavor since the last retag. An
-  unreadable audit history fails the check. Each skip has a `::notice`.
-  The gates below still decide whether `:testing` passes.
-  "Since the last retag" is measured from the completion of the reusable
+  scheduled releases and promotion pushes, the check reads published rollback
+  audits. The latest audit pauses both paths across all flavors, even after
+  a rebuild. A preview publishes no audit. After publishing the audit, the live
+  rollback attempts the copies and checks before opening or updating the
+  issue, even if a copy fails. Closing it by hand has no effect on the pause.
+  To resume, dispatch `execute-release.yml` on `main` and pass
+  both gates. A successful manual retag closes the issue. An unreadable audit
+  history fails the check. Each skip has a `::notice`.
+
+  The pause ends at the completion of the reusable
   release's `Promote
-  digests to target tags` step in the newest `execute-release.yml` run that
+  digests to target tags` step in a manual `execute-release.yml` run that
   ran it successfully, read in one GraphQL query per 100 runs (`checkType:
   ALL`, so a rerun cannot hide an earlier attempt that retagged). It is not the
   image config `created` (SOURCE_DATE_EPOCH, the last build-input commit; a
@@ -61,9 +67,9 @@ The cadence is RFC'd in #336. What runs today:
   `testing-<yyyymmdd>-<sha7>` version label, which dates the build that was
   later released, per flavor and to the day. The retag step moves every flavor
   or fails, so one time dates them all; a failed step does not count, so the
-  last full retag stays in force. The scan looks back eight days
-  (`RETAG_WINDOW` plus a day of slack) and widens only when a matching
-  rollback audit is older than that.
+  last full retag stays in force. The pause check scans manual runs on
+  `main` from 31 days before the latest audit, allowing for reruns and queue time.
+  The daily report looks back eight days for the last retag from any trigger.
   An unreadable registry or Actions API fails `check-trigger` rather than
   guessing. A run is serialized by the `utah-stable-release` concurrency group.
   `just check-repos` fetches the reusable workflow at the caller's pinned

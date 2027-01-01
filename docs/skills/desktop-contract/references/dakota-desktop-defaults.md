@@ -39,8 +39,9 @@ items Utah lacks, so Utah-only extensions carry no entry there.
 
 ### Tiling Shell layouts
 
-`08-dakota-extension-defaults` copies `layouts-json` from Dakota's
-`files/dconf/08-dakota-extension-defaults`. Quarters has four distinct
+`08-dakota-extension-defaults` comes from Dakota's
+`files/dconf/08-dakota-extension-defaults` via
+`dakota-config-custom-command-menu-dconf`. Quarters has four distinct
 quadrants; Utah once shipped three copies of the bottom-right tile. The
 contract's `file_contains` pins the four quadrants.
 

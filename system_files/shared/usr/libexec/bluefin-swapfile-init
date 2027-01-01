@@ -1,13 +1,20 @@
 #!/bin/sh
 # Create the disk-backed swapfile that zswap fronts (see bluefin/zswap-config.bst).
-# Idempotent: exits successfully if the swapfile already exists or the disk is
-# too small; removes a partially written file so the next boot retries.
+# Idempotent: exits successfully if a finished swapfile already exists or the
+# disk is too small; removes a partially written file so the next boot retries.
 set -eu
 
 SWAPDIR=/var/swap
 SWAPFILE="${SWAPDIR}/swapfile"
 
-[ -e "${SWAPFILE}" ] && exit 0
+# Utah: mkswap writes the swap signature last, so a file without one was cut
+# off by a power loss, which the cleanup trap below cannot catch. Start over,
+# or swapon fails on it at every boot.
+if [ -e "${SWAPFILE}" ]; then
+    [ "$(blkid -p -s TYPE -o value "${SWAPFILE}")" = swap ] && exit 0
+    echo "bluefin-swapfile-init: ${SWAPFILE} has no swap signature; creating it again"
+    rm -f "${SWAPFILE}"
+fi
 
 # min(MemTotal / 2, 8192) MiB
 mem_kib=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)

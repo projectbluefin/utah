@@ -43,8 +43,7 @@ class BootupctlAdoptHookContractTests(unittest.TestCase):
         """Lexicographic order is how ublue-privileged-setup dispatches hooks;
         a hook that adopts the bootloader must run before any later hook that
         might inspect bootupctl state."""
-        for later in ("10-tailscale.sh", "11-framework-ucsi-workaround.sh",
-                      "20-home-labels.sh", "99-flatpaks.sh"):
+        for later in ("10-tailscale.sh", "20-home-labels.sh", "99-flatpaks.sh"):
             self.assertLess("05-bootupctl-adopt.sh", later)
 
     def test_does_not_use_the_legacy_burn_before_body_gate(self):

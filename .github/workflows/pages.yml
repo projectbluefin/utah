@@ -11,11 +11,7 @@ on:
       - .github/workflows/pages.yml
   workflow_dispatch:
 
-# Pages needs these; nothing here writes to the repository.
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 # One deployment at a time, and never cancel one half way: a cancelled
 # deployment can leave the site serving a partial upload.
@@ -26,6 +22,11 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-26.04
+    # Pages needs these; nothing here writes to the repository.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry_1.outputs.page_url || steps.deploy_retry_2.outputs.page_url || steps.deploy_retry_3.outputs.page_url }}
@@ -45,7 +46,7 @@ jobs:
         run: python3 -m unittest tests.test_site -v
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
 

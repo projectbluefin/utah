@@ -18,7 +18,7 @@
 #      separate ext4 /boot, and firmware booting El Torito media exposes only
 #      the El Torito image (the ESP), so the kernel has to be on the ESP:
 #      shim on the removable path (EFI/BOOT/BOOTX64.EFI) stays and starts
-#      the image's unsigned systemd-boot (systemd-boot-unsigned; Secure Boot
+#      the image's unsigned systemd-boot (systemd-boot-unsigned-x64; Secure Boot
 #      off until a signed chain lands, #1380) as its second stage
 #      EFI/BOOT/grubx64.efi, loader/entries/utah-live.conf is GRUB's live
 #      entry with the kernel and initrd copied to /utah-live (medium.py
@@ -126,7 +126,7 @@ else
     [[ ${#deploys[@]} -eq 1 && -d "${deploys[0]}/usr" ]] || { echo "expected one ostree deployment, found: ${deploys[*]}" >&2; exit 1; }
     deploy="${deploys[0]}"
 fi
-[[ -f "${deploy}/${SDBOOT}" ]] || { echo "the deployment has no /${SDBOOT} (systemd-boot-unsigned)" >&2; exit 1; }
+[[ -f "${deploy}/${SDBOOT}" ]] || { echo "the deployment has no /${SDBOOT} (systemd-boot-unsigned-x64)" >&2; exit 1; }
 live_entry="${bootdir}/loader/entries/${LIVE_ENTRY}.conf"
 [[ -f "${live_entry}" ]] || { echo "no ${LIVE_ENTRY}.conf in the medium's /boot/loader/entries" >&2; exit 1; }
 

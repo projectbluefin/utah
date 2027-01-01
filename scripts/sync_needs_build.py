@@ -21,6 +21,8 @@ PATTERNS = [
     "!docs/**",
     "docs/agent/**",
     "!site/**",
+    # agent settings and generated skill pointers; never copied into the image
+    "!.claude/**",
     "!baselines/**",
     "!tests/**",
     "!iso/raw/**",

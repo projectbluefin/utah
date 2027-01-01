@@ -35,7 +35,6 @@ efivar = { status = "waived", area = "boot", issue = "#1225", reason = "efisecdb
 uutils-coreutils = { status = "waived", area = "cli-tools", issue = "#1229", reason = "available through Homebrew (`brew install uutils-coreutils`); GNU coreutils stay in the image because bootupd/bootc rely on GNU cp semantics (#1433)" }
 sudo = { status = "planned", area = "auth-security", issue = "#1229", reason = "sudo_logsrvd and sudo_sendlog; sudo-rs is /usr/bin/sudo, C sudo stays for PAM and sudoers, as on Dakota" }
 libvirt = { status = "planned", area = "virt-dev", issue = "#1232", reason = "Installed from the factory (libvirt-daemon-kvm, libvirt-daemon-config-network, libvirt-client) and disabled by preset, as Dakota; ujust setup-virtualization turns it on; closes on the next baseline" }
-qemu = { status = "planned", area = "virt-dev", issue = "#1232", reason = "Installed from the factory (qemu-kvm, virtiofsd); closes on the next baseline" }
 usbredir = { status = "planned", area = "virt-dev", issue = "#1232" }
 nspawn = { status = "planned", area = "virt-dev", issue = "#1232" }
 flatpak-builder = { status = "planned", area = "virt-dev", issue = "#1232" }
@@ -93,6 +92,10 @@ swtpm = { status = "untriaged", area = "virt-dev", reason = "Software TPM emulat
 "/usr/lib/systemd/system/nvme-discoverd.service" = { status = "planned", area = "system-daemons", issue = "#1236", reason = "Unit for nvme-discoverd; see /usr/bin/nvme-discoverd" }
 xdg-native-messaging-proxy = { status = "untriaged", area = "desktop-apps", reason = "User unit for the browser native-messaging portal proxy; not yet decided whether Utah ships it" }
 
+# --- QEMU commands still missing after #1232 --------------------------------
+
+qemu = { status = "untriaged", area = "virt-dev", reason = "Utah ships qemu-kvm and virtiofsd. Still undecided whether to ship the user-mode emulators qemu-aarch64 and qemu-riscv64 or the helpers elf2dmp, qemu-edid and qemu-keymap" }
+
 # --- Deliberate differences -------------------------------------------------
 
 bluefin = { status = "waived", reason = "bluefin-wallpaper-month.service; Utah removed the unused wallpaper services on purpose (#1916)" }
@@ -102,15 +105,9 @@ vim = { status = "waived", reason = "Flatpak-first: gvim stays out; vim-enhanced
 umotd = { status = "waived", reason = "uwelcome is Utah's terminal greeting, and bluefin-cli works through it (#1370); decided on #1360" }
 freerdp = { status = "waived", reason = "FreeRDP client, proxy and shadow-server tools; gnome-remote-desktop uses the installed freerdp-libs, and RDP clients are Flatpaks (Flatpak-first)" }
 yelp = { status = "waived", reason = "packages/base.toml [excluded] removes the yelp viewer; Utah keeps yelp-libs and yelp-xsl for help content" }
-snapd = { status = "waived", reason = "Flatpak-first: Utah's app channels are Flatpak and Homebrew" }
 dbus = { status = "waived", reason = "Utah runs dbus-broker; dbus-launch is an X11 session helper" }
 wpa-supplicant = { status = "waived", reason = "Templated wpa_supplicant units; GNOME OS disables them by preset, and NetworkManager drives wpa_supplicant over D-Bus" }
-systemd = { status = "waived", reason = "GNOME OS systemd build: networkd (Utah manages networking with NetworkManager), sysupdate (Utah updates with bootc), and units from a newer systemd than Hummingbird ships" }
-buildbox = { status = "waived", reason = "BuildStream remote execution; Dakota's build tooling, not a desktop feature" }
-"/usr/bin/rexplorer" = { status = "waived", reason = "buildbox remote-execution explorer; Dakota's build tooling, not a desktop feature" }
-"/usr/bin/rumbad" = { status = "waived", reason = "buildbox remote-execution metrics daemon; Dakota's build tooling, not a desktop feature" }
-buildstream2 = { status = "waived", reason = "BuildStream; Dakota's build tooling, not a desktop feature" }
-recc-wrapper = { status = "waived", reason = "BuildStream remote compilation wrapper" }
+systemd = { status = "waived", reason = "Utah uses NetworkManager instead of networkd and networkctl. The journal gateway, remote and upload units serve, receive and send logs over the network, outside the desktop logging requirements. Utah uses zswap with a disk-backed swap file instead of systemd-zram-setup@.service (#1224)" }
 fdsdk-lic-dedup = { status = "waived", reason = "freedesktop-sdk licence deduplication build helper" }
 sysext-utils = { status = "waived", reason = "GNOME OS system-extension build tooling; Utah does not ship sysexts" }
 
@@ -136,7 +133,7 @@ shadow = { status = "waived", reason = "faillog; pam_faillock replaced it and fa
 # Server, legacy and network-administration pieces a desktop does not run.
 audit = { status = "waived", reason = "audispd remote and syslog plugins (audispd-plugins); server log forwarding, not a desktop feature" }
 avahi = { status = "waived", reason = "avahi-autoipd and avahi-dnsconfd; NetworkManager handles link-local addressing and DNS" }
-bootc = { status = "waived", reason = "bootc-integration-tests and system-reinstall-bootc; test and package-mode conversion tooling, not used on an installed image" }
+bootc = { status = "waived", reason = "system-reinstall-bootc: package-mode conversion tooling, not used on an installed image" }
 cups = { status = "waived", reason = "cups-lpd (LPD server), cups-printerapp (printer-application developer tools) and system-config-printer's launcher; GNOME Settings is the printer UI" }
 cyrus-sasl = { status = "waived", reason = "saslauthd server and SASL test tools; server-side" }
 e2fsprogs = { status = "waived", reason = "e2scrub needs LVM snapshots; compile_et and mk_cmds are developer toolchain (#1263)" }
@@ -239,7 +236,6 @@ gobject-introspection = { status = "waived", reason = "Developer toolchain (#126
 graphviz = { status = "waived", reason = "Developer toolchain (#1263)" }
 "/usr/bin/gc" = { status = "waived", reason = "Developer toolchain (#1263): Graphviz" }
 groff = { status = "waived", reason = "Developer toolchain (#1263): full groff; groff-base renders man pages" }
-grpc = { status = "waived", reason = "Developer toolchain (#1263): gRPC code generators" }
 gtk = { status = "waived", reason = "Developer toolchain (#1263): GTK developer tools" }
 gtksourceview = { status = "waived", reason = "Developer toolchain (#1263): GtkSourceView test widget" }
 gupnp = { status = "waived", reason = "Developer toolchain (#1263): gupnp-binding-tool" }
@@ -263,7 +259,6 @@ pcre2 = { status = "waived", reason = "Developer toolchain (#1263): pcre2grep an
 pcsc-lite = { status = "waived", reason = "Developer toolchain (#1263): pcsc-spy" }
 perl = { status = "waived", reason = "Developer toolchain (#1263): Perl module and build tools" }
 protobuf = { status = "waived", reason = "Developer toolchain (#1263)" }
-python3-dulwich = { status = "waived", reason = "Developer toolchain (#1263): Python library CLI" }
 python3-markdown = { status = "waived", reason = "Developer toolchain (#1263): Python library CLI" }
 "/usr/bin/chardetect" = { status = "waived", reason = "Developer toolchain (#1263): python3-chardet CLI" }
 "/usr/bin/mako-render" = { status = "waived", reason = "Developer toolchain (#1263): python3-mako CLI" }

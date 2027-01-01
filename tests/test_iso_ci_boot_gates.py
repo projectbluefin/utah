@@ -301,6 +301,25 @@ class OgcKernelConfigGateTests(unittest.TestCase):
                 self.assertIn(symbol, symbols)
                 self.assertRegex(self.SCRIPT.read_text(), rf"--enable {symbol}(?:\s|$)")
 
+    def test_the_firewall_backend_is_required(self):
+        # firewalld loads its rules through nf_tables. Without it the daemon
+        # exits 0 soon after boot and the gaming flavors have no firewall.
+        symbols = self.required_symbols()
+        for symbol in ("NF_TABLES", "NF_TABLES_INET", "NFT_CT", "NFT_FIB_INET",
+                       "NFT_REJECT_INET", "NFT_LOG", "NFT_LIMIT", "NFT_NAT",
+                       "NFT_MASQ", "NFT_REDIR", "NFT_COMPAT",
+                       "NF_CONNTRACK_NETBIOS_NS"):
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, symbols)
+                # NFT_REJECT_INET has no prompt; it follows NFT_REJECT.
+                asked = symbol.removesuffix("_INET") if symbol == "NFT_REJECT_INET" else symbol
+                self.assertRegex(self.SCRIPT.read_text(),
+                                 rf"--(?:enable|module) {asked}(?:\s|$)")
+                body = "".join(f"CONFIG_{s}=m\n" for s in symbols if s != symbol)
+                result = self.gate(body)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"missing CONFIG_{symbol}", result.stderr)
+
     def test_zswap_and_zstd_are_required_for_the_zswap_kargs(self):
         # kargs.d/20-zswap.toml ships on every image (#1224); without these the
         # gaming kernel ignores zswap.* and the swapfile runs uncompressed.

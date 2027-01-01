@@ -55,19 +55,16 @@ kernel-cache rebuild after #1540 failed this way until the pin moved (#1574).
 ## The build matrix calls reusable-build.yml twice
 
 `build_main` and `build_kernel` both need `contract` and `kernel_cache`: every
-flavor builds FROM the cache image, `main` for its patched Fedora kernel
-([kernel-cache.md](../../kernel-cache.md#the-patched-fedora-kernel)). Both call
-`reusable-build.yml@ae7d740d261d56354aeaf0a72af6f87e442e0472 # v1`, and
-`just check` asserts that pin with
+flavor builds FROM the cache image, `main` for its base kernel's `kernel-devel`
+([kernel-cache.md](../../kernel-cache.md#the-fedora-kernel)). Both call
+`reusable-build.yml` at a full commit SHA that Renovate moves, and
+`just check` asserts the pin's form with
 `grep -qE 'reusable-build\.yml@(v1|[0-9a-f]{40} # v1)$' .github/workflows/build.yml`
 (recipe, `Justfile`, `check`). Both pass `publish_stream_tag: "false"` --
 testing is advanced only after post-testing-e2e validates the build
 (comment, `.github/workflows/build.yml`). Both set `rechunk: "true"` to
 opt the testing stream into rechunking and build SBOMs, which
-reusable-build skips by default. That opt-in requires the reusable
-workflow's `rechunk` input added in projectbluefin/actions#557 (which
-ae7d740d261d56354aeaf0a72af6f87e442e0472 includes); `workflow_call` validates
-the caller's `with:` against the declared inputs.
+reusable-build skips by default.
 
 The image scan (`bootc-build/scan-image`, inside reusable-build) runs Trivy
 from the root of Utah's checkout, and Trivy reads `./.trivyignore` there by
@@ -100,20 +97,16 @@ fails. `dispatch-iso` needs `verify_revision` to succeed, so a mislabeled
 image never reaches E2E or promotion. Pull requests push nothing, so the job
 is skipped there.
 
-## Registry caches are read-only on pull requests
+## The kernel cache is the only registry cache
 
-The kernel cache image and the layer cache are both published private by
-default, and the reusable build workflow only logs in to GHCR for non-PR
-events -- so pulling either would 401 on exactly the runs that need them
-most. It passes `GITHUB_TOKEN` through to the recipe, and `build-ghcr` uses
-it to log in (comment, `Justfile`, `build-ghcr`).
+The kernel cache image is published private by default, and the reusable build
+workflow only logs in to GHCR for non-PR events -- so pulling it would 401 on
+exactly the runs that need it most. It passes `GITHUB_TOKEN` through to the
+recipe, and `build-ghcr` uses it to log in (comment, `Justfile`, `build-ghcr`).
+`build-ghcr` verifies the image's signature before building on it.
 
-`build-ghcr` passes `--cache-from` for the image's own GHCR package always,
-and `--cache-to` only when `REGISTRY_CACHE_WRITE=1`, which the reusable
-workflow sets for non-PR events only. Pull-request and local builds read the
-cache and never write it, so nothing a PR does can poison what testing
-builds from (comment, `Justfile`, `build-ghcr`). The full registry layer
-cache narrative lives in [containerfile.md](../../containerfile.md).
+There is no registry layer cache: see
+[containerfile.md](../../containerfile.md#no-registry-layer-cache).
 
 ## sync-main-to-testing
 
@@ -158,3 +151,9 @@ hosted runners intermittently return non-standard HTTP status codes such as
 `--retry 8 --retry-all-errors --retry-max-time 600` (~255 s backoff) instead.
 `tests/test_check_download_integrity.py` dynamically scans those recipe and
 workflow globs for both flag-first and URL-first `curl` invocations.
+
+The pinned `git fetch` steps in `iso/raw/Containerfile` (`SYSTEMD_REPO`,
+`BP_REPO`, `GS_REPO`) similarly retry transient network/TLS errors up to 5
+times with exponential backoff via `git_fetch_retry` (run 51494775301 hit a
+GNOME GitLab TLS EOF fetching `blueprint-compiler`), covered by
+`tests/test_image_installer.py`.

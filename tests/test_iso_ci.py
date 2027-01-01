@@ -195,7 +195,11 @@ class EvidenceTests(unittest.TestCase):
         # The record now lives on the `verification` branch, so the block must
         # not embed any local docs/verification/ path.
         self.assertNotIn("docs/verification/", result)
-        self.assertIn("independent desktop tests that do not gate this record", result)
+        self.assertIn(
+            "independent desktop tests, an update-and-rollback test and the :testing promotion, "
+            "none of which gates this record",
+            result,
+        )
         self.assertNotIn("failure", result)
         self.assertIn("every flavor installed, booted, switched and rolled back", result)
         self.assertIn("screenshots/14-first-boot-fastfetch.png", result)
@@ -354,6 +358,52 @@ class E2eServicesTests(unittest.TestCase):
             bad = run(unit)
             self.assertNotEqual(bad.returncode, 0, unit)
             self.assertIn(f"{unit} failed during first boot", bad.stderr)
+
+    def test_setup_state_asks_firewalld_whether_it_is_running(self):
+        # On a kernel without nf_tables firewalld exits 0: the unit is inactive
+        # with Result=success, which passed on the gaming flavors (Post-Testing
+        # E2E run 52297799833) with no firewall running.
+        script = (ROOT / "iso/scripts/e2e-services.sh").read_text()
+        block = script[script.index("check_system_unit_state() {"):]
+
+        def run(state, enabled="firewalld.service"):
+            harness = (
+                "fail() { echo \"FAIL: $*\" >&2; exit 1; }\n"
+                "scp_target() { :; }\n"
+                "ssh_target() {\n"
+                "  cat >/dev/null\n"
+                "  case \"$1\" in\n"
+                "    *\"--services 'enabled'\"*) echo \"$ENABLED_UNIT\" ;;\n"
+                "    *\"--services 'user_enabled'\"*) echo pipewire.socket ;;\n"
+                # Like firewall-cmd: only "running" goes to stdout. The warning
+                # beside it must not fail a running firewall.
+                "    *\"firewall-cmd --state\"*) echo 'sudo: a warning' >&2\n"
+                "      if [ \"$STATE\" = running ]; then echo running\n"
+                "      else echo \"$STATE\" >&2; return 252; fi ;;\n"
+                "    *is-enabled*) echo enabled ;;\n"
+                "    *) printf 'LoadState=loaded\\nActiveState=inactive\\nResult=success\\n"
+                "ExecMainStartTimestamp=Mon 2026-12-28 12:00:00 UTC\\n' ;;\n"
+                "  esac\n"
+                "}\n"
+                + block + "\nverify_setup_state first\n"
+            )
+            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "ROOT": str(ROOT),
+                   "TEST_USER": "u", "TEST_PASSWORD": "pw", "STATE": state,
+                   "ENABLED_UNIT": enabled}
+            return subprocess.run(["bash", "-eu", "-c", harness],
+                                  capture_output=True, text=True, env=env,
+                                  stdin=subprocess.DEVNULL)
+
+        ok = run("running")
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertIn("  firewalld: running", ok.stdout)
+        for state in ("not running", "failed"):
+            bad = run(state)
+            self.assertNotEqual(bad.returncode, 0, state)
+            self.assertIn(f"firewall-cmd --state: sudo: a warning; {state})", bad.stderr)
+        # An image whose contract does not list firewalld is not asked.
+        absent = run("not running", enabled="gdm.service")
+        self.assertEqual(absent.returncode, 0, absent.stderr)
 
     def test_setup_state_checks_template_units_by_enablement_and_instances(self):
         # kmsconvt@.service (#1237) is a template: `systemctl show` reports

@@ -25,8 +25,14 @@ from pathlib import Path
 
 import yaml
 
-FAILURE_CONCLUSIONS = {"failure", "timedout", "action_required",
-                       "startup_failure", "cancelled"}
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+import green_gate_callers as _callers
+
+FAILURE_CONCLUSIONS = {"failure", "timedout", "timed_out", "action_required",
+                       "startup_failure", "cancelled", "skipped"}
 
 
 def load_spec(root: Path) -> dict:
@@ -50,6 +56,8 @@ def classify_gate(summary: dict, sla_days) -> dict:
     # failed rather than healthy so a silent gate cannot pass the detector.
     if conclusion is None:
         return {"state": "failed", "detail": "no conclusion recorded"}
+    if conclusion != "success":
+        return {"state": "failed", "detail": f"last run: {conclusion}"}
     last_date = summary.get("last_date")
     if sla_days is not None and last_date is not None:
         age = (dt.datetime.now(timezone.utc) - last_date).days
@@ -70,36 +78,74 @@ def _http_get_json(url: str, token: str):
         return json.loads(resp.read().decode())
 
 
-def latest_run_summary(token, owner, repo, gate) -> dict:
-    """The latest run of a gate's workflow and the conclusion of its job."""
-    # Only the workflow file name is valid in a workflow URL; the full path is
-    # a 404.
-    url = (f"https://api.github.com/repos/{owner}/{repo}"
-           f"/actions/workflows/{Path(gate['workflow']).name}"
-           f"/runs?per_page=100")
-    data = _http_get_json(url, token)
-    runs = data.get("workflow_runs", [])
-    if not runs:
+def _run_timestamp(run: dict):
+    return _parse(
+        run.get("run_started_at")
+        or run.get("started_at")
+        or run.get("created_at")
+    )
+
+
+def latest_run_summary(token, owner, repo, gate,
+                       root: Path | None = None) -> dict:
+    """The latest run of a gate's workflow and the conclusion of its job.
+
+    When ``gate`` declares ``with:`` inputs on a reusable workflow, inspect
+    only caller workflows whose effective ``with:`` inputs match the gate and
+    grade only their matching ``<caller> / <gate-job>`` legs. If no caller
+    matches, report no run rather than counting standalone runs of the
+    reusable workflow with different inputs.
+    """
+    gate_with = gate.get("with")
+    if gate_with is not None and gate_with != {}:
+        targets = _callers.resolve_gate_targets(
+            root or Path(".").resolve(), gate)
+    else:
+        targets = [{
+            "workflow": gate["workflow"],
+            "gate_job": gate.get("job", ""),
+            "gate_job_name": None,
+            "callers": None,
+        }]
+
+    if not targets:
         return {"has_run": False, "last_conclusion": None, "last_date": None}
-    run = runs[0]
+
+    candidates = []
+    for target in targets:
+        # Only the workflow file name is valid in a workflow URL; the full path
+        # is a 404.
+        url = (f"https://api.github.com/repos/{owner}/{repo}"
+               f"/actions/workflows/{Path(target['workflow']).name}"
+               f"/runs?per_page=100")
+        data = _http_get_json(url, token)
+        runs = data.get("workflow_runs", [])
+        if runs:
+            candidates.append((runs[0], target))
+
+    if not candidates:
+        return {"has_run": False, "last_conclusion": None, "last_date": None}
+
+    if len(candidates) == 1:
+        run, target = candidates[0]
+    else:
+        epoch_min = dt.datetime.min.replace(tzinfo=timezone.utc)
+        run, target = max(
+            candidates,
+            key=lambda item: (
+                _run_timestamp(item[0]) or epoch_min,
+                item[0].get("id") or 0,
+            ),
+        )
+
     job_conclusion = None
     job_date = None
     if run.get("status") == "completed":
-        jobs_url = run.get("jobs_url", "").replace("{?page,per_page}", "")
-        jobs = _http_get_json(jobs_url + "?per_page=100", token).get("jobs", [])
-        # A gate job's real name may carry a matrix suffix such as
-        # ``e2e (${{ matrix.image }})``; match the base name followed by " ("
-        # so an unrelated job like ``e2e-cleanup`` is not confused with the gate.
-        # A matrix gate passes only when every leg passes, so the first
-        # non-success conclusion wins and an all-passing run is "success".
-        job = gate.get("job", "")
-        legs = [j.get("conclusion") for j in jobs
-                if j.get("name", "") == job
-                or j.get("name", "").startswith(job + " (")]
-        if legs:
-            bad = [c for c in legs if c != "success"]
-            job_conclusion = bad[0] if bad else "success"
-            job_date = run.get("started_at")
+        jobs = _callers.fetch_run_jobs(_http_get_json, token, run)
+        job_conclusion = _callers.match_gate_job_conclusion(
+            jobs, target, FAILURE_CONCLUSIONS)
+        if job_conclusion is not None:
+            job_date = run.get("run_started_at") or run.get("started_at")
     return {
         "has_run": True,
         "last_conclusion": job_conclusion,
@@ -134,7 +180,8 @@ def main(argv=None) -> int:
                              "(no network).")
     args = parser.parse_args(argv)
 
-    spec = load_spec(Path(".").resolve())
+    root = Path(".").resolve()
+    spec = load_spec(root)
     owner, repo = args.repo.split("/", 1)
 
     reports = []
@@ -144,7 +191,8 @@ def main(argv=None) -> int:
                 reports.append({"id": crit["id"], "state": "never",
                                 "detail": "dry-run (no API)"})
                 continue
-            summary = latest_run_summary(args.token, owner, repo, gate)
+            summary = latest_run_summary(
+                args.token, owner, repo, gate, root=root)
             classified = classify_gate(summary, crit.get("freshness_sla_days"))
             classified["id"] = crit["id"]
             reports.append(classified)

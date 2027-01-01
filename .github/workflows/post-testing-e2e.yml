@@ -26,6 +26,7 @@ jobs:
       sha: ${{ steps.inputs.outputs.sha }}
       run: ${{ steps.inputs.outputs.run }}
       digests: ${{ steps.inputs.outputs.digests }}
+      testsuite_refs: ${{ steps.inputs.outputs.testsuite_refs }}
       suites: ${{ steps.inputs.outputs.suites }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -48,6 +49,10 @@ jobs:
             --pattern 'image-digest-testing-*' --dir digests
           matrix=$(python3 scripts/resolve-e2e-inputs.py run.json digests "$REPOSITORY")
           digests=$(jq -c 'reduce .include[] as $i ({}; . + {($i.image): $i.ref})' <<< "$matrix")
+          # testsuite names its published results after the ref it is given: a
+          # bare name@digest gets a new tag every build, name:testing@digest
+          # updates <name>-testing. The digest still picks what boots (#2413).
+          testsuite_refs=$(jq -c 'map_values(sub("@"; ":testing@"))' <<< "$digests")
           suites_json=$(python3 scripts/flavors.py suites)
           missing=$(jq -r --argjson d "$digests" \
             '[.[] | .image | select(($d[.]) == null or ($d[.] | length) == 0)]
@@ -61,6 +66,7 @@ jobs:
             echo "sha=$(jq -r .head_sha run.json)"
             echo "run=$BUILD_RUN"
             echo "digests=$digests"
+            echo "testsuite_refs=$testsuite_refs"
             echo "suites=$suites_json"
           } >> "$GITHUB_OUTPUT"
 
@@ -104,6 +110,9 @@ jobs:
   # from the exact digest each flavor tests, then live boot, GUI install into
   # LUKS2, first boot, gnome-initial-setup, bootc switch and rollback. It
   # replaced the fisherman luks, lifecycle and production-iso jobs.
+  # Pass backend: composefs explicitly because composefs_lifecycle is a
+  # blocking gate (.github/green-criteria.yml): a kernel lacking the btrfs
+  # fs-verity fix must fail this gate instead of falling back to ostree (#2270).
   gnome-setup:
     name: gnome-setup (${{ matrix.image }})
     needs: [resolve, verify-provenance]
@@ -116,6 +125,7 @@ jobs:
     uses: ./.github/workflows/image-installer.yml
     with:
       image_ref: ${{ matrix.ref }}
+      backend: composefs
 
   # Update a lived-in install of what users run today (:testing) to the tested
   # digest, then roll back (scripts/upgrade-lifecycle.py). Every other job
@@ -158,7 +168,7 @@ jobs:
           set -euo pipefail
           [[ "$IMAGE_B" == *@sha256:* ]]
           repo="${IMAGE_B%@*}"
-          digest=$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing")
+          digest=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$repo:testing")
           echo "IMAGE_A=$repo@$digest" >> "$GITHUB_ENV"
           echo "A=$repo@$digest  B=$IMAGE_B"
       - name: Install A, live on it, update to B, roll back
@@ -197,15 +207,15 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.resolve.outputs.suites) }}
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@ead7cfdb76e6bca56cfdebdd780fe690b1a955ca # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@ddb4404b5574abcb53756215e5af865047b79027 # v1
     with:
-      image: ${{ fromJSON(needs.resolve.outputs.digests)[matrix.image] }}
+      image: ${{ fromJSON(needs.resolve.outputs.testsuite_refs)[matrix.image] }}
       compose_image: false
       suites: ${{ matrix.suites }}
       test_repository: projectbluefin/testsuite
       # The tests checked out must be the commit the e2e.yml above comes from,
       # or workflow and tests drift apart (#946). Renovate bumps both together.
-      test_ref: ead7cfdb76e6bca56cfdebdd780fe690b1a955ca # v1
+      test_ref: ddb4404b5574abcb53756215e5af865047b79027 # v1
 
   # :testing is a ratchet over commits, not a mirror of the branch tip. The
   # tested digests become :testing when their commit is the promoted commit or
@@ -365,7 +375,7 @@ jobs:
       - name: Get repository-scoped mergeraptor token
         if: github.repository_owner == 'projectbluefin' && github.ref == 'refs/heads/main'
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           client-id: ${{ secrets.MERGERAPTOR_APP_ID }}
           private-key: ${{ secrets.MERGERAPTOR_PRIVATE_KEY }}

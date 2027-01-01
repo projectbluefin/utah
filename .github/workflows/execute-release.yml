@@ -6,7 +6,7 @@ on:
   # The daily stable check: release whenever :testing has moved on and passes,
   # with no minimum age. scripts/release-trigger.py releases when any flavor's
   # :testing points at a digest its :stable does not (or :stable is missing)
-  # and no newer rollback removed it; otherwise it says why. 06:00 UTC
+  # and no rollback pause is active; otherwise it says why. 06:00 UTC
   # follows the nightly cycle: sync-main-to-testing at 22:20, the testing build
   # it dispatches (about two hours), post-testing-e2e moving :testing (one to
   # two hours more). A release goes
@@ -22,8 +22,7 @@ concurrency:
   group: utah-stable-release
   cancel-in-progress: false
 
-permissions:
-  id-token: write
+permissions: {}
 
 jobs:
   # config/flavors.json is the single source for which images exist. Promoting
@@ -50,7 +49,7 @@ jobs:
   # promotion branch, and annotates every outcome so a skipped release is
   # legible instead of invisible. A scheduled run reads every flavor's
   # :stable and :testing digests and the last execute-release run that
-  # retagged :stable; a manual dispatch always releases.
+  # retagged :stable. Both automatic paths respect the rollback pause.
   check-trigger:
     needs: [variants]
     runs-on: ubuntu-latest
@@ -124,7 +123,7 @@ jobs:
   execute:
     needs: [check-trigger, e2e-evidence]
     if: needs.check-trigger.outputs.is-promotion == 'true'
-    uses: projectbluefin/actions/.github/workflows/reusable-execute-release.yml@a106d7bf332134f3ec1d885f6d1bd80f50cde2b2 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-execute-release.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
     permissions:
       actions: read
       contents: write
@@ -144,5 +143,32 @@ jobs:
       # The same testsuite commit post-testing-e2e.yml validated, not the
       # floating v1 tag, so the gate cannot drift from that evidence (#773).
       # tests/test_iso_ci.py keeps the two refs equal.
-      gate_test_ref: ead7cfdb76e6bca56cfdebdd780fe690b1a955ca # v1
-    secrets: inherit
+      gate_test_ref: ddb4404b5574abcb53756215e5af865047b79027 # v1
+
+  close-pause:
+    needs: execute
+    if: always() && needs.execute.result != 'skipped' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'projectbluefin/utah'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Close the release pause issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RESULT: ${{ needs.execute.result }}
+        run: |
+          set -euo pipefail
+          # A reporting step can fail after all flavors have moved. In that case
+          # use the same retag step as the automatic release check.
+          if [ "$RELEASE_RESULT" != success ]; then
+            retagged=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "execute / Promote release") | .steps[] |
+                select(.name == "Promote digests to target tags" and .conclusion == "success")] | length')
+            if [ "$retagged" != 1 ]; then exit 0; fi
+          fi
+          python3 scripts/release-pause-issue.py close

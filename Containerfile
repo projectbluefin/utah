@@ -1,28 +1,28 @@
-ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:7ab39d8c45f8aa748399bcf8d38826b06f00f8efc1e733f1424276a2142bef60
+ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:62e67c5750b065532b9d83a241bc551b20248aa30b9449f9c688a25c294c97b4
 # The package factory publishes a complete, digest-addressable RPM repository.
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:0888d60065a5e05a99628ace27c1bcfd8514daf85298e0ab4a242030d91e5672
+ARG PACKAGE_IMAGE_SHA=sha256:4003ff436e0f8c6030e1b1b991bf48e55ac38dc0f5c0e6c83f862cf3977ca8f7
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:29b760ff88616dc873e383e90d5af4fa7e5a56536958734220089ddd053b8411
+ARG COMMON_IMAGE_SHA=sha256:97a84cc3c2e3d77e3afa73d9196f707092fcc259b0e62106f0569e28ffe94838
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
-ARG BREW_IMAGE_SHA=sha256:76e03a8e391b7a333fa9a857ba930e9b8d95c674418db3d09888ce972382db88
+ARG BREW_IMAGE_SHA=sha256:4f76d1863640cfadda2a9ac44a7617b44df2422f68e3c2309e6b212676307ff6
 # Bluefin wallpapers, taken straight from the artwork repository's own image
 # rather than only through Common's pin of it, so wallpaper freshness does not
 # wait on a Common release. It is the multi-arch index digest: the contents are
 # architecture-independent. Renovate keeps it current like the pins above.
 ARG WALLPAPERS_IMAGE=ghcr.io/projectbluefin/bluefin-wallpapers-gnome
-ARG WALLPAPERS_IMAGE_SHA=sha256:e8cf0f17d734099cf1381e8108518273493e258f11936831faadc924cd46b5b5
+ARG WALLPAPERS_IMAGE_SHA=sha256:ec191cf5f13b82c988e4cd24adccb21c534deea5e9cbf7df6c6e491d073f9e34
 # Generic shell for the throwaway artwork stage: Red Hat Hardened Images'
 # signed core-runtime builder (bash, curl, coreutils, dnf), pinned to its
 # multi-arch index digest. CI verifies the signature against Red Hat's key
 # (`just verify-rhhi-signatures`); Renovate bumps it like the pins above.
-ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:11e32949ab49ef7437c8494a0e9da025e7e5d632222bc8ee22c49708f9e64a6b
+ARG ARTWORK_BUILDER_IMAGE=registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:2229558ba86daff9148f4175ef164de2f86d5a28a18cc6a9564d5b4ff8755621
 
 FROM ${COMMON_IMAGE_REF} AS common
 FROM ${BREW_IMAGE}@${BREW_IMAGE_SHA} AS brew
@@ -102,7 +102,6 @@ COPY scripts/install-packages.py \
      scripts/verify-rpm-contract.py \
      scripts/build-gnome-extensions.sh \
      scripts/install-ogc-kernel.sh \
-     scripts/install-fedora-kernel.sh \
      scripts/install-nvidia.sh \
      scripts/clean-stage.sh \
      scripts/pin-build-mtimes.py \
@@ -114,6 +113,7 @@ COPY scripts/install-packages.py \
      scripts/mirror-shim.sh \
      scripts/verify-efi-chain.sh \
      scripts/fix-home-labels.sh \
+     scripts/sync-selinux-store.sh \
      scripts/regenerate-initramfs.sh \
      iso/scripts/live-kernel.py \
      scripts/install-v4l2loopback.sh \
@@ -213,11 +213,6 @@ ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807c
 # AST to the deeper import and Common's recipes silently shadowed ours
 # (issue #449). The `just` >= 1.56 floor and this layout are enforced by
 # tests/test_ujust_overrides.py.
-# The kernel check, first thing once the scripts are in place: every flavor
-# builds FROM the kernel cache image, whose distribution kernel is Fedora's
-# signed kernel with the btrfs fs-verity fix. A build on a base without that
-# fix would report intact composefs objects on btrfs as corrupt, so it fails
-# here instead.
 RUN --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
     cp -a /tmp/utah-inputs/usr/. /usr/ && \
     cp -a /tmp/utah-inputs/etc/. /etc/ && \
@@ -225,7 +220,6 @@ RUN --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
                 verify-rpm-contract.py:utah-verify-rpm-contract \
                 build-gnome-extensions.sh:utah-build-gnome-extensions \
                 install-ogc-kernel.sh:utah-install-ogc-kernel \
-                install-fedora-kernel.sh:utah-install-fedora-kernel \
                 install-nvidia.sh:utah-install-nvidia \
                 clean-stage.sh:utah-clean-stage \
                 pin-build-mtimes.py:utah-pin-build-mtimes \
@@ -237,6 +231,7 @@ RUN --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
                 mirror-shim.sh:utah-mirror-shim \
                 verify-efi-chain.sh:utah-verify-efi-chain \
                 fix-home-labels.sh:utah-fix-home-labels \
+                sync-selinux-store.sh:utah-sync-selinux-store \
                 regenerate-initramfs.sh:utah-regenerate-initramfs \
                 live-kernel.py:utah-live-kernel \
                 install-v4l2loopback.sh:utah-install-v4l2loopback \
@@ -244,7 +239,6 @@ RUN --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
       install -Dm 0755 "/tmp/utah-inputs/tmp/utah-scripts/${pair%%:*}" "/usr/local/libexec/${pair##*:}" || exit 1; \
     done && \
     install -Dm 0755 /tmp/utah-inputs/tmp/utah-scripts/secure-boot.sh /usr/libexec/utah-secure-boot && \
-    /usr/local/libexec/utah-install-fedora-kernel check && \
     cp -a /tmp/utah-inputs/tmp/utah-common/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-bluefin/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-brew/. / && \
@@ -301,10 +295,30 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     : > /etc/crypttab && \
     /usr/local/libexec/utah-install-packages \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
+    DNF="$(command -v dnf5 || command -v dnf)" && \
+    # The pinned kernel cache base (os-minimal 7ab39d8) still carries ostree
+    # 2026.4, which drops staged updates once the /boot automount idles out
+    # (bootc-dev/bootc#2622, #1853). Hummingbird now publishes ostree >= 2026.7
+    # (2026.8), so upgrade ostree and ostree-libs directly from Hummingbird
+    # instead of taking the factory build or regressing to the base's 2026.4.
+    # Drop the upgrade once BASE_IMAGE ships ostree >= 2026.7; keep the version
+    # guard so a repo or base regression cannot silently leave 2026.4 behind.
+    "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
+      ostree ostree-libs && \
+    OSTREE_VER="$(rpm -q --qf '%{VERSION}' ostree)" && \
+    printf '%s\n' 2026.7 "$OSTREE_VER" | sort -VC && \
+    # The kernel cache base can carry older policy while the package
+    # transaction gets newer systemd through its split subpackages (#2308).
+    # Update the base policy from Hummingbird before rebuilding Utah's labels
+    # and adding Utah's local modules. The RPM writes its modules to
+    # /var/lib/selinux, not Hummingbird's /usr/lib/selinux store, so copy
+    # them into the store or every rebuild keeps the old policy (#2313).
+    "$DNF" -y --repo=public-hummingbird-x86_64-rpms --best upgrade \
+      selinux-policy selinux-policy-targeted && \
+    /usr/local/libexec/utah-sync-selinux-store && \
     IMAGE_FLAVOR=main /usr/local/libexec/utah-verify-rpm-contract \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
     /usr/local/libexec/utah-fix-home-labels && \
-    DNF="$(command -v dnf5 || command -v dnf)" && \
     "$DNF" clean all && rm -rf /var/cache/libdnf5 /var/cache/dnf && \
     rm -f /usr/lib/sysimage/libdnf5/transaction_history.sqlite \
           /usr/lib/sysimage/libdnf5/transaction_history.sqlite-shm \
@@ -335,7 +349,9 @@ ARG IMAGE_NAME=utah
 # under. Always utah; never flavored.
 ARG IMAGE_ID=utah
 ARG IMAGE_FLAVOR=main
-# Opt-in until #1379 (Fedora-signed kernel) lands: lockdown on main also drops v4l2loopback.
+# Off by default. `true` is accepted for main only: it adds lockdown=integrity,
+# omits the unsigned v4l2loopback module, and fails the build on any unsigned
+# module.
 ARG KERNEL_LOCKDOWN=false
 ARG IMAGE_VENDOR=projectbluefin
 ARG VERSION=testing
@@ -351,8 +367,8 @@ ARG ENABLE_SSHD=0
 # so bump it when Dakota does. UUPD_SHA256 is the x86_64 tarball digest from
 # the release's published uupd_<version>_checksums.txt; a mutable download
 # that executed in the image is otherwise unverified. Change both together.
-ARG UUPD_VERSION=v1.5.10
-ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
+ARG UUPD_VERSION=v1.6.0
+ARG UUPD_SHA256=4d94be4db29b4fb939af054560b8cbfc6de5af1781c2acb154ca34a793ba57f3
 # The units, uupd-manual.service, the polkit rule and /etc/uupd/config.json
 # are Dakota's (elements/bluefin/uupd.bst), installed by the factory's
 # dakota-config-uupd package; only the binary is downloaded here.
@@ -380,6 +396,9 @@ ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
 # mac_admin probe from plain services (#1198; the .cil says why not allow),
 # systemd_nsresourced_t's dac_read_search on its own domain (#1329), and
 # sshd-session's libselinux 3.12 search of the module store (#1979).
+# utah_coredumpd grants systemd_coredump_t rw_dir_perms on
+# systemd_coredump_var_run_t:dir so systemd-coredumpd can bind
+# /run/systemd/coredumpd/kernel (#2308).
 RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork-branding,ro \
     --mount=type=bind,from=common,source=/system_files/bluefin/usr/share/plymouth,target=/tmp/utah-common-plymouth,ro \
     mkdir -p /tmp/uupd && \
@@ -394,6 +413,7 @@ RUN --mount=type=bind,from=artwork,source=/out/branding,target=/tmp/utah-artwork
     ENABLE_SSHD="${ENABLE_SSHD}" /usr/local/libexec/utah-configure-services && \
     /usr/local/libexec/utah-configure-branding && \
     semodule -n -i /usr/share/selinux/packages/utah/utah_bootc_probe.cil && \
+    semodule -n -i /usr/share/selinux/packages/utah/utah_coredumpd.cil && \
     /usr/local/libexec/utah-verify-desktop-contract /usr/share/utah/bluefin-desktop.toml && \
     /usr/local/libexec/utah-mirror-shim && \
     /usr/local/libexec/utah-verify-efi-chain && \
@@ -427,7 +447,7 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     case "${KERNEL_LOCKDOWN}:${IMAGE_FLAVOR}" in \
       true:main|false:main|false:nvidia|false:gaming|false:nvidia-gaming) ;; \
       true:*) echo "KERNEL_LOCKDOWN=true is supported only for IMAGE_FLAVOR=main" >&2; exit 2 ;; \
-      *) echo "Invalid KERNEL_LOCKDOWN/IMAGE_FLAVOR combination" >&2; exit 2 ;; \
+      *) echo "Invalid KERNEL_LOCKDOWN/IMAGE_FLAVOR combination: ${KERNEL_LOCKDOWN}:${IMAGE_FLAVOR} (KERNEL_LOCKDOWN must be true or false)" >&2; exit 2 ;; \
     esac && \
     case "${IMAGE_FLAVOR}" in \
       gaming|nvidia-gaming) /usr/local/libexec/utah-install-ogc-kernel ;; \
@@ -440,10 +460,7 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
       main|gaming) ;; \
     esac && \
     case "${IMAGE_FLAVOR}" in \
-      main) case "${KERNEL_LOCKDOWN}" in \
-        true|false) ;; \
-        *) echo "KERNEL_LOCKDOWN must be true or false, got: ${KERNEL_LOCKDOWN}" >&2; exit 2 ;; \
-      esac && if [ "${KERNEL_LOCKDOWN}" = true ]; then \
+      main) if [ "${KERNEL_LOCKDOWN}" = true ]; then \
           cp -a /tmp/utah-lockdown/. / && \
           /usr/local/libexec/utah-verify-module-signatures; \
         else \

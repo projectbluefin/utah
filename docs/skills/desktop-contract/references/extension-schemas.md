@@ -45,6 +45,10 @@ name a schema installed there.
   - `com.github.stunkymonkey.nautilus-open-any-terminal`: neither
     `packages/base.toml` nor Dakota ships the package, so there is
     no parity gap and no `[unavailable]` entry to track.
+- `[gsettings].dconf_files` checks that every `[section]` in the listed
+  dconf keyfiles matches a schema `path=` installed there, with its own
+  `[gsettings.unresolved_dconf_sections]` allowlist
+  ([extension dconf defaults](extension-dconf-defaults.md)).
 - `[gsettings.values]` asserts what `gsettings get SCHEMA KEY` prints in the
   composed image: `org.gnome.desktop.interface gtk-theme` is the adw-gtk3 variant, and
   `org.gnome.shell enabled-extensions` is exactly Dakota's default set.

@@ -1,9 +1,9 @@
 # Utahraptor
 
 <!-- BEGIN E2E VERIFICATION -->
-[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/a271486e349ae08b5cf0fd62e49da300e23c8d4a/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/a271486e349ae08b5cf0fd62e49da300e23c8d4a)
+[![Verified install: fastfetch on first boot](https://raw.githubusercontent.com/projectbluefin/utah/41c2e684d0d504d2c27a2b8ad24b83d2a03dd261/screenshots/14-first-boot-fastfetch.png)](https://github.com/projectbluefin/utah/tree/41c2e684d0d504d2c27a2b8ad24b83d2a03dd261)
 
-*gnome-setup install test passed for commit `8c979601d024`. [CI run](https://github.com/projectbluefin/utah/actions/runs/50478307788) also runs independent desktop tests that do not gate this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/a271486e349ae08b5cf0fd62e49da300e23c8d4a).*
+*gnome-setup install test passed for commit `9c84e71c2f31`. [CI run](https://github.com/projectbluefin/utah/actions/runs/53194557026) also runs independent desktop tests, an update-and-rollback test and the :testing promotion, none of which gates this record; every flavor installed, booted, switched and rolled back; [screenshots and provenance](https://github.com/projectbluefin/utah/tree/41c2e684d0d504d2c27a2b8ad24b83d2a03dd261).*
 <!-- END E2E VERIFICATION -->
 
 †Utahraptor ostrommaysi
@@ -91,7 +91,7 @@ Like Bluefin, Utah builds four hardware flavors (`utah`, `utah-nvidia`,
 | Tag | Stream | Status |
 | ---: | ---: | :--- |
 | `:testing` | Testing | Published at `ghcr.io/projectbluefin/utah:testing` after every flavor passes the gnome-setup install test and the testsuite. |
-| `:stable` | Stable | Rolling tag, moved from `:testing` on each promotion to `main` after the release gate passes on the exact candidate digests, and by a daily check whenever `:testing` has moved on — no minimum age, no manual step. Pre-alpha like everything here. |
+| `:stable` | Stable | Rolling tag, moved from `:testing` on each promotion to `main` after the release gate passes on the exact candidate digests, and by a daily check whenever `:testing` has moved on. After a rollback, both paths pause until a maintainer releases by hand. Pre-alpha like everything here. |
 
 ## Parity with Dakota
 
@@ -108,14 +108,15 @@ Bluefin's `base.toml` and is now edited by hand as Dakota parity work lands.
 | | count |
 | --- | --- |
 | Base manifest installed | **57** |
-| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 378 |
+| Utah additions (GNOME 51, base-image parity, device firmware, desktop services) | 377 |
 | Genuinely unavailable | **4** |
 
 ## Known gaps
 
 Why this is still pre-alpha:
 
-- **Disable Secure Boot.** No flavor boots with Secure Boot on yet. Every flavor runs Fedora's kernel rebuilt with a btrfs fs-verity fix, and that rebuild is not Fedora-signed. Kernel lockdown (`lockdown=integrity`) is not enabled on any flavor yet; it stays opt-in (`KERNEL_LOCKDOWN=true` on `main`, which then omits `v4l2loopback`) until a Fedora-signed kernel lands (#1379). The gaming flavors' OGC kernel and the NVIDIA module are unsigned too. Utah will not sign them with its own key or ask you to enroll a MOK. Signing comes from upstream instead: the kernel fix going into Fedora's signed kernel, and signed systemd-boot and kernel modules through Hummingbird (#1225, #1379, #1380, #1381). Boot via UEFI with Secure Boot off, and write the install medium straight to the USB stick with Fedora Media Writer, GNOME Disks, Impression or `dd` (Ventoy and legacy BIOS are unsupported). The live session runs SELinux permissive; installed systems run Enforcing. Run `ujust secure-boot-status` on an installed system to see what it actually trusts, and `ujust check-anticheat` to see which anti-cheat requirement it misses.
+- **Disable Secure Boot.** No flavor is tested with Secure Boot on yet. `main` and `nvidia` now boot Fedora's own signed kernel, but the gaming flavors' OGC kernel, the NVIDIA module and `v4l2loopback` are unsigned. Utah will not sign them with its own key or ask you to enroll a MOK. Signing comes from upstream instead: signed systemd-boot and kernel modules through Hummingbird (#1225, #1380, #1381). Kernel lockdown (`lockdown=integrity`) is off in every published image; a local build of `main` can opt in with `KERNEL_LOCKDOWN=true`, which leaves out `v4l2loopback` and has not been boot-tested. Boot via UEFI with Secure Boot off, and write the install medium straight to the USB stick with Fedora Media Writer, GNOME Disks, Impression or `dd` (Ventoy and legacy BIOS are unsupported). The live session and installed systems run SELinux Enforcing. Run `ujust secure-boot-status` on an installed system to see what it actually trusts, and `ujust check-anticheat` to see which anti-cheat requirement it misses.
+- **Gaming images are missing common PC drivers.** `utah-gaming` and `utah-nvidia-gaming` currently ship an OGC kernel built from a minimal configuration without drivers for NVMe internal drives, Wi-Fi, Bluetooth, game controllers, and other common PC hardware, so they may not install or start on many PCs (including after switching from another Utah image). Use `utah` or `utah-nvidia` on physical hardware until the gaming kernel is built from Fedora's configuration (#2517).
 - **Switching from another `bootc` image.** Ostree's 3-way `/etc` merge can carry over `bootc-fetch-apply-updates.timer` from another image. Utah masks `bootc-fetch-apply-updates` so background updates go through `uupd` instead of silently undoing a `bootc rollback`. After switching, check `systemctl is-enabled bootc-fetch-apply-updates.timer`.
 - **Coming from Bluefin: two tools are gone.** Utah follows Dakota, so two things Bluefin ships are not in the image. Time sync is `systemd-timesyncd`, not chrony: there is no `chronyc`, so use `timedatectl timesync-status` (#1228). Input Remapper is replaced by [kanata](https://github.com/jtroo/kanata) and `ydotool` (#1222), and your Input Remapper presets do not carry over. Kanata has no GUI: write a config to `/etc/kanata/kanata.kbd`, then run `sudo systemctl enable --now kanata`.
 - **Updates from `testing-20261202` are silently dropped on ostree installs.** On that image, an update or `bootc switch` is staged, then lost at shutdown (bootc-dev/bootc#2622). If `/proc/cmdline` contains `ostree=`, run `sudo systemctl mask boot.automount && systemctl reboot` once, then update; once you are on a newer image, `sudo systemctl unmask boot.automount`. Composefs installs (`composefs=` in `/proc/cmdline`) are not affected; do not mask there.

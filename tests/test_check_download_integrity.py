@@ -26,6 +26,7 @@ INSPECTED_FILES = [
     "scripts/install-nvidia.sh",
     "scripts/install-ogc-kernel.sh",
     "scripts/install-v4l2loopback.sh",
+    "scripts/fetch-fedora-kernel-devel.sh",
     "scripts/configure-services.sh",
     "iso/raw/Containerfile",
     "iso/raw/bake-flatpaks.sh",
@@ -50,6 +51,8 @@ VERIFIER_TOKENS = [
     "sha512sum",
     "cosign",
     "gpg --verify",
+    "rpm -K",
+    "rpm -Kv",
 ]
 
 
@@ -76,7 +79,7 @@ class DownloadIntegrityTests(unittest.TestCase):
     def test_shipped_tree_passes(self):
         result = self.run_check(cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("checked 8 build recipes: downloads are pinned and verified", result.stdout)
+        self.assertIn("checked 9 build recipes: downloads are pinned and verified", result.stdout)
 
     def test_every_inspected_recipe_exists_in_the_tree(self):
         # check() skips a listed file that is missing, so that the tests
@@ -91,7 +94,7 @@ class DownloadIntegrityTests(unittest.TestCase):
             with self.subTest(path=path_str):
                 self.assertTrue((ROOT / path_str).is_file(), f"{path_str} is listed but missing")
 
-    def test_all_eight_inspected_paths_reject_mutable_latest_release(self):
+    def test_every_inspected_path_rejects_mutable_latest_release(self):
         for path_str in INSPECTED_FILES:
             with self.subTest(path=path_str):
                 with tempfile.TemporaryDirectory() as sub_tmp:

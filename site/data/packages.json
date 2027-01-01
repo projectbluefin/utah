@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10",
+  "generated_at": "2026-12-27",
   "generator": "scripts/generate-site-data.py",
   "groups": [
     {
@@ -159,6 +159,7 @@
         "dakota-config-composefs-loop-udisks-ignore",
         "dakota-config-custom-command-menu-dconf",
         "dakota-config-firstboot-date",
+        "dakota-config-gnome-software-shim",
         "dakota-config-kexec-disable",
         "dakota-config-network",
         "dakota-config-ntsync-modules-load",
@@ -228,7 +229,6 @@
         "gstreamer-plugins-rs",
         "gstreamer1-plugin-dav1d",
         "gstreamer1-plugin-libav",
-        "gstreamer1-plugin-openh264",
         "gstreamer1-plugins-bad-free",
         "gstreamer1-plugins-bad-free-libs",
         "gstreamer1-plugins-base-tools",
@@ -329,13 +329,10 @@
         "open-vm-tools",
         "openal-soft",
         "openconnect",
-        "openh264",
         "openldap-clients",
         "opensc",
         "openvpn",
         "orca",
-        "ostree",
-        "ostree-libs",
         "pam-u2f",
         "pam_oo7",
         "pamu2fcfg",
@@ -470,7 +467,9 @@
         "flatpak",
         "fwupd",
         "nss-mdns",
-        "systemd-boot-unsigned",
+        "systemd-boot",
+        "systemd-boot-unsigned-x64",
+        "systemd-imds",
         "systemd-resolved",
         "tailscale"
       ],
@@ -492,7 +491,7 @@
     }
   ],
   "totals": {
-    "installed": 435,
+    "installed": 434,
     "unavailable": 4
   },
   "unavailable": [

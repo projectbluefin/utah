@@ -1,4 +1,4 @@
-# Image-based installer track (experimental)
+# Image-based installer track
 
 The GNOME OS-style install path of
 [ADR-0001](../../../adr/0001-image-based-installer.md), Utah's only install
@@ -47,7 +47,7 @@ The live entry carries `utah.live.installer=gnome-setup` (set by
 |---|---|
 | Varlink sockets on the standard paths, live + gnome-setup only; sysinstall with the kernel and boot loader steps off (the copied ESP carries shim and GRUB) | `src/usr/lib/systemd/system/utah-{sysinstall,cryptenroll}.socket`, `@.service` |
 | repart.d written at boot: every medium partition but BIOS boot by PARTUUID with `CopyBlocks=`, root into LUKS2 (`key-file+tpm2`, `TPM2PCRs=7` with a TPM 2.0, else `key-file`); gnome-setup's definitions dir links to it. `repart-unencrypted.d` next to it: the same partitions, the root without `Encrypt=`/`TPM2PCRs=` | `src/usr/libexec/utah-live-definitions` |
-| The post-copy fixups, started by gnome-setup after sysinstall (`[page:installer] post-install-unit=`) and before its recovery key page wipes the empty passphrase. A plain btrfs root (no `crypto_LUKS` partition) gets the same fixups minus the LUKS unlock, crypttab and `rd.luks.*` kargs | `src/usr/libexec/utah-sysinstall-post`, `utah-sysinstall-post@.service` |
+| The post-copy fixups, started by gnome-setup after sysinstall (`[page:installer] post-install-unit=`) and before its recovery key page wipes the empty passphrase. For encrypted installs the first run stages the entire EFI tree. After recovery enrollment, gnome-setup runs the unit again to verify the slots and reject a blank password before restoring the tree and creating the firmware entry. A plain btrfs root (no `crypto_LUKS` partition) publishes boot files in one run and gets the same fixups minus the LUKS unlock, crypttab and `rd.luks.*` kargs | `src/usr/libexec/utah-sysinstall-post`, `utah-sysinstall-post@.service` |
 | Pages (language, keyboard, try-or-install, disk with the "Encrypt Disk" switch, disk passphrase without a TPM, recovery key, done), the unencrypted definitions (`[page:installer] unencrypted-definitions=`), live user's polkit grants | `src/usr/share/utah/gnome-setup/pages.conf`, `src/usr/share/polkit-1/rules.d/50-utah-live-gnome-setup.rules` |
 
 The recorded encryption policy and the limits of the merged CI evidence
@@ -209,20 +209,25 @@ medium build writes from the host needs the same treatment.
 
 Since 7.2, btrfs reads data through large folios, and without mainline
 `254e15591ee4` fs-verity then reports intact files as corrupt
-(`docs/skills/kernel-cache.md`, "The patched Fedora kernel"). A composefs root
+(`docs/skills/kernel-cache.md`, "The Fedora kernel"). A composefs root
 is nothing but fs-verity objects, so `UTAH_RAW_BACKEND=auto` (the default,
 and what scheduled and PR runs use) asks `scripts/kernel_verity.py`, run in
 the image against its own kernel and rpm database, before `bootc install`.
-The kernel counts as fixed if its release carries Utah's patch marker
-(`.utah1`: main and nvidia), its package changelog names the fix, it is 7.4
+The kernel counts as fixed if its package changelog names the fix (Fedora's
+7.3.6 and later: main and nvidia), its release carries the former rebuild's
+marker (`.utah1`), it is 7.4
 or newer (7.4-rc1 excepted), or it is older than 7.2 without
 `CONFIG_BTRFS_EXPERIMENTAL` (the gaming flavors' OGC 7.1.x, whose btrfs only
 uses large data folios under that option). A fixed kernel gets composefs, any
 other kernel ostree; `composefs` forced on an unfixed kernel fails the build.
 The decision is in `raw-evidence/backend.json`, `results.json` (`backend`)
-and the job summary. This keeps composefs safe when Utah moves to Fedora's
-signed kernel (#1379), which lacks the fix today. Dispatch with `backend=ostree`
-for the ostree medium on any kernel.
+and the job summary. This keeps composefs safe on `auto` if a later base
+kernel lacks the fix. Post-Testing E2E's
+`gnome-setup` caller passes `backend: composefs` explicitly because
+`composefs_lifecycle` is a blocking gate in `.github/green-criteria.yml`
+(#2270), so an unfixed kernel fails promotion rather than passing the composefs
+gate on `ostree`; demote that gate before moving to an unfixed kernel. Dispatch
+with `backend=ostree` for the ostree medium on any kernel.
 
 ### Offline Flatpaks
 
@@ -258,7 +263,7 @@ except:
   exposes only the El Torito image (the ESP), and GRUB reads the kernel from
   the separate ext4 `/boot`, so the kernel has to move to the ESP. shim
   stays on the removable path (`EFI/BOOT/BOOTX64.EFI`) and starts the
-  image's unsigned systemd-boot (`systemd-boot-unsigned`; Secure Boot off
+  image's unsigned systemd-boot (`systemd-boot-unsigned-x64`; Secure Boot off
   until #1380 brings a signed one) as its second stage
   `EFI/BOOT/grubx64.efi`; `loader/entries/utah-live.conf` is GRUB's live
   entry with the same options and the kernel and initrd copied to
@@ -367,7 +372,7 @@ goes):
 | GNOME extensions (`EXTENSIONS`, gsconnect) reach ACTIVE within two minutes | `iso/scripts/extension-state.sh` | yes | |
 | fastfetch in a terminal, read back by tesseract, and that frame differs from the clean desktop's. The shell left open afterwards is `bash --norc`: Bluefin's uwelcome banner otherwise scrolls fastfetch's kernel/desktop/shell lines out of the window and the OCR gate fails on a correct desktop (run 45858480299). Each shot is read in three page segmentation modes (`FASTFETCH_OCR_MODES`: default, `--psm 6`, `--psm 11`) before the next: the default read left the `UTAH-E2E-FASTFETCH` line under fastfetch's colour blocks out entirely on screenshots that showed it (run 48075493839, #1979), and `--psm 6` read it | `vte_term.py` + `iso/scripts/fastfetch-ocr-match.sh` | yes | |
 | System Flathub remote configured | `flathub_configured` | yes | yes |
-| Setup units ran, every `[services]` unit of the installed contract still enabled and not failed | `iso/scripts/e2e-services.sh` `verify_setup_state` + `scripts/verify-desktop-contract.py`, in the guest as the user | yes | yes |
+| Setup units ran, every `[services]` unit of the installed contract still enabled and not failed, `firewall-cmd --state` is `running` | `iso/scripts/e2e-services.sh` `verify_setup_state` + `scripts/verify-desktop-contract.py`, in the guest as the user | yes | yes |
 
 The flavor is `--flavor`, or the configured flavor that publishes
 `--candidate`'s repository (`scripts/flavors.py flavor IMAGE`): the switch
@@ -396,8 +401,7 @@ stubs curl, but the shipped timer can reach the real endpoint at boot.
 
 `.github/workflows/image-installer.yml` runs nightly (07:41 UTC, after the
 testing build and Post-Testing E2E), on `workflow_dispatch`, and on pull
-requests that touch `iso/raw/**`, the workflow, or
-`tests/test_image_installer*.py`. Dispatch inputs: `image_ref` (exact
+requests that touch the paths in its `pull_request` filter. Dispatch inputs: `image_ref` (exact
 `ghcr.io/projectbluefin/<image>@sha256:...`), `all_flavors`, `install`
 (`gui` drives gnome-setup's window through a QEMU USB tablet at AT-SPI
 extents; `script` runs the same sysinstall call over SSH), `backend`

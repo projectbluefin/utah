@@ -4,13 +4,18 @@ The same verifier runs in the Containerfile and on demand, so a local image
 or a CI artifact can be checked after the fact (recipe comment, `Justfile`,
 `check-desktop-contract`):
 
-- **In the image build** — the desktop RUN step ends with
+- **In the image build** — the desktop RUN step runs
   `utah-verify-desktop-contract /usr/share/utah/bluefin-desktop.toml`, after
   branding and services are configured; a contract failure fails the build.
   The extension verifier runs earlier in the same step.
-  It also loads each `[media].decoders` element with `gst-inspect-1.0`; a
-  missing element or a missing `gst-inspect-1.0` fails the build. `[gsettings]`
-  checks that every schema override section resolves and reads the
+  It also loads each `[media].decoders` element with `gst-inspect-1.0` and
+  checks `ffmpeg -hide_banner -decoders` lists each `[media].ffmpeg_decoders`
+  name; a missing element or decoder, or a missing `gst-inspect-1.0` or
+  `ffmpeg`, fails the build. `[gsettings]`
+  checks that every schema override section resolves, checks that every
+  `[section]` in `[gsettings].dconf_files` resolves to an installed schema
+  `path=` (modulo `[gsettings.unresolved_dconf_sections]`;
+  [extension dconf defaults](extension-dconf-defaults.md)), and reads the
   `[gsettings.values]` with `gsettings get` ([extension schemas](extension-schemas.md)).
   `[selinux]` lists the policy modules `semodule -l` must report; the build
   loads them just before the verifier, and a missing module or a missing or

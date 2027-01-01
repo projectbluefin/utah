@@ -1,0 +1,4 @@
+2026-12-24T03:17:04.0160809Z ##[group]Run set -euo pipefail
+2026-12-24T03:21:21.3716809Z Complete!
+2026-12-24T03:21:21.3721679Z fatal: unable to access 'https://gitlab.gnome.org/GNOME/blueprint-compiler.git/': TLS connect error: error:0A000126:SSL routines::unexpected eof while reading
+2026-12-24T03:21:21.3741767Z ##[error]Process completed with exit code 128.
