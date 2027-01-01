@@ -267,8 +267,10 @@ and two testsuite legs failed on a GHCR `fetching blob: received unexpected
 HTTP status: 500`. `rerun-e2e-infra-failures.yml` fires when a Post-Testing
 E2E run completes with `failure` on `run_attempt` 1. `build.yml` starts E2E with
 its own `GITHUB_TOKEN`, which sends no `workflow_run` event, so the workflow
-also polls hourly: it takes the newest E2E run and classifies it only if it is a
-completed, failed first attempt. `scripts/e2e-infra-rerun.py`
+also polls every 15 minutes. It takes the newest E2E run and classifies it only if it is a
+completed, failed first attempt. Automatic checks skip repeat downloads while
+the decision to leave that run red is cached for the same classifier version.
+Manual dispatch always reads the logs. `scripts/e2e-infra-rerun.py`
 downloads every failed, timed-out or cancelled job's log and judges only the
 step that printed the first `##[error]`, so a fault an earlier step recovered
 from cannot excuse a later product failure. The signatures, each tied to the
