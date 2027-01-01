@@ -1,14 +1,14 @@
-ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:7ab39d8c45f8aa748399bcf8d38826b06f00f8efc1e733f1424276a2142bef60
+ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:62e67c5750b065532b9d83a241bc551b20248aa30b9449f9c688a25c294c97b4
 # The package factory publishes a complete, digest-addressable RPM repository.
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:c13f46c2d275f162c15071b5dc9a2ed916eb21783c4e161f8d6fbd2d1cfc101f
+ARG PACKAGE_IMAGE_SHA=sha256:4003ff436e0f8c6030e1b1b991bf48e55ac38dc0f5c0e6c83f862cf3977ca8f7
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:168e7e5a721b1ac782a17689e8446e8c3f9afa2c5d7e1a079a3ef3dd112b33fd
+ARG COMMON_IMAGE_SHA=sha256:97a84cc3c2e3d77e3afa73d9196f707092fcc259b0e62106f0569e28ffe94838
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
 ARG BREW_IMAGE_SHA=sha256:4f76d1863640cfadda2a9ac44a7617b44df2422f68e3c2309e6b212676307ff6
@@ -102,7 +102,6 @@ COPY scripts/install-packages.py \
      scripts/verify-rpm-contract.py \
      scripts/build-gnome-extensions.sh \
      scripts/install-ogc-kernel.sh \
-     scripts/install-fedora-kernel.sh \
      scripts/install-nvidia.sh \
      scripts/clean-stage.sh \
      scripts/pin-build-mtimes.py \
@@ -214,11 +213,6 @@ ARG GENERIC_LOGOS_SHA256=2f9247f480788ef5cea4bc9f872bc5653ae0578fb7bec045f8b807c
 # AST to the deeper import and Common's recipes silently shadowed ours
 # (issue #449). The `just` >= 1.56 floor and this layout are enforced by
 # tests/test_ujust_overrides.py.
-# The kernel check, first thing once the scripts are in place: every flavor
-# builds FROM the kernel cache image, whose distribution kernel is Fedora's
-# rebuilt with the btrfs fs-verity fix (scripts/install-fedora-kernel.sh). A
-# build on the pristine Hummingbird base would ship a kernel that reports
-# intact composefs objects on btrfs as corrupt, so it fails here instead.
 RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopback,ro \
     --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
     cp -a /tmp/utah-inputs/usr/. /usr/ && \
@@ -227,7 +221,6 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
                 verify-rpm-contract.py:utah-verify-rpm-contract \
                 build-gnome-extensions.sh:utah-build-gnome-extensions \
                 install-ogc-kernel.sh:utah-install-ogc-kernel \
-                install-fedora-kernel.sh:utah-install-fedora-kernel \
                 install-nvidia.sh:utah-install-nvidia \
                 clean-stage.sh:utah-clean-stage \
                 pin-build-mtimes.py:utah-pin-build-mtimes \
@@ -246,7 +239,6 @@ RUN --mount=type=bind,from=v4l2loopback,source=/out,target=/tmp/utah-v4l2loopbac
       install -Dm 0755 "/tmp/utah-inputs/tmp/utah-scripts/${pair%%:*}" "/usr/local/libexec/${pair##*:}" || exit 1; \
     done && \
     install -Dm 0755 /tmp/utah-inputs/tmp/utah-scripts/secure-boot.sh /usr/libexec/utah-secure-boot && \
-    /usr/local/libexec/utah-install-fedora-kernel check && \
     cp -a /tmp/utah-inputs/tmp/utah-common/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-bluefin/. / && \
     cp -a /tmp/utah-inputs/tmp/utah-brew/. / && \
@@ -372,8 +364,8 @@ ARG ENABLE_SSHD=0
 # so bump it when Dakota does. UUPD_SHA256 is the x86_64 tarball digest from
 # the release's published uupd_<version>_checksums.txt; a mutable download
 # that executed in the image is otherwise unverified. Change both together.
-ARG UUPD_VERSION=v1.5.10
-ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
+ARG UUPD_VERSION=v1.6.0
+ARG UUPD_SHA256=4d94be4db29b4fb939af054560b8cbfc6de5af1781c2acb154ca34a793ba57f3
 # The units, uupd-manual.service, the polkit rule and /etc/uupd/config.json
 # are Dakota's (elements/bluefin/uupd.bst), installed by the factory's
 # dakota-config-uupd package; only the binary is downloaded here.

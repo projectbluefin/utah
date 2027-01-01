@@ -1,7 +1,7 @@
 ---
 name: kernel-cache
 description: The kernel cache image, its content-hash tag, and unpack-or-compile
-  behavior. Use when touching install-fedora-kernel.sh, kernel-patches, install-ogc-kernel.sh,
+  behavior. Use when touching the base kernel or its btrfs fs-verity fix, install-ogc-kernel.sh,
   install-nvidia.sh, Containerfile.kernel, flavored builds, or Secure Boot status.
 ---
 

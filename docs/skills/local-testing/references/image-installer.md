@@ -47,7 +47,7 @@ The live entry carries `utah.live.installer=gnome-setup` (set by
 |---|---|
 | Varlink sockets on the standard paths, live + gnome-setup only; sysinstall with the kernel and boot loader steps off (the copied ESP carries shim and GRUB) | `src/usr/lib/systemd/system/utah-{sysinstall,cryptenroll}.socket`, `@.service` |
 | repart.d written at boot: every medium partition but BIOS boot by PARTUUID with `CopyBlocks=`, root into LUKS2 (`key-file+tpm2`, `TPM2PCRs=7` with a TPM 2.0, else `key-file`); gnome-setup's definitions dir links to it. `repart-unencrypted.d` next to it: the same partitions, the root without `Encrypt=`/`TPM2PCRs=` | `src/usr/libexec/utah-live-definitions` |
-| The post-copy fixups, started by gnome-setup after sysinstall (`[page:installer] post-install-unit=`) and before its recovery key page wipes the empty passphrase. A plain btrfs root (no `crypto_LUKS` partition) gets the same fixups minus the LUKS unlock, crypttab and `rd.luks.*` kargs | `src/usr/libexec/utah-sysinstall-post`, `utah-sysinstall-post@.service` |
+| The post-copy fixups, started by gnome-setup after sysinstall (`[page:installer] post-install-unit=`) and before its recovery key page wipes the empty passphrase. For encrypted installs the first run stages the entire EFI tree. After recovery enrollment, gnome-setup runs the unit again to verify the slots and reject a blank password before restoring the tree and creating the firmware entry. A plain btrfs root (no `crypto_LUKS` partition) publishes boot files in one run and gets the same fixups minus the LUKS unlock, crypttab and `rd.luks.*` kargs | `src/usr/libexec/utah-sysinstall-post`, `utah-sysinstall-post@.service` |
 | Pages (language, keyboard, try-or-install, disk with the "Encrypt Disk" switch, disk passphrase without a TPM, recovery key, done), the unencrypted definitions (`[page:installer] unencrypted-definitions=`), live user's polkit grants | `src/usr/share/utah/gnome-setup/pages.conf`, `src/usr/share/polkit-1/rules.d/50-utah-live-gnome-setup.rules` |
 
 The recorded encryption policy and the limits of the merged CI evidence
@@ -209,19 +209,19 @@ medium build writes from the host needs the same treatment.
 
 Since 7.2, btrfs reads data through large folios, and without mainline
 `254e15591ee4` fs-verity then reports intact files as corrupt
-(`docs/skills/kernel-cache.md`, "The patched Fedora kernel"). A composefs root
+(`docs/skills/kernel-cache.md`, "The Fedora kernel"). A composefs root
 is nothing but fs-verity objects, so `UTAH_RAW_BACKEND=auto` (the default,
 and what scheduled and PR runs use) asks `scripts/kernel_verity.py`, run in
 the image against its own kernel and rpm database, before `bootc install`.
-The kernel counts as fixed if its release carries Utah's patch marker
-(`.utah1`: main and nvidia), its package changelog names the fix, it is 7.3.8
-or newer (7.4-rc1 excepted; the gaming flavors' OGC 7.3.9), or it is older
-than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL` (btrfs there only uses large data
-folios under that option). A fixed kernel gets composefs, any
+The kernel counts as fixed if its package changelog names the fix (Fedora's
+7.3.6 and later: main and nvidia), its release carries the former rebuild's
+marker (`.utah1`), it is 7.3.8 or newer (7.4-rc1 excepted; the gaming flavors'
+OGC 7.3.9), or it is older than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL` (btrfs
+there only uses large data folios under that option). A fixed kernel gets composefs, any
 other kernel ostree; `composefs` forced on an unfixed kernel fails the build.
 The decision is in `raw-evidence/backend.json`, `results.json` (`backend`)
-and the job summary. This keeps composefs safe on `auto` when Utah moves to
-Fedora's signed kernel (#1379), which lacks the fix today. Post-Testing E2E's
+and the job summary. This keeps composefs safe on `auto` if a later base
+kernel lacks the fix. Post-Testing E2E's
 `gnome-setup` caller passes `backend: composefs` explicitly because
 `composefs_lifecycle` is a blocking gate in `.github/green-criteria.yml`
 (#2270), so an unfixed kernel fails promotion rather than passing the composefs

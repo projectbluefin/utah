@@ -62,6 +62,9 @@ post-build verification workflows, not the complete workflow inventory:
   job runs the shared download-pinning gate in fail mode, including on merge
   groups and dispatches. Its documented substring exceptions live in
   `.github/pinned-fetches-allowlist.txt`; review them when their fetches change.
+  The `zizmor` job (`Audit GitHub Actions`) fails on a workflow-safety finding
+  of medium severity and confidence or higher. Accept one only with an inline
+  `# zizmor: ignore[rule]` and a comment that says why.
   The contract checkout fetches extension submodules in a separate
   five-attempt, serialized retry step because external hosts can transiently
   return 5xx responses. CI passes `--force` so an interrupted clone that left an
@@ -100,7 +103,7 @@ post-build verification workflows, not the complete workflow inventory:
   opens issues for every event other than `pull_request`, so it must never
   run on a queue ref. This workflow reports the same name from a matrix of
   `just build-ghcr utah testing <flavor>` over `scripts/flavors.py list-main`,
-  the local path `review_vm` uses, with `REGISTRY_CACHE_WRITE=0` and a token
+  the local path `review_vm` uses, with a token
   limited to `contents: read` and `packages: read`. It is a separate file
   because a skipped job of the same name in `build.yml` would report a second
   `build_main / Check all testing builds successful` on every pull request.
@@ -190,10 +193,10 @@ post-build verification workflows, not the complete workflow inventory:
 - `.github/workflows/execute-release.yml` -- promotion pushes to `main`,
   manual dispatch and a daily 06:00 UTC check retag `:stable`. The daily run
   releases whenever `:testing` points at a different digest than `:stable` (or
-  `:stable` is missing) that has not been rolled back since the last release,
-  with no minimum age. A skip posts a `::notice` explaining why.
-  `scripts/release-trigger.py` dates the last release by the retag step of
-  past runs, for the rollback check
+  `:stable` is missing) unless a rollback has paused releases. There is no minimum age.
+  A skip posts a `::notice` explaining why.
+  `scripts/release-trigger.py` checks for a successful manual retag after
+  the latest rollback
   ([release-cadence](ci-workflows/references/release-cadence.md)). Its
   `e2e-evidence` job gates every release on
   the E2E evidence recorded for the exact digests `:testing` points at, not on
@@ -207,9 +210,11 @@ post-build verification workflows, not the complete workflow inventory:
   override. Registry updates are not atomic: a failed copy can leave a partial
   set. The audit prerelease is published before any copy, so it records intent,
   not success; inspect the linked run and current digests before retrying.
-  While `:testing` still points at a rolled-back digest, that audit holds the
-  daily release, even if no copy succeeded. Manual dispatch and promotion
-  releases override the hold. Tests live in
+  Publishing the audit pauses the daily check and promotion pushes across
+  all flavors, even if no copy succeeded. The rollback attempts the copies
+  before opening or updating the issue, even if a copy fails. Run
+  `execute-release.yml` by hand
+  on `main` to resume. A successful manual retag closes the issue. Tests live in
   `tests/test_rollback_stable.py` and `tests/test_release_trigger.py`.
 - `.github/workflows/graduation-check.yml` -- weekly and manual
   measurement of advisory gates. `scripts/graduation-check.py` grades only
@@ -224,8 +229,13 @@ post-build verification workflows, not the complete workflow inventory:
   `composefs_lifecycle` graduated to blocking in #2267 through the
   `gnome-setup` caller of `image-installer.yml`'s `e2e` job; `gnome-setup`
   passes `backend: composefs` explicitly (#2270) so a kernel without the btrfs
-  fs-verity fix fails the gate rather than silently falling back to `ostree`,
-  while the graduation check still measures that workflow's own runs.
+  fs-verity fix fails the gate rather than silently falling back to `ostree`.
+  When a gate declares `with:` inputs on a reusable workflow, both
+  `scripts/graduation-check.py` and `scripts/detect-dead-gates.py` resolve
+  matching caller workflows and jobs via `scripts/green_gate_callers.py` and
+  grade only the `<caller> / <job>` legs from callers whose effective `with:`
+  inputs satisfy the gate, returning no runs instead of counting standalone
+  runs of the reusable workflow when no caller matches (#2278).
 - `.github/workflows/prow.yml` -- slash commands on issues and pull requests,
   roster authorization via `projectbluefin/.project/.github/workflows/prow-authorize.yml`,
   issue transfers via `prow-transfer.yml`, and label syncing via
@@ -333,6 +343,12 @@ promotion and the `:stable` rollback, each copying an already-signed digest
 artifact is not a signature -- whoever can
 replace the artifact replaces the checksum -- which is how the weekly installer
 medium shipped unsigned until #1726.
+
+The same script checks inputs (#2541): a job that signs must run `cosign verify`,
+`gh attestation verify` or `verify-image-provenance.sh` before it first pulls
+from a registry (`podman pull`, `docker pull`, `oras pull`, `skopeo copy`,
+`--cache-from`). It reads command order only, not which reference was verified,
+so keep a per-workflow test for that (`tests/test_image_installer.py`).
 
 Python packages installed by CI must use exact `==` versions, directly or
 through a pinned requirements file. `just check` enforces this for workflow

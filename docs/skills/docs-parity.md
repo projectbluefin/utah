@@ -49,7 +49,8 @@ Everything that is **true of the source repository right now**:
   `:testing` consumer tag after `post-testing-e2e` validates a digest, and the
   rolling `:stable` tag that `execute-release.yml` releases behind the release
   gate, re-released by a daily check whenever `:testing` has moved on (kept as the
-  interface by the #336 ruling).
+  interface by the #336 ruling). A rollback pauses automatic releases until a
+  maintainer releases by hand.
 - The concise Known gaps list (Secure Boot and live-media boot paths, bootc
   update timers, ESP maintenance via `bootctl`, hardware/codec/driver
   validation, CUDA exclusion, incomplete Dakota parity) — one bullet per gap;

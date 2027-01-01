@@ -118,8 +118,8 @@ class TheQueueCannotPublishTests(unittest.TestCase):
     def test_build_runs_read_only_checks_on_merge_group(self):
         jobs = BUILD["jobs"]
         self.assertEqual({name for name in jobs if runs_on_merge_group(jobs, name)},
-                         {"contract", "pinned_fetches"})
-        for name in ("contract", "pinned_fetches"):
+                         {"contract", "pinned_fetches", "zizmor"})
+        for name in ("contract", "pinned_fetches", "zizmor"):
             self.assertEqual(write_scopes(jobs[name]["permissions"]), set())
         for name in ("kernel_cache", "build_main", "build_kernel"):
             with self.subTest(job=name):
@@ -149,15 +149,11 @@ class TheQueueCannotPublishTests(unittest.TestCase):
         self.assertEqual(build["env"]["ENABLE_SSHD"], "0")
         self.assertNotIn("secrets.", text)
 
-    def test_the_local_recipe_writes_the_layer_cache_only_when_asked(self):
-        # The queue relies on REGISTRY_CACHE_WRITE=0; the read-only token is
-        # the second line of defence if this recipe ever changed.
+    def test_the_local_recipe_writes_nothing_to_the_registry(self):
+        # The queue relies on the recipe publishing nothing; the read-only
+        # token is the second line of defence if this recipe ever changed.
         recipe = (ROOT / "Justfile").read_text().split("\nbuild-ghcr ", 1)[1].split("\n\n# ", 1)[0]
-        self.assertIn('if [ "${REGISTRY_CACHE_WRITE:-0}" = "1" ]; then', recipe)
-        self.assertEqual(recipe.count("layer_cache_args+=(--cache-to"), 1)
-        self.assertRegex(recipe, r'if \[ "\$\{REGISTRY_CACHE_WRITE:-0\}" = "1" \]; then\n\s*'
-                                 r'layer_cache_args\+=\(--cache-to')
-        self.assertNotRegex(recipe, r"podman push|cosign sign|skopeo copy")
+        self.assertNotRegex(recipe, r"podman push|cosign sign|skopeo copy|\+=\(--cache-to")
 
 
 if __name__ == "__main__":

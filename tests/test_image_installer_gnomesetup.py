@@ -322,6 +322,34 @@ class LiveSessionDiagnosticsTests(unittest.TestCase):
         self.assertIn("xdg-desktop-portal.service", message)
         self.assertIn("portal", message)
 
+    def test_a_stalled_wait_raises_the_retryable_stall(self):
+        harness = object.__new__(raw_e2e.Harness)
+        harness.snapshot = lambda *args: []
+        harness.record_wait_failure = lambda *args: None
+        with self.assertRaises(raw_e2e.LiveSessionStall) as ctx:
+            harness.wait_for(None, "app", lambda nodes: False, "page", 60, stall=lambda: "wedged")
+        self.assertIn("wedged", str(ctx.exception))
+        self.assertIsInstance(ctx.exception, raw_e2e.Fail)
+
+    def test_restarting_the_live_session_keeps_the_failed_attempts_evidence(self):
+        import tempfile
+        from pathlib import Path
+        harness = object.__new__(raw_e2e.Harness)
+        with tempfile.TemporaryDirectory() as tmp:
+            harness.evidence = Path(tmp)
+            (harness.evidence / "live-session-failure.txt").write_text("x")
+            harness.vm = None
+            harness.swtpm = None
+            harness.results = raw_e2e.Results("gui")
+            harness.results.current = "install"
+            harness.portal_failed_at = 5.0
+            harness.restart_live(1)
+            self.assertTrue((harness.evidence / "attempt-1" / "live-session-failure.txt").is_file())
+            self.assertFalse((harness.evidence / "live-session-failure.txt").exists())
+            self.assertIsNone(harness.results.current)
+            self.assertIsNone(harness.portal_failed_at)
+            self.assertEqual(harness.results.live_retries[0]["attempt"], 1)
+
     def test_a_healthy_portal_never_stalls_the_wait(self):
         harness = object.__new__(raw_e2e.Harness)
         harness.portal_failed_at = None
@@ -339,6 +367,48 @@ class LiveSessionDiagnosticsTests(unittest.TestCase):
         source = (RAW / "raw_e2e.py").read_text()
         self.assertIn("lambda: self.live_session_diagnose(runner, label)", source)
         self.assertIn("stall=self.live_session_stall", source)
+
+
+class SwitchToCandidateTests(unittest.TestCase):
+    """Only the registry's passing "blob unknown" is worth another `bootc switch`."""
+
+    # evidence/bootc-switch.log of run 52988485456
+    BLOB_UNKNOWN = "error: Switching: failed to invoke method GetBlob: fetching blob: blob unknown\n"
+
+    def switch(self, outputs):
+        """Run the step with one output per `bootc switch`; "" stages. Returns the saved log."""
+        harness = object.__new__(raw_e2e.Harness)
+        harness.args = mock.Mock(candidate="ghcr.io/o/i@sha256:new")
+        saved = {}
+        harness.save = saved.__setitem__
+        self.switches = []
+
+        def ssh(user, command, **kwargs):
+            if command.startswith("bootc switch"):
+                self.switches.append(outputs[len(self.switches)])
+                return self.switches[-1]
+            staged = None if self.switches[-1] else {"image": {"imageDigest": "sha256:new"}}
+            return json.dumps({"status": {"staged": staged}})
+
+        harness.ssh = ssh
+        with mock.patch.object(raw_e2e.time, "sleep"):
+            harness.switch_to_candidate()
+        return saved["bootc-switch.log"]
+
+    def test_a_blob_the_registry_lost_for_a_moment_is_tried_again(self):
+        log = self.switch([self.BLOB_UNKNOWN, ""])
+        self.assertEqual(len(self.switches), 2)
+        self.assertIn("blob unknown", log)
+
+    def test_a_blob_that_stays_unknown_fails(self):
+        with self.assertRaises(raw_e2e.Fail):
+            self.switch([self.BLOB_UNKNOWN] * 4)
+        self.assertEqual(len(self.switches), 3)
+
+    def test_any_other_failure_is_final(self):
+        with self.assertRaises(raw_e2e.Fail):
+            self.switch(["error: Switching: no space left on device\n", ""])
+        self.assertEqual(len(self.switches), 1)
 
 
 class FrozenShellTests(unittest.TestCase):
@@ -620,6 +690,104 @@ class OptionalEncryptionTests(unittest.TestCase):
         steps = pages["modes"]["live-initial-setup"].split(";")
         self.assertLess(steps.index("installer"), steps.index("disk-passphrase"))
 
+    def test_boot_publication_requires_verified_enrollment(self):
+        post = self.post.read_text()
+        self.assertIn('mv "$efi/EFI" "$efi/utah-pending"', post)
+        self.assertLess(post.index('    verify_enrollment\n'), post.index('mv "$efi/utah-pending" "$efi/EFI"'))
+        self.assertLess(post.index('mv "$efi/utah-pending" "$efi/EFI"'), post.index('    publish_boot\n'))
+        patch = (RAW / "gnome-setup-boot.patch").read_text()
+        self.assertIn("publish_installed_boot().await?", patch)
+        self.assertIn("Ok(()) => self.obj().go_next()", patch)
+
+    def test_blank_password_check_only_accepts_a_wrong_password(self):
+        post = self.post.read_text()
+        probe = post.split('python3 - "$root_part" "$@" <<\'PY\'\n')[1].split("\nPY\n")[0]
+        for result in (0, 1, -1, -5):
+            with self.subTest(result=result), mock.patch("ctypes.CDLL") as library:
+                lib = library.return_value
+                lib.crypt_init.return_value = lib.crypt_load.return_value = 0
+                lib.crypt_activate_by_passphrase.return_value = result
+                with mock.patch.object(sys, "argv", ["probe", "disk"]):
+                    if result == -1:
+                        exec(probe)
+                    else:
+                        with self.assertRaises(SystemExit):
+                            exec(probe)
+                lib.crypt_activate_by_passphrase.assert_called_once_with(mock.ANY, None, -1, b"", 0, 0)
+                lib.crypt_free.assert_called_once()
+
+    def test_enrollment_gate_checks_slots_and_blank_password(self):
+        post = self.post.read_text()
+        gate = post[post.index("verify_enrollment()"):post.index("# Stage the whole EFI tree")]
+        recovery = {"type": "systemd-recovery", "keyslots": ["2"]}
+        tpm = {"type": "systemd-tpm2", "keyslots": ["1"]}
+        for tokens, slots, tpm2, blank_rejected, accepted in (
+            ([recovery, tpm], "12", 1, True, True),
+            ([recovery], "12", 0, True, True),
+            ([recovery], "12", 0, False, False),
+            ([recovery, tpm], "012", 1, True, False),
+            ([recovery], "012", 0, True, False),
+            ([recovery], "12", 1, True, False),
+            ([tpm], "12", 1, True, False),
+            ([recovery], "2", 0, True, False),
+            ([recovery, {"type": "unknown", "keyslots": ["1"]}], "12", 0, True, False),
+        ):
+            with self.subTest(tokens=tokens, slots=slots, tpm2=tpm2, blank_rejected=blank_rejected):
+                metadata = {"tokens": dict(enumerate(tokens)), "keyslots": dict.fromkeys(slots)}
+                script = f"""
+                set -euo pipefail
+                root_part=test
+                target=test
+                tpm2={tpm2}
+                luks=1
+                esp=test
+                efi=$PWD
+                receipt=prepared
+                echo "root esp $tpm2" > "$receipt"
+                mkdir utah-pending
+                cryptsetup() {{ if [[ $1 == luksUUID ]]; then echo root; else cat; fi; }}
+                blkid() {{ echo esp; }}
+                mount() {{ :; }}
+                umount() {{ :; }}
+                log() {{ :; }}
+                empty_passphrase() {{ {"true" if blank_rejected else "false"}; }}
+                {gate}
+                """
+                with tempfile.TemporaryDirectory() as tmp:
+                    result = subprocess.run(["bash", "-c", script], input=json.dumps(metadata),
+                                            cwd=tmp, text=True, capture_output=True)
+                    self.assertEqual(result.returncode == 0, accepted, result.stderr)
+                    self.assertEqual((Path(tmp) / "EFI").exists(), accepted)
+                    self.assertEqual((Path(tmp) / "utah-pending").exists(), not accepted)
+
+    def test_a_leftover_receipt_does_not_block_a_reinstall(self):
+        post = self.post.read_text()
+        gate = post[post.index("verify_enrollment()"):post.index("# Stage the whole EFI tree")]
+        for luks, root, esp in ((1, "new", "esp"), (1, "root", "new"), (0, "root", "esp")):
+            with self.subTest(luks=luks, root=root, esp=esp):
+                script = f"""
+                set -euo pipefail
+                root_part=test
+                target=test
+                luks={luks}
+                esp=test
+                efi=$PWD
+                receipt=prepared
+                echo "root esp 0" > "$receipt"
+                mkdir utah-pending
+                cryptsetup() {{ echo {root}; }}
+                blkid() {{ echo {esp}; }}
+                mount() {{ exit 9; }}
+                log() {{ :; }}
+                {gate}
+                echo prepare
+                """
+                with tempfile.TemporaryDirectory() as tmp:
+                    result = subprocess.run(["bash", "-c", script], cwd=tmp, text=True, capture_output=True)
+                    self.assertEqual((result.returncode, result.stdout), (0, "prepare\n"), result.stderr)
+                    self.assertFalse((Path(tmp) / "prepared").exists())
+                    self.assertFalse((Path(tmp) / "EFI").exists())
+
     def test_post_install_takes_a_plain_btrfs_root_and_leaves_luks_settings_to_luks(self):
         lines = self.post.read_text().splitlines()
         self.assertIn('    elif [[ "${fstype}" == crypto_LUKS ]]; then root_part="${part}" luks=1', lines)
@@ -630,7 +798,7 @@ class OptionalEncryptionTests(unittest.TestCase):
             if line == 'if [[ "${luks}" == 1 ]]; then':
                 end = next(i for i in range(start, len(lines)) if lines[i] in ("fi", "else"))
                 guarded.update(range(start, end))
-        for needle in ("cryptsetup luksUUID", "crypt_activate_by_passphrase(", 'root_dev="/dev/mapper/',
+        for needle in ("empty_passphrase \"$mapper\"", 'root_dev="/dev/mapper/',
                        "rd.luks.uuid=${luks_uuid}", '>"$d/etc/crypttab"'):
             with self.subTest(needle=needle):
                 at = [i for i, line in enumerate(lines) if needle in line]

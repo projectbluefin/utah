@@ -7,9 +7,9 @@ Utah composes [Bluefin](https://projectbluefin.io) on the Fedora Hummingbird
 the structural differences. Utah is pre-alpha: it has a build, not users.
 
 It publishes `:testing` images, a monthly gnome-setup install medium, and a
-rolling `:stable` tag. **`:stable` is released without a human step** once the
-release gate passes, daily or on a promotion merge, so whatever merges to
-`main` can reach it
+rolling `:stable` tag. **`:stable` releases automatically** after the release
+gate passes, daily or on a promotion merge, so whatever merges to `main` can
+reach it. After a rollback, both paths pause until a maintainer releases by hand
 ([release cadence](docs/skills/ci-workflows/references/release-cadence.md)).
 
 [`docs/SKILL.md`](docs/SKILL.md) maps each task to the page that covers it.
@@ -77,9 +77,9 @@ Build:
 - `config/flavors.json` is the only list of flavors. Workflows and recipes read
   it through `scripts/flavors.py`. To retire a flavor, move it under `retired`
   with the reason.
-- Every flavor builds on the kernel cache image, `main` included. The patched
-  Fedora kernel in it is temporary and due for removal
-  ([kernel cache](docs/skills/kernel-cache.md)).
+- Every flavor builds on the kernel cache image, `main` included: it carries the
+  base kernel's `kernel-devel`. The kernel itself is the base image's
+  Fedora-signed one ([kernel cache](docs/skills/kernel-cache.md)).
 - Build-time scripts install as `/usr/local/libexec/utah-*`. Helpers needed at
   runtime go in `/usr/libexec/`, because cleanup removes `/var/usrlocal`, which
   `/usr/local` points to.

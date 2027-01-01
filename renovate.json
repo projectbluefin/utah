@@ -59,6 +59,16 @@
       "datasourceTemplate": "git-tags",
       "extractVersionTemplate": "^(?<version>v\\d+\\.\\d+(?:\\.\\d+)?-ogc\\d+)$",
       "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?-ogc(?<build>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Track pinned tool versions in workflow env vars annotated with a '# renovate:' comment",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+)\\r?\\n\\s+\\w+: \"(?<currentValue>[^\"]+)\""
+      ]
     }
   ],
   "packageRules": [
@@ -146,6 +156,17 @@
         ".github/workflows/prow.yml",
         ".github/workflows/candidate-common.yml",
         ".github/workflows/pages.yml"
+      ],
+      "additionalBranchPrefix": "human-merge-paths-",
+      "automerge": false
+    },
+    {
+      "description": "Update JUST_VERSION across build.yml, candidate-common.yml, image-baselines.yml and merge-queue.yml in one Renovate PR so they never drift onto different versions (#2539). Three of those four workflows are human-merge paths above, which otherwise splits merge-queue.yml onto its own branch; apply the same human-merge-paths- branch prefix and keep Renovate automerge off for all four.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "casey/just"
       ],
       "additionalBranchPrefix": "human-merge-paths-",
       "automerge": false

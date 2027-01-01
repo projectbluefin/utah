@@ -1,0 +1,52 @@
+diff --git a/src/interfaces/mod.rs b/src/interfaces/mod.rs
+index 117f9c4..70c8634 100644
+--- a/src/interfaces/mod.rs
++++ b/src/interfaces/mod.rs
+@@ -12,3 +12,4 @@ pub use shutdown::Shutdown;
+ pub use sysinstall::{
+-    encrypt_disk, encryption_optional, installed_node, luks_partition, set_encrypt_disk,
++    encrypt_disk, encryption_optional, installed_node, luks_partition, publish_installed_boot,
++    set_encrypt_disk,
+     set_post_install_unit, set_sysinstall_socket, set_unencrypted_definitions, SysInstall,
+diff --git a/src/interfaces/sysinstall.rs b/src/interfaces/sysinstall.rs
+index 6b945c7..f08c3bb 100644
+--- a/src/interfaces/sysinstall.rs
++++ b/src/interfaces/sysinstall.rs
+@@ -53,2 +53,15 @@ pub fn installed_node() -> Option<String> {
+ }
++/// Utah stages the boot files on the first run. Publish them only after enrollment.
++pub async fn publish_installed_boot() -> anyhow::Result<()> {
++    if crate::is_demo() {
++        return Ok(());
++    }
++    let disk = installed_node().ok_or_else(|| anyhow!("No installed disk"))?;
++    let unit = POST_INSTALL_UNIT
++        .get()
++        .and_then(Option::as_deref)
++        .ok_or_else(|| anyhow!("No post-install unit"))?;
++    let instance = super::systemd_manager::template_instance(unit, &disk)?;
++    super::systemd_manager::start_unit_and_wait(&instance).await
++}
+
+diff --git a/src/page/recovery_key/mod.rs b/src/page/recovery_key/mod.rs
+index d9fd0e9..081e946 100644
+--- a/src/page/recovery_key/mod.rs
++++ b/src/page/recovery_key/mod.rs
+@@ -223,8 +223,14 @@ mod imp {
+             let interface = self.interface.get().unwrap();
+-            match interface.enroll_recovery_key(&node, recovery_key).await {
++            let result: anyhow::Result<()> = async {
++                interface.enroll_recovery_key(&node, recovery_key).await?;
++                crate::interfaces::publish_installed_boot().await?;
++                Ok(())
++            }
++            .await;
++            match result {
+                 Ok(()) => self.obj().go_next(),
+                 Err(error) => {
+-                    warn!("Unable to enroll recovery key via systemd-cryptenroll: {error}");
++                    warn!("Unable to finish encrypted installation: {error}");
+                     self.show_error(&gettext(
+-                        "The recovery key could not be set up. Keep your backup and do not restart yet.",
++                        "The encrypted installation could not be completed. Keep your backup and do not restart yet.",
+                     ));

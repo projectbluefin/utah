@@ -65,7 +65,11 @@ class ReproducibilityCheckTests(unittest.TestCase):
         self.build_log = self.tmp / "builds"
         self.build_log.write_text("")
         self.skopeo = self.tmp / "skopeo"
-        self.skopeo.write_text('#!/bin/sh\nprintf \'%s\\n\' \'{"Digest":"sha256:verified-cache"}\'\n')
+        self.skopeo_log = self.tmp / "skopeo.log"
+        self.skopeo.write_text(
+            f'#!/bin/sh\necho "$*" >> {self.skopeo_log}\n'
+            'printf \'%s\\n\' \'{"Digest":"sha256:verified-cache"}\'\n'
+        )
         self.skopeo.chmod(0o755)
         self.cosign = self.tmp / "cosign"
         self.cosign.write_text('#!/bin/sh\nexit "${VERIFY_STATUS:-0}"\n')
@@ -176,7 +180,7 @@ class ReproducibilityCheckTests(unittest.TestCase):
                     self.assertIn(f"--build-arg IMAGE_NAME={expected} ", invocation)
 
     def test_every_flavor_builds_only_the_verified_immutable_cache(self):
-        # main too: its distribution kernel is the cache image's patched build.
+        # main too: it takes the base kernel's kernel-devel from the cache.
         for flavor in ("main", "nvidia"):
             with self.subTest(flavor=flavor):
                 self.build_log.write_text("")
@@ -184,6 +188,13 @@ class ReproducibilityCheckTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 for invocation in self.builds():
                     self.assertIn("BASE_IMAGE=ghcr.io/projectbluefin/utah-kernel-cache@sha256:verified-cache", invocation)
+
+    def test_cache_digest_lookup_skips_the_tag_listing(self):
+        # Without --no-tags skopeo lists every kernel cache tag, and a failed
+        # listing stops the check although the digest is available.
+        result = self.run_check(IDENTICAL, IDENTICAL, flavor="main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("inspect --no-tags docker://", self.skopeo_log.read_text())
 
     def test_invalid_cache_signature_prevents_both_builds(self):
         result = self.run_check(IDENTICAL, IDENTICAL, flavor="gaming", verify_status=1)

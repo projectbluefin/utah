@@ -268,6 +268,11 @@ PORTAL_GRACE = 90
 # counts as frozen, and how gdbus words one unanswered call.
 SHELL_GRACE = 120
 DBUS_TIMEOUT = "Timeout was reached"
+# A wedged live session is a deadlock inside GNOME Shell (run 52662735401: its
+# main thread and the dconf worker thread wait on each other, so the portal
+# times out and gnome-setup never opens). A fresh boot of the same medium
+# does not hit it, so the live stage is attempted this many times.
+LIVE_ATTEMPTS = 2
 
 
 def parse_failed_units(text):
@@ -415,6 +420,7 @@ class Results:
         self.started = None
         self.error = None
         self.checks = {}
+        self.live_retries = []
 
     def begin(self, stage):
         if stage not in STAGES:
@@ -453,7 +459,8 @@ class Results:
                 "installer": self.installer, "medium": self.medium, "backend": self.backend,
                 "encryption": self.encryption,
                 "stages": stages, "boots": self.boots, "flatpaks": self.flatpaks,
-                "composefs": self.composefs, "installed_checks": self.checks, "timings": dict(timings or {})}
+                "composefs": self.composefs, "installed_checks": self.checks,
+                "live_retries": self.live_retries, "timings": dict(timings or {})}
 
 
 def flatpak_problems(baked, installed, removed=None, dropped=()):
@@ -617,8 +624,9 @@ def setup_state_script(boot_pass):
     """e2e-services.sh's verify_setup_state, run in the guest as the test user.
 
     Its ssh_target/scp_target reach the installed system from the host; here
-    they run locally. TEST_PASSWORD feeds its `sudo -S`."""
-    return (f"ROOT={GUEST_SCRIPTS} TEST_USER={USER} TEST_PASSWORD={PASSWORD}; "
+    they run locally. TEST_PASSWORD feeds its `sudo -S`. fail inside $(...) ends
+    only that subshell, so without set -e an unreadable contract would pass."""
+    return (f"set -e; ROOT={GUEST_SCRIPTS} TEST_USER={USER} TEST_PASSWORD={PASSWORD}; "
             'ssh_target() { bash -c "$1"; }; scp_target() { cp "$1" "${2#*:}"; }; '
             'fail() { echo "FAIL: $*" >&2; exit 1; }; '
             f"source {GUEST_SCRIPTS}/e2e-services.sh; verify_setup_state {shlex.quote(boot_pass)}")
@@ -626,6 +634,10 @@ def setup_state_script(boot_pass):
 
 class Fail(Exception):
     pass
+
+
+class LiveSessionStall(Fail):
+    """The live session cannot draw the installer's window: a boot to retry, not an image to blame."""
 
 
 def accel_args(kvm_writable, ci):
@@ -938,6 +950,9 @@ class Harness:
         self.mon_sock = str(self.work / f"{name}-monitor.sock")
         self.qmp_sock = str(self.work / f"{name}-qmp.sock")
         self.serial = self.work / f"{name}-serial.log"
+        # A killed VM leaves its sockets behind; a reboot must not mistake them for its own.
+        for stale in (self.mon_sock, self.qmp_sock):
+            Path(stale).unlink(missing_ok=True)
         self.ssh_port = ssh_port
         cmd = ["qemu-system-x86_64", "-name", name, "-machine", "q35", "-m", str(self.args.ram),
                "-smp", str(self.args.cpus),
@@ -1324,7 +1339,7 @@ class Harness:
                 message = stall()
                 if message:
                     self.record_wait_failure(what, nodes)
-                    raise Fail(message)
+                    raise LiveSessionStall(message)
             if now >= end:
                 break
             time.sleep(2)
@@ -1630,6 +1645,24 @@ class Harness:
             raise
         self.after_install()
 
+    def restart_live(self, attempt, reason=""):
+        """Stop the stalled live VM and keep its evidence under attempt-N/ for the next boot."""
+        if self.vm is not None and self.vm.poll() is None:
+            self.collect_journal(f"attempt-{attempt}")
+        self.stop_vm()
+        kept = self.evidence / f"attempt-{attempt}"
+        kept.mkdir(exist_ok=True)
+        for f in list(self.evidence.iterdir()):
+            if f.is_file():
+                f.rename(kept / f.name)
+        # The next boot truncates the serial and QEMU logs; keep this boot's.
+        for log_file in (getattr(self, "serial", None), getattr(self, "work", None) and self.work / "live-qemu.log"):
+            if log_file is not None and Path(log_file).is_file():
+                shutil.copy(log_file, kept / Path(log_file).name)
+        self.results.live_retries.append({"attempt": attempt, "reason": str(reason), "evidence": kept.name})
+        self.results.current = None
+        self.portal_failed_at = None
+
     def setup_diagnose(self, runner, label):
         """Best effort: never replace the original failure with a diagnostic error."""
         for collect in (
@@ -1901,7 +1934,7 @@ class Harness:
         passphrase = "" if self.tpm else f"sudo NEWPASSWORD={PIN} {cryptenroll} --unlock-key-file=/dev/null --password \"$dev\" && "
         enroll = (f" && dev=$(lsblk -rnpo NAME,FSTYPE {self.target_disk} | awk '$2 == \"crypto_LUKS\" {{print $1}}') && "
                   f"empty=$(sudo {cryptenroll} \"$dev\" | awk '$2 == \"password\" {{print $1}}') && {passphrase}"
-                  f"sudo {cryptenroll} --unlock-key-file=/dev/null --recovery-key --wipe-slot=\"$empty\" \"$dev\" 2>&1")
+                  f"sudo {cryptenroll} --unlock-key-file=/dev/null --recovery-key --wipe-slot=\"$empty\" \"$dev\" 2>&1 && sudo systemctl start {unit}")
         out = self.ssh("liveuser", f"sudo varlinkctl call --more /run/systemd/io.systemd.SysInstall io.systemd.SysInstall.Run "
                        f"{shlex.quote(call)} && sudo systemctl start {unit}" + (enroll if self.encrypt else ""),
                        password="live", timeout=3600, check=False)
@@ -2452,6 +2485,27 @@ class Harness:
         self.stop_vm(lambda: self.ssh("root", "systemctl poweroff --no-block", check=False))
         self.start_vm(name, self.installed_drives, self.vars_installed, self.args.ssh_port + 1, tpm=tpm)
 
+    def switch_to_candidate(self, attempts=3, delay=30):
+        """`bootc switch` to the candidate; it must stage a deployment.
+
+        GHCR now and then answers "blob unknown" for a blob it served minutes
+        before, so that answer alone is retried. Any other failure is final.
+        """
+        output = ""
+        for attempt in range(1, attempts + 1):
+            out = self.ssh("root", f"bootc switch {shlex.quote(self.args.candidate)} 2>&1", timeout=3600, check=False)
+            output += out
+            self.save("bootc-switch.log", output)
+            staged = (json.loads(self.ssh("root", "bootc status --json"))["status"].get("staged") or {})
+            staged_digest = (staged.get("image") or {}).get("imageDigest")
+            log(f"  staged: {staged_digest}")
+            if staged_digest:
+                return
+            if "blob unknown" not in out or attempt == attempts:
+                raise Fail("bootc switch staged nothing (evidence/bootc-switch.log)")
+            log(f"  the registry answered 'blob unknown' (attempt {attempt} of {attempts}); trying again in {delay} s")
+            time.sleep(delay)
+
     def installed(self):
         log("=== Stage 3: first boot of the installed disk ===")
         self.results.begin("first boot unlock")
@@ -2477,14 +2531,8 @@ class Harness:
         log("=== Stage 4: bootc switch to the candidate digest ===")
         self.results.begin("bootc switch")
         start = time.time()
-        out = self.ssh("root", f"bootc switch {shlex.quote(self.args.candidate)} 2>&1", timeout=3600, check=False)
-        self.save("bootc-switch.log", out)
+        self.switch_to_candidate()
         self.timings["bootc-switch-seconds"] = int(time.time() - start)
-        staged = (json.loads(self.ssh("root", "bootc status --json"))["status"].get("staged") or {})
-        staged_digest = (staged.get("image") or {}).get("imageDigest")
-        log(f"  staged: {staged_digest}")
-        if not staged_digest:
-            raise Fail("bootc switch staged nothing (evidence/bootc-switch.log)")
         # Encrypted, without the TPM: the recovery key gnome-setup showed (the second key when there is no TPM).
         self.restart_installed("installed-switch", tpm=False)
         unlock, label = plan["after bootc switch"]
@@ -2685,11 +2733,19 @@ def main():
         ap.error("--iso and --boot-as go together")
     h = Harness(args)
     try:
-        h.live()
-        if args.install == "gui":
-            h.gnome_setup_install()
-        else:
-            h.gnome_setup_script_install()
+        for attempt in range(1, LIVE_ATTEMPTS + 1):
+            h.live()
+            try:
+                if args.install == "gui":
+                    h.gnome_setup_install()
+                else:
+                    h.gnome_setup_script_install()
+                break
+            except LiveSessionStall as stall:
+                if attempt == LIVE_ATTEMPTS:
+                    raise
+                log(f"live session stalled (attempt {attempt} of {LIVE_ATTEMPTS}), booting it again: {stall}")
+                h.restart_live(attempt, stall)
         h.installed()
         h.results.finish()
         log("PASS: all stages")

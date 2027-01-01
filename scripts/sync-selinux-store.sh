@@ -20,6 +20,11 @@
 # Replace the store's priority-100 modules with the packaged ones and rebuild.
 # Other priorities are left alone: flatpak-selinux and other packages install
 # into the store through semodule, and Utah's own modules are added later.
+#
+# A base image that already has the newest policy leaves dnf nothing to upgrade,
+# and the base ships without the package's /var/lib/selinux copy: its build
+# moved those files into the store. There is nothing to copy then, so check the
+# store against the package's own file digests instead. A mismatch still fails.
 set -euo pipefail
 
 conf=/etc/selinux/semanage.conf
@@ -29,13 +34,22 @@ store_root=$(sed -n 's/^[[:space:]]*store-root[[:space:]]*=[[:space:]]*//p' "$co
 store_root=${store_root:-/var/lib/selinux}
 store="${store_root%/}/targeted/active/modules/100"
 
-if [[ ! -d "$packaged" ]]; then
-    echo "ERROR: ${packaged} is missing; selinux-policy-targeted did not install its modules" >&2
-    exit 1
-fi
 if [[ ! -d "$store" ]]; then
     echo "ERROR: ${store} is missing; ${conf} names a store with no targeted policy" >&2
     exit 1
+fi
+if [[ ! -d "$packaged" ]]; then
+    # "<sha256>  <module>/<file>" for every module file the package owns.
+    digests=$(rpm -q --qf '[%{FILEDIGESTS}  %{FILENAMES}\n]' selinux-policy-targeted |
+        awk -v dir="${packaged}/" 'NF == 2 && index($2, dir) == 1 { print $1 "  " substr($2, length(dir) + 1) }')
+    if [[ -z "$digests" ]] ||
+       ! (cd "$store" && sha256sum --check --strict --quiet <<<"$digests") >&2 ||
+       ! diff <(awk '{ sub("/.*", "", $2); print $2 }' <<<"$digests" | sort -u) <(ls -1 "$store" | sort) >&2; then
+        echo "ERROR: ${packaged} is missing; selinux-policy-targeted did not install its modules, and ${store} does not hold them" >&2
+        exit 1
+    fi
+    echo "SELinux store already holds the installed selinux-policy-targeted's modules"
+    exit 0
 fi
 if [[ "$(realpath "$packaged")" == "$(realpath "$store")" ]]; then
     echo "SELinux store is ${store_root}; the packaged modules are already in it"

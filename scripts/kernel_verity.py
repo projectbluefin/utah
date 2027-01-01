@@ -8,15 +8,14 @@ composefs backend is only safe on a kernel with the fix, mainline
 254e15591ee4 ("btrfs: fix the fsverity callback where unexpected range is
 verified", first in v7.4-rc2, backported to stable in 7.3.8;
 docs/skills/kernel-cache.md). Every Utah kernel qualifies today: main and
-nvidia boot Utah's rebuild of Fedora's kernel with the patch (release marker
-`.utah1`), and the gaming flavors boot OGC 7.3.9+ (which carries the 7.3.8
-stable backport; older OGC 7.1.x predated large data folios unless
-CONFIG_BTRFS_EXPERIMENTAL was enabled). Fedora's own signed kernel (#1379)
-before 7.3.6 does not have the fix, so moving to an unfixed kernel must move
-the installers back to ostree, not break composefs installs.
+nvidia boot Fedora's own signed kernel, whose changelog names the fix from
+7.3.6 on, and the gaming flavors boot OGC 7.3.9+, which carries the 7.3.8
+stable backport (older OGC 7.1.x predated large data folios unless
+CONFIG_BTRFS_EXPERIMENTAL was enabled). A base kernel without the fix moves the
+installers back to ostree; it does not break composefs installs.
 
-A kernel counts as fixed when its release carries Utah's patch marker
-(`.utahN`), its package changelog names the fix (254e15591ee4, the linux-next
+A kernel counts as fixed when its release carries the marker of Utah's former
+rebuild (`.utahN`), its package changelog names the fix (254e15591ee4, the linux-next
 id dcf8811f63af, or the subject), its version is 7.3.8 or newer (7.4-rc1
 excepted), or it is older than 7.2 without CONFIG_BTRFS_EXPERIMENTAL.
 

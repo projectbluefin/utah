@@ -166,8 +166,28 @@ else:
                        "published_at": "2026-12-01T00:00:00Z", "html_url": "https://example.com/audit",
                        "body": (root / "notes").read_text()}
             runner = Mock(return_value=subprocess.CompletedProcess([], 0, json.dumps(release), ""))
-            match = trigger.latest_matching_rollback("projectbluefin/utah", {"first": OLD}, None, runner=runner)
-            self.assertEqual(match[1:], ("https://example.com/audit", "first"))
+            match = trigger.latest_rollback("projectbluefin/utah", runner=runner)
+            self.assertEqual(match[1:], ("https://example.com/audit",))
+
+    def test_pause_issue_is_reused_and_closed(self):
+        spec = importlib.util.spec_from_file_location("pause", ROOT / "scripts/release-pause-issue.py")
+        pause = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pause)
+        runner = Mock()
+        runner.return_value.stdout = ""
+        args = ("projectbluefin/utah", "123", "1", "bad update")
+        pause.update_issue("open", *args, runner=runner)
+        create = runner.call_args.args[0]
+        self.assertIn("POST", create)
+        self.assertIn("bad update", create[-1])
+        self.assertIn("rollback-123-1", create[-1])
+        self.assertIn("execute-release.yml", create[-1])
+        runner.return_value.stdout = "42\n"
+        pause.update_issue("open", *args, runner=runner)
+        self.assertIn("PATCH", runner.call_args.args[0])
+        self.assertIn("repos/projectbluefin/utah/issues/42", runner.call_args.args[0])
+        pause.update_issue("close", *args, runner=runner)
+        self.assertIn("state=closed", runner.call_args.args[0])
 
     def test_workflow_safety_contract(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/rollback-stable.yml").read_text())
@@ -183,6 +203,14 @@ else:
         self.assertIn("!inputs.dry_run", apply["if"])
         self.assertIn("refs/heads/main", apply["if"])
         body = "\n".join(step.get("run", "") for step in apply["steps"])
+        self.assertLess(body.index("gh release create"), body.index("skopeo copy"))
+        self.assertLess(body.index('"$now" = "$digest"'), body.index("release-pause-issue.py open"))
+        self.assertIn("always() && steps.audit.outcome == 'success'", apply["steps"][-1]["if"])
+        close = release["jobs"]["close-pause"]
+        self.assertEqual(close["needs"], "execute")
+        self.assertIn("workflow_dispatch", close["if"])
+        self.assertIn("jobs?per_page=100", close["steps"][-1]["run"])
+        self.assertIn("Promote digests to target tags", close["steps"][-1]["run"])
         self.assertIn("--preserve-digests --all", body)
         self.assertIn('${image}@${digest}', body)
         self.assertIn('--prerelease --latest=false', body)
