@@ -193,10 +193,10 @@ post-build verification workflows, not the complete workflow inventory:
 - `.github/workflows/execute-release.yml` -- promotion pushes to `main`,
   manual dispatch and a daily 06:00 UTC check retag `:stable`. The daily run
   releases whenever `:testing` points at a different digest than `:stable` (or
-  `:stable` is missing) that has not been rolled back since the last release,
-  with no minimum age. A skip posts a `::notice` explaining why.
-  `scripts/release-trigger.py` dates the last release by the retag step of
-  past runs, for the rollback check
+  `:stable` is missing), with no minimum age, unless a rollback has automatic
+  releases paused. A skip posts a `::notice` explaining why.
+  `scripts/release-trigger.py` dates releases by the retag step of past runs,
+  for the rollback pause
   ([release-cadence](ci-workflows/references/release-cadence.md)). Its
   `e2e-evidence` job gates every release on
   the E2E evidence recorded for the exact digests `:testing` points at, not on
@@ -210,9 +210,9 @@ post-build verification workflows, not the complete workflow inventory:
   override. Registry updates are not atomic: a failed copy can leave a partial
   set. The audit prerelease is published before any copy, so it records intent,
   not success; inspect the linked run and current digests before retrying.
-  While `:testing` still points at a rolled-back digest, that audit holds the
-  daily release, even if no copy succeeded. Manual dispatch and promotion
-  releases override the hold. Tests live in
+  That audit pauses the daily and promotion-push releases, even if no copy
+  succeeded, until a manual dispatch of `execute-release.yml` retags `:stable`.
+  A dry run publishes no audit, so it pauses nothing. Tests live in
   `tests/test_rollback_stable.py` and `tests/test_release_trigger.py`.
 - `.github/workflows/graduation-check.yml` -- weekly and manual
   measurement of advisory gates. `scripts/graduation-check.py` grades only

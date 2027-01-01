@@ -24,9 +24,13 @@ not a promotion says so out loud instead of leaving a bare skipped job.
 The daily schedule releases whenever :testing has moved on: the owner's rule
 is "automate all releases, don't have them wait on me", so there is no minimum
 age. A scheduled run releases when any flavor's :testing points at a digest
-its :stable does not (or has no :stable yet). It skips any candidate rolled
-back since the last execute-release retag. The e2e-evidence gate and the
+its :stable does not (or has no :stable yet). The e2e-evidence gate and the
 release gate that follow judge every release alike.
+
+A rollback pauses automatic releases (#2433). From the moment a rollback audit
+is published, neither the schedule nor a promotion push releases, whatever
+:testing points at, until a manually dispatched execute-release run retags
+:stable.
 """
 
 from __future__ import annotations
@@ -72,9 +76,9 @@ def registry_digest(ref: str, *, runner=subprocess.run) -> str | None:
 
 # When :stable last moved is the completion of the reusable release's retag
 # step in an execute-release.yml run. It does not hold a release back (there
-# is no minimum age); it decides whether a rollback audit is newer than the
-# last release, so a rolled-back digest is not re-released. Rollbacks do not
-# count as a move.
+# is no minimum age). A retag by a manual dispatch that is newer than the
+# latest rollback audit ends that rollback's pause. Rollbacks do not count as
+# a move.
 #
 # Not the image config `created`: that is SOURCE_DATE_EPOCH, the date of the
 # last build-input commit (scripts/podman-epoch-args.sh), and the retag is a
@@ -91,8 +95,8 @@ def registry_digest(ref: str, *, runner=subprocess.run) -> str | None:
 # so a successful step means all flavors moved by its completion; a partial
 # failure does not count, so the last full retag stays in force. The
 # run's conclusion is not used: a release can retag and then fail a later step.
-# How far back the run scan looks for the last retag. Only the rollback check
-# reads it; older releases are found by a wider scan when an audit needs one.
+# How far back the run scan looks for the last retag, which the scheduled
+# release reports. The rollback pause scans from the audit's date instead.
 RETAG_WINDOW = dt.timedelta(days=7)
 RELEASE_WORKFLOW = "execute-release.yml"
 # The caller job id ("execute") and the job and step names of
@@ -124,10 +128,6 @@ query($ids: [ID!]!, $job: String!) {
 """
 GRAPHQL_BATCH = 100
 ROLLBACK_TAG = re.compile(r"rollback-[0-9]+-[0-9]+")
-ROLLBACK_TABLE = "| Image | From | To | Build commit |"
-ROLLBACK_ROW = re.compile(
-    r"\| ([^| ]+) \| `(sha256:[0-9a-f]{64})` \| `sha256:[0-9a-f]{64}` \| `[0-9a-f]{40}` \|"
-)
 
 
 def _parse_time(value: str) -> dt.datetime:
@@ -156,16 +156,19 @@ def retagged_at(check_runs: list[dict]) -> dt.datetime | None:
 
 
 def last_stable_release(
-    repository: str, since: dt.datetime, *, runner=subprocess.run, exclude: str = ""
+    repository: str, since: dt.datetime, *, runner=subprocess.run, exclude: str = "",
+    event: str = "",
 ) -> tuple[dt.datetime | None, dict | None]:
     """The latest retag of :stable by an execute-release run created since `since`.
 
-    Returns (when, run), or (None, None) when no run in the window retagged.
+    `event` limits the scan to runs started that way. Returns (when, run), or
+    (None, None) when no run in the window retagged.
     """
     out = _gh([
         "--paginate",
         f"repos/{repository}/actions/workflows/{RELEASE_WORKFLOW}/runs?per_page=100"
-        f"&created=%3E%3D{since:%Y-%m-%dT%H:%M:%SZ}",
+        f"&created=%3E%3D{since:%Y-%m-%dT%H:%M:%SZ}"
+        + (f"&event={event}" if event else ""),
         "--jq", ".workflow_runs[] | {id, node_id, html_url}",
     ], runner)
     try:
@@ -197,15 +200,14 @@ def last_stable_release(
     return latest
 
 
-def latest_matching_rollback(
-    repository: str, candidates: dict[str, str | None], after: dt.datetime | None,
-    *, runner=subprocess.run,
-) -> tuple[dt.datetime, str, str] | None:
-    """Find the newest published audit that removed a candidate for its flavor."""
+def latest_rollback(
+    repository: str, *, runner=subprocess.run
+) -> tuple[dt.datetime, str] | None:
+    """(published, url) of the newest published rollback audit, if any."""
     latest = None
     try:
         out = _gh(["--paginate", f"repos/{repository}/releases?per_page=100",
-                   "--jq", ".[] | {tag_name, draft, prerelease, published_at, html_url, body}"],
+                   "--jq", ".[] | {tag_name, draft, prerelease, published_at, html_url}"],
                   runner)
         for line in out.splitlines():
             release = json.loads(line)
@@ -213,25 +215,42 @@ def latest_matching_rollback(
                     or release["draft"] or not release["prerelease"]):
                 continue
             published = _parse_time(release["published_at"])
-            if (after is not None and published <= after) or (latest and published <= latest[0]):
-                continue
-
-            # The operator's free-form reason precedes the workflow-generated table.
-            notes = release["body"].replace("\r\n", "\n")
-            _, _, section = notes.rpartition("\n## Verified digest changes\n\n")
-            table = section.partition("\n\n")[0].splitlines()
-            if table[:2] != [ROLLBACK_TABLE, "| --- | --- | --- | --- |"] or len(table) < 3:
-                raise ValueError(f"{release['tag_name']}: missing rollback digest table")
-            for row in table[2:]:
-                match = ROLLBACK_ROW.fullmatch(row)
-                if match is None:
-                    raise ValueError(f"{release['tag_name']}: invalid rollback digest row")
-                image, previous = match.groups()
-                if candidates.get(image) == previous:
-                    latest = (published, release["html_url"], image)
+            if latest is None or published > latest[0]:
+                latest = (published, release["html_url"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise ReleaseCheckError(f"cannot read rollback audits: {exc}") from exc
     return latest
+
+
+def rollback_pause(
+    repository: str, *, runner=subprocess.run, exclude: str = ""
+) -> str | None:
+    """The rollback audit that has automatic releases paused, or None.
+
+    Only a manually dispatched run that retagged :stable after the audit ends
+    the pause; scheduled and push releases do not.
+    """
+    rollback = latest_rollback(repository, runner=runner)
+    if rollback is None:
+        return None
+    published, url = rollback
+    resumed, _ = last_stable_release(
+        repository, published - RUN_SLACK, runner=runner, exclude=exclude,
+        event="workflow_dispatch",
+    )
+    return None if resumed and resumed > published else url
+
+
+def pause_notice(repository: str, *, runner=subprocess.run, exclude: str = "") -> str | None:
+    """The skip annotation when a rollback has automatic releases paused."""
+    url = rollback_pause(repository, runner=runner, exclude=exclude)
+    if url is None:
+        return None
+    return (
+        "::notice title=no stable release::Automatic releases are paused since "
+        f"rollback {url}. Only a manual dispatch releases and ends the pause: "
+        f"gh workflow run {RELEASE_WORKFLOW} -R {repository} --ref main"
+    )
 
 
 def _days(delta: dt.timedelta) -> str:
@@ -245,7 +264,7 @@ def scheduled_release(
     last_release,
     now: dt.datetime,
     *,
-    find_rollback,
+    find_pause,
 ) -> tuple[bool, list[str]]:
     """Whether the daily schedule releases: :testing has something :stable lacks.
 
@@ -253,8 +272,8 @@ def scheduled_release(
     flavor added since the last one) releases too; there is no minimum age.
     `digest` reads a tag (see registry_digest). `last_release` returns (when,
     run) for the last retag in the given window (see last_stable_release), and
-    is read only when something is new. Before releasing, find_rollback checks
-    all changed candidates against rollback audits newer than that retag.
+    is read only when something is new. Before that, find_pause returns the
+    notice to skip with when a rollback has releases paused.
     """
     if not variants:
         raise ReleaseCheckError("no release variants")
@@ -277,24 +296,12 @@ def scheduled_release(
             "No :stable tag was moved."
         ]
 
-    new = f":testing has new digests for {', '.join(changed)}"
-    since = now - RETAG_WINDOW - RUN_SLACK
-    when, run = last_release(since)
+    paused = find_pause()
+    if paused:
+        return False, [paused]
 
-    rollback = find_rollback(changed, when)
-    if rollback:
-        published, url, image = rollback
-        # A matching audit can outlive the retag scan. Check for an intervening
-        # retag before applying an old rollback to today's candidate.
-        latest_retag = when
-        if when is None and published - RUN_SLACK < since:
-            latest_retag, _ = last_release(published - RUN_SLACK)
-        if latest_retag is None or published > latest_retag:
-            return False, [
-                "::notice title=no stable release::Scheduled release skipped: "
-                f"{image}:testing still points at the digest removed by rollback {url}. "
-                "A manual dispatch overrides this rollback check."
-            ]
+    new = f":testing has new digests for {', '.join(changed)}"
+    when, run = last_release(now - RETAG_WINDOW - RUN_SLACK)
 
     if missing:
         return True, [
@@ -408,8 +415,8 @@ def main(
     parser.add_argument("--message", default=os.environ.get("MESSAGE", ""))
     parser.add_argument("--sha", default=os.environ.get("SHA", ""))
     parser.add_argument("--repository", default=os.environ.get("REPOSITORY", ""))
-    # Read by scheduled runs only: the flavors to check, where their tags live,
-    # and this run's id (it cannot have retagged yet, so its jobs are not read).
+    # The flavors to check and where their tags live are read by scheduled runs
+    # only. This run cannot have retagged yet, so its jobs are not read.
     parser.add_argument("--registry", default=os.environ.get("REGISTRY", ""))
     parser.add_argument("--variants", default=os.environ.get("VARIANTS", ""))
     parser.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", ""))
@@ -428,8 +435,8 @@ def main(
                     args.repository, since, runner=runner, exclude=args.run_id,
                 ),
                 now,
-                find_rollback=lambda candidates, after: latest_matching_rollback(
-                    args.repository, candidates, after, runner=runner,
+                find_pause=lambda: pause_notice(
+                    args.repository, runner=runner, exclude=args.run_id,
                 ),
             )
         except (ReleaseCheckError, ValueError, KeyError, TypeError) as exc:
@@ -445,6 +452,16 @@ def main(
             if args.sha and args.repository:
                 head_refs = pull_request_head_refs(args.sha, args.repository, runner=runner)
         is_promotion, annotations = decide(args.event, args.message, head_refs)
+        if is_promotion and args.event != "workflow_dispatch":
+            try:
+                if not args.repository:
+                    raise ReleaseCheckError("a promotion push needs --repository")
+                paused = pause_notice(args.repository, runner=runner, exclude=args.run_id)
+            except ReleaseCheckError as exc:
+                print(f"::error title=release pause check failed::{exc}")
+                return 1
+            if paused:
+                is_promotion, annotations = False, [paused]
 
     for annotation in annotations:
         print(annotation)

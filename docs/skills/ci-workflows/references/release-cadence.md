@@ -39,20 +39,26 @@ The cadence is RFC'd in #336. What runs today:
   `execute-release.yml` checks daily at 06:00 UTC, after the nightly cycle
   (22:20 sync, the testing build it dispatches, then `post-testing-e2e`,
   usually done by about 02:30). It also runs on a manual dispatch, which
-  always releases, and still recognises a promotion push to `main`. A scheduled run has no head commit, so
+  always releases, and still recognises a promotion push to `main`, unless a
+  rollback has releases paused (below). A scheduled run has no head commit, so
   `scripts/release-trigger.py` decides it from the registry and the release
   history instead: for every flavor of `scripts/flavors.py releases` it reads
   the `:stable` and `:testing` digests (`skopeo inspect --no-tags`; without
   `--no-tags` skopeo lists every tag, over half a minute per image). A flavor
   with no `:stable` (a first release, or a new flavor) releases. If
   `:testing` equals `:stable` everywhere, nothing is new and nothing is
-  released. Otherwise it releases, however recently `:stable` moved. Before
-  any scheduled release, the check reads
-  published rollback audits and skips the release when one records a current
-  `:testing` digest as rolled back for its flavor since the last retag. An
-  unreadable audit history fails the check. Each skip has a `::notice`.
+  released. Otherwise it releases, however recently `:stable` moved.
+  A rollback pauses automatic releases (#2433). Before a scheduled or
+  promotion-push release, the check reads published rollback audits, and skips
+  if no manually dispatched run has retagged `:stable` since the newest one.
+  The digest in `:testing` does not matter: the nightly build gives the same
+  faulty commit a new one. To resume, land the fix, then run
+  `gh workflow run execute-release.yml -R projectbluefin/utah --ref main`,
+  which releases whatever passes the gates below. Re-running an old run from
+  before the rollback may not be counted; start a new one. An unreadable audit
+  history fails the check. Each skip has a `::notice`.
   The gates below still decide whether `:testing` passes.
-  "Since the last retag" is measured from the completion of the reusable
+  A release is dated by the completion of the reusable
   release's `Promote
   digests to target tags` step in the newest `execute-release.yml` run that
   ran it successfully, read in one GraphQL query per 100 runs (`checkType:
@@ -62,9 +68,9 @@ The cadence is RFC'd in #336. What runs today:
   `testing-<yyyymmdd>-<sha7>` version label, which dates the build that was
   later released, per flavor and to the day. The retag step moves every flavor
   or fails, so one time dates them all; a failed step does not count, so the
-  last full retag stays in force. The scan looks back eight days
-  (`RETAG_WINDOW` plus a day of slack) and widens only when a matching
-  rollback audit is older than that.
+  last full retag stays in force. The scheduled release reports the last retag
+  of the past eight days (`RETAG_WINDOW` plus a day of slack); the pause check
+  scans manual runs from a day before the rollback audit.
   An unreadable registry or Actions API fails `check-trigger` rather than
   guessing. A run is serialized by the `utah-stable-release` concurrency group.
   `just check-repos` fetches the reusable workflow at the caller's pinned

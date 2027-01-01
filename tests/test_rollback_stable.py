@@ -166,8 +166,8 @@ else:
                        "published_at": "2026-12-01T00:00:00Z", "html_url": "https://example.com/audit",
                        "body": (root / "notes").read_text()}
             runner = Mock(return_value=subprocess.CompletedProcess([], 0, json.dumps(release), ""))
-            match = trigger.latest_matching_rollback("projectbluefin/utah", {"first": OLD}, None, runner=runner)
-            self.assertEqual(match[1:], ("https://example.com/audit", "first"))
+            match = trigger.latest_rollback("projectbluefin/utah", runner=runner)
+            self.assertEqual(match[1], "https://example.com/audit")
 
     def test_workflow_safety_contract(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/rollback-stable.yml").read_text())
