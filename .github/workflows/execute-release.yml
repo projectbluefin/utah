@@ -22,8 +22,7 @@ concurrency:
   group: utah-stable-release
   cancel-in-progress: false
 
-permissions:
-  id-token: write
+permissions: {}
 
 jobs:
   # config/flavors.json is the single source for which images exist. Promoting
@@ -124,7 +123,7 @@ jobs:
   execute:
     needs: [check-trigger, e2e-evidence]
     if: needs.check-trigger.outputs.is-promotion == 'true'
-    uses: projectbluefin/actions/.github/workflows/reusable-execute-release.yml@92445db63e79c0251cb9b8d299916248b2398450 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-execute-release.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
     permissions:
       actions: read
       contents: write
@@ -144,5 +143,4 @@ jobs:
       # The same testsuite commit post-testing-e2e.yml validated, not the
       # floating v1 tag, so the gate cannot drift from that evidence (#773).
       # tests/test_iso_ci.py keeps the two refs equal.
-      gate_test_ref: 6cc766053e369fa4e87c47bc601cc2fab5ed1ce2 # v1
-    secrets: inherit
+      gate_test_ref: ddb4404b5574abcb53756215e5af865047b79027 # v1

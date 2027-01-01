@@ -83,7 +83,7 @@ if [[ "${BASE_IMAGE}" == ghcr.io/* ]]; then
         echo "cosign is required to verify the kernel cache" >&2
         exit 1
     }
-    digest="$("${SKOPEO:-skopeo}" inspect "docker://${BASE_IMAGE}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["Digest"])')"
+    digest="$("${SKOPEO:-skopeo}" inspect --no-tags "docker://${BASE_IMAGE}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["Digest"])')"
     cache_repository="${BASE_IMAGE%%@*}"
     BASE_IMAGE="${cache_repository%:*}@${digest}"
     "${COSIGN}" verify "${BASE_IMAGE}" \

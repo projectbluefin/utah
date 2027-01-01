@@ -25,9 +25,7 @@ concurrency:
   group: sync-main-to-testing
   cancel-in-progress: false
 
-permissions:
-  contents: write
-  actions: write
+permissions: {}
 
 jobs:
   before:
@@ -53,7 +51,7 @@ jobs:
 
   sync:
     needs: before
-    uses: projectbluefin/actions/.github/workflows/reusable-sync-branches.yml@92445db63e79c0251cb9b8d299916248b2398450 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-sync-branches.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
     permissions:
       contents: write
 

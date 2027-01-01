@@ -8,8 +8,8 @@
 # hanthor/systemd). utah.live.installer=gnome-setup on the live entry starts it.
 # The layers sit on top of a published Utah digest; the published image is
 # unchanged.
-ARG SOURCE_IMAGE=ghcr.io/projectbluefin/utah:testing@sha256:0ce6ae474d43f07561066caa131c9cb7e622f3d7efd1888a968f0042c673e2a3
-ARG BUILDER_IMAGE=registry.fedoraproject.org/fedora:44@sha256:7e55f997219c0827b1574a779b1a80b7bbb782fb02b82aa41f9fbdaf9e8a5324
+ARG SOURCE_IMAGE=ghcr.io/projectbluefin/utah:testing@sha256:40e2eba76081733adbd5cb7db4d47d6c2fe45380d3a4ca6f9cdb6946e79d07cd
+ARG BUILDER_IMAGE=registry.fedoraproject.org/fedora:44@sha256:0bcd9520960a6117fc458a2669c4ce40df328334edb48fa8d1b3e98510b2a24c
 
 # systemd-sysinstall's Varlink API (io.systemd.SysInstall, which gnome-setup
 # drives) and systemd-cryptenroll's (io.systemd.CryptEnroll, its recovery key
@@ -87,7 +87,7 @@ RUN set -euo pipefail; \
 FROM ${BUILDER_IMAGE} AS gnome-setup
 ARG GS_REPO=https://github.com/hanthor/gnome-setup.git
 # Full commit of hanthor/gnome-setup (branch bluefin, shared with Dakota).
-ARG GS_REF=dac255e97d897d17e14e91979de72c2908da236e
+ARG GS_REF=8a64e444dc1574d9d7108c46b1d266442100e3a3
 ARG BP_REPO=https://gitlab.gnome.org/GNOME/blueprint-compiler.git
 # blueprint-compiler v0.22.2.
 ARG BP_REF=ed35ac74de0c1bb1f5e852410b97edd1f08904c9

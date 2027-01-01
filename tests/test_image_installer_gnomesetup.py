@@ -322,6 +322,34 @@ class LiveSessionDiagnosticsTests(unittest.TestCase):
         self.assertIn("xdg-desktop-portal.service", message)
         self.assertIn("portal", message)
 
+    def test_a_stalled_wait_raises_the_retryable_stall(self):
+        harness = object.__new__(raw_e2e.Harness)
+        harness.snapshot = lambda *args: []
+        harness.record_wait_failure = lambda *args: None
+        with self.assertRaises(raw_e2e.LiveSessionStall) as ctx:
+            harness.wait_for(None, "app", lambda nodes: False, "page", 60, stall=lambda: "wedged")
+        self.assertIn("wedged", str(ctx.exception))
+        self.assertIsInstance(ctx.exception, raw_e2e.Fail)
+
+    def test_restarting_the_live_session_keeps_the_failed_attempts_evidence(self):
+        import tempfile
+        from pathlib import Path
+        harness = object.__new__(raw_e2e.Harness)
+        with tempfile.TemporaryDirectory() as tmp:
+            harness.evidence = Path(tmp)
+            (harness.evidence / "live-session-failure.txt").write_text("x")
+            harness.vm = None
+            harness.swtpm = None
+            harness.results = raw_e2e.Results("gui")
+            harness.results.current = "install"
+            harness.portal_failed_at = 5.0
+            harness.restart_live(1)
+            self.assertTrue((harness.evidence / "attempt-1" / "live-session-failure.txt").is_file())
+            self.assertFalse((harness.evidence / "live-session-failure.txt").exists())
+            self.assertIsNone(harness.results.current)
+            self.assertIsNone(harness.portal_failed_at)
+            self.assertEqual(harness.results.live_retries[0]["attempt"], 1)
+
     def test_a_healthy_portal_never_stalls_the_wait(self):
         harness = object.__new__(raw_e2e.Harness)
         harness.portal_failed_at = None
@@ -339,6 +367,48 @@ class LiveSessionDiagnosticsTests(unittest.TestCase):
         source = (RAW / "raw_e2e.py").read_text()
         self.assertIn("lambda: self.live_session_diagnose(runner, label)", source)
         self.assertIn("stall=self.live_session_stall", source)
+
+
+class SwitchToCandidateTests(unittest.TestCase):
+    """Only the registry's passing "blob unknown" is worth another `bootc switch`."""
+
+    # evidence/bootc-switch.log of run 52988485456
+    BLOB_UNKNOWN = "error: Switching: failed to invoke method GetBlob: fetching blob: blob unknown\n"
+
+    def switch(self, outputs):
+        """Run the step with one output per `bootc switch`; "" stages. Returns the saved log."""
+        harness = object.__new__(raw_e2e.Harness)
+        harness.args = mock.Mock(candidate="ghcr.io/o/i@sha256:new")
+        saved = {}
+        harness.save = saved.__setitem__
+        self.switches = []
+
+        def ssh(user, command, **kwargs):
+            if command.startswith("bootc switch"):
+                self.switches.append(outputs[len(self.switches)])
+                return self.switches[-1]
+            staged = None if self.switches[-1] else {"image": {"imageDigest": "sha256:new"}}
+            return json.dumps({"status": {"staged": staged}})
+
+        harness.ssh = ssh
+        with mock.patch.object(raw_e2e.time, "sleep"):
+            harness.switch_to_candidate()
+        return saved["bootc-switch.log"]
+
+    def test_a_blob_the_registry_lost_for_a_moment_is_tried_again(self):
+        log = self.switch([self.BLOB_UNKNOWN, ""])
+        self.assertEqual(len(self.switches), 2)
+        self.assertIn("blob unknown", log)
+
+    def test_a_blob_that_stays_unknown_fails(self):
+        with self.assertRaises(raw_e2e.Fail):
+            self.switch([self.BLOB_UNKNOWN] * 4)
+        self.assertEqual(len(self.switches), 3)
+
+    def test_any_other_failure_is_final(self):
+        with self.assertRaises(raw_e2e.Fail):
+            self.switch(["error: Switching: no space left on device\n", ""])
+        self.assertEqual(len(self.switches), 1)
 
 
 class FrozenShellTests(unittest.TestCase):
@@ -411,16 +481,27 @@ class FrozenShellTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.harness.live_shell_stacks(self.runner(self.UNANSWERED), "failure")
         self.assertEqual(self.saved, {"live-shell-stacks-failure.txt": "stacks"})
+        self.assertEqual(self.commands, [raw_e2e.shell_stacks_command("liveuser", live=True)])
         self.assertIn("GNOME Shell is frozen", out.getvalue())
 
     def test_the_stacks_command_aborts_the_shell_then_reads_its_dump(self):
         with tempfile.TemporaryDirectory() as tmp:
             calls = Path(tmp) / "calls"
-            for name, body in (("pgrep", "echo 42"), ("ps", "echo thread-list"), ("sleep", ":"),
-                               ("sudo", 'echo "$*" >>"$CALLS"\n'
-                                # The dump is there on the third look, as when it is still being written.
-                                'case "$*" in coredumpctl*) [ "$(grep -c coredumpctl "$CALLS")" -ge 3 ] '
-                                '&& echo "Stack trace of thread 42";; esac')):
+            for name, body in (
+                ("df", "echo 'df-output'"),
+                ("free", "echo 'free-output'"),
+                ("pgrep", "echo 42"),
+                ("ps", "echo thread-list"),
+                ("sleep", ":"),
+                ("sudo",
+                 'echo "$*" >>"$CALLS"\n'
+                 'case "$*" in\n'
+                 # The dump is there on the third look, as when it is still being written.
+                 '  coredumpctl*) [ "$(grep -c coredumpctl "$CALLS")" -ge 3 ] '
+                 '&& echo "Stack trace of thread 42";;\n'
+                 '  journalctl*) echo "(coredump-worker)[99]: dumped core";;\n'
+                 'esac'),
+            ):
                 stub = Path(tmp) / name
                 stub.write_text(f"#!/bin/bash\n{body}\n")
                 stub.chmod(0o755)
@@ -428,10 +509,104 @@ class FrozenShellTests(unittest.TestCase):
                                  capture_output=True, timeout=30,
                                  env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "CALLS": str(calls)})
             self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("== space before", out.stdout)
+            self.assertIn("df-output", out.stdout)
+            self.assertIn("free-output", out.stdout)
             self.assertIn("thread-list", out.stdout)
             self.assertIn("Stack trace of thread 42", out.stdout)
-            self.assertEqual(calls.read_text().splitlines(),
-                             ["kill -ABRT 42"] + ["coredumpctl info --no-pager 42"] * 4)
+            self.assertIn("== space after", out.stdout)
+            self.assertIn("== coredump journal", out.stdout)
+            self.assertIn("(coredump-worker)[99]: dumped core", out.stdout)
+            self.assertEqual(
+                calls.read_text().splitlines(),
+                ["kill -ABRT 42"]
+                + ["coredumpctl info --no-pager 42"] * 4
+                + ["journalctl -b --no-pager -o short-monotonic -u systemd-coredump*"],
+            )
+
+    def test_the_live_stacks_command_mounts_tmpfs_and_restarts_coredumpd_before_abort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = Path(tmp) / "calls"
+            conf = Path(tmp) / "coredump.conf"
+            for name, body in (
+                ("df", "echo 'df-live'"),
+                ("free", "echo 'free-live'"),
+                ("mountpoint", "exit 1"),
+                ("pgrep", "echo 77"),
+                ("ps", "echo live-threads"),
+                ("sleep", ":"),
+                ("sudo",
+                 'echo "$*" >>"$CALLS"\n'
+                 'case "$*" in\n'
+                 '  tee\\ *) cat >"$CONF";;\n'
+                 '  "systemctl is-active --quiet systemd-coredumpd.service") exit 0;;\n'
+                 # Register unit comes back on the second poll after restart.
+                 '  "systemctl is-active --quiet systemd-coredump-register.service")\n'
+                 '    [ "$(grep -c systemd-coredump-register "$CALLS")" -ge 2 ];;\n'
+                 '  coredumpctl*) echo "Stack trace of thread 77";;\n'
+                 '  journalctl*) echo "(coredump-worker)[100]: processed";;\n'
+                 'esac'),
+            ):
+                stub = Path(tmp) / name
+                stub.write_text(f"#!/bin/bash\n{body}\n")
+                stub.chmod(0o755)
+            out = subprocess.run(["bash", "-c", raw_e2e.shell_stacks_command("liveuser", live=True)],
+                                 text=True, capture_output=True, timeout=30,
+                                 env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}",
+                                      "CALLS": str(calls), "CONF": str(conf)})
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("== prepare live coredump", out.stdout)
+            self.assertIn("Stack trace of thread 77", out.stdout)
+            self.assertIn("(coredump-worker)[100]: processed", out.stdout)
+            self.assertEqual(conf.read_text(), "[Coredump]\nStorage=none\nCompress=no\n")
+            recorded = calls.read_text().splitlines()
+            self.assertEqual(
+                recorded,
+                [
+                    "mkdir -p /var/lib/systemd/coredump /run/systemd/coredump.conf.d",
+                    "tee /run/systemd/coredump.conf.d/99-utah-e2e.conf",
+                    "mount -t tmpfs -o mode=0755,size=75% tmpfs /var/lib/systemd/coredump",
+                    "restorecon /var/lib/systemd/coredump",
+                    "systemctl is-active --quiet systemd-coredumpd.service",
+                    "systemctl restart systemd-coredumpd.service",
+                    "systemctl is-active --quiet systemd-coredump-register.service",
+                    "systemctl is-active --quiet systemd-coredump-register.service",
+                    "kill -ABRT 77",
+                    "coredumpctl info --no-pager 77",
+                    "coredumpctl info --no-pager 77",
+                    "journalctl -b --no-pager -o short-monotonic -u systemd-coredump*",
+                ],
+            )
+
+    def test_the_live_stacks_command_skips_remount_and_restart_when_not_needed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = Path(tmp) / "calls"
+            for name, body in (
+                ("df", "echo 'df-live'"),
+                ("free", "echo 'free-live'"),
+                ("mountpoint", "exit 0"),
+                ("pgrep", "echo 88"),
+                ("ps", "echo live-threads"),
+                ("sleep", ":"),
+                ("sudo",
+                 'echo "$*" >>"$CALLS"\n'
+                 'case "$*" in\n'
+                 '  "systemctl is-active --quiet systemd-coredumpd.service") exit 3;;\n'
+                 '  coredumpctl*) echo "Stack trace of thread 88";;\n'
+                 'esac'),
+            ):
+                stub = Path(tmp) / name
+                stub.write_text(f"#!/bin/bash\n{body}\n")
+                stub.chmod(0o755)
+            out = subprocess.run(["bash", "-c", raw_e2e.shell_stacks_command("liveuser", live=True)],
+                                 text=True, capture_output=True, timeout=30,
+                                 env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "CALLS": str(calls)})
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("Stack trace of thread 88", out.stdout)
+            recorded = calls.read_text().splitlines()
+            self.assertNotIn("mount -t tmpfs -o mode=0755,size=75% tmpfs /var/lib/systemd/coredump", recorded)
+            self.assertNotIn("systemctl restart systemd-coredumpd.service", recorded)
+            self.assertIn("kill -ABRT 88", recorded)
 
     def test_the_desktop_is_checked_before_its_screenshot_and_before_the_checks(self):
         class Stop(Exception):

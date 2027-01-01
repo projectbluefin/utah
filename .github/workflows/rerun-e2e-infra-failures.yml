@@ -6,11 +6,18 @@ name: Re-run E2E infra failures
 # job passed. This re-runs a failed first attempt once, after a delay, and
 # only when scripts/e2e-infra-rerun.py explains every failed job with a known
 # infra signature. Anything unexplained leaves the run red.
+#
+# build.yml starts Post-Testing E2E with its own GITHUB_TOKEN, and GitHub sends
+# no workflow_run event for such a run, so the trigger below only sees runs a
+# person started. The schedule polls instead: it looks at the newest E2E run
+# and classifies it only if it is a completed, failed first attempt.
 on:
   # Runs from the default branch and never checks out the triggering run's code.
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [Post-Testing E2E]
     types: [completed]
+  schedule:
+    - cron: "11,26,41,56 * * * *"
   workflow_dispatch:
     inputs:
       run_id:
@@ -21,14 +28,15 @@ on:
 permissions: {}
 
 concurrency:
-  group: rerun-e2e-infra-${{ github.event.workflow_run.id || inputs.run_id }}
+  group: rerun-e2e-infra-${{ github.event.workflow_run.id || inputs.run_id || 'newest' }}
   cancel-in-progress: false
 
 jobs:
   classify:
-    # run_attempt 1 only: one recovery attempt, never a loop.
+    # run_attempt 1 only: one recovery attempt, never a loop. A scheduled
+    # sweep applies the same test to the newest run in the "Pick the run" step.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'failure' &&
        github.event.workflow_run.run_attempt == 1 &&
        github.event.workflow_run.head_repository.full_name == github.repository)
@@ -39,18 +47,64 @@ jobs:
       actions: read
     outputs:
       infra: ${{ steps.classify.outputs.infra }}
+      run_id: ${{ steps.pick.outputs.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Classify the failed jobs
-        id: classify
+      - name: Pick the run
+        id: pick
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_run ]; then
+            echo "run_id=$EVENT_RUN_ID" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = workflow_dispatch ]; then
+            echo "run_id=$INPUT_RUN_ID" >> "$GITHUB_OUTPUT"
+          else
+            # Scheduled sweep: only the newest run, and only a completed,
+            # failed first attempt from this repository's own code.
+            pick=$(gh api "repos/$REPOSITORY/actions/workflows/post-testing-e2e.yml/runs?per_page=1" \
+              --jq '.workflow_runs[0] | select(.status == "completed" and .conclusion == "failure" and .run_attempt == 1 and .head_repository.full_name == "'"$REPOSITORY"'") | .id // empty')
+            if [ -n "$pick" ]; then
+              echo "run_id=$pick" >> "$GITHUB_OUTPUT"
+            else
+              echo "The newest Post-Testing E2E run is not a completed, failed first attempt; nothing to classify." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+      # Only remember decisions to leave a run red. A cache miss or a
+      # changed classifier gets a fresh check. Manual dispatch always reads logs.
+      - name: Check for a previous decision to leave this run red
+        id: previous
+        if: steps.pick.outputs.run_id != '' && github.event_name != 'workflow_dispatch'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/e2e-no-retry
+          key: e2e-no-retry-${{ steps.pick.outputs.run_id }}-${{ hashFiles('scripts/e2e-infra-rerun.py') }}
+          lookup-only: true
+      - name: Classify the failed jobs
+        id: classify
+        if: steps.pick.outputs.run_id != '' && steps.previous.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.pick.outputs.run_id }}
         run: python3 scripts/e2e-infra-rerun.py "$RUN_ID"
+      - name: Record the decision to leave this run red
+        if: steps.classify.outputs.infra == 'false' && github.event_name != 'workflow_dispatch'
+        run: touch "$RUNNER_TEMP/e2e-no-retry"
+      - name: Save the decision for later polls
+        if: steps.classify.outputs.infra == 'false' && github.event_name != 'workflow_dispatch'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/e2e-no-retry
+          key: ${{ steps.previous.outputs.cache-primary-key }}
       - name: Report whether the re-run will wait
-        if: steps.classify.outputs.infra == 'true' && github.event_name == 'workflow_run'
+        if: steps.classify.outputs.infra == 'true' && github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -67,7 +121,7 @@ jobs:
 
   rerun:
     needs: classify
-    if: github.event_name == 'workflow_run' && needs.classify.outputs.infra == 'true'
+    if: github.event_name != 'workflow_dispatch' && needs.classify.outputs.infra == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     # The delay is the environment's wait timer, not a sleep: a job waiting on
@@ -81,7 +135,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ needs.classify.outputs.run_id }}
         run: |
           set -euo pipefail
           # Re-check after the wait: someone may have re-run it by hand, and a

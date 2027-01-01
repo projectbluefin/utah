@@ -1,4 +1,4 @@
-"""The contract checkout retries transient failures from extension hosts."""
+"""The required checks' checkouts retry transient failures from extension hosts."""
 
 import os
 import subprocess
@@ -11,6 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())
+QUEUE = yaml.safe_load((ROOT / ".github/workflows/merge-queue.yml").read_text())
 SCRIPT_PATH = ROOT / ".github/scripts/update-submodules-with-retry.sh"
 SCRIPT = SCRIPT_PATH.read_text()
 JUSTFILE = (ROOT / "Justfile").read_text()
@@ -29,6 +30,18 @@ class ContractSubmoduleCheckoutTests(unittest.TestCase):
         self.assertIn(
             'bash .github/scripts/update-submodules-with-retry.sh\n', JUSTFILE
         )
+
+    def test_queue_image_build_defers_submodules_to_retry_step(self):
+        steps = QUEUE["jobs"]["image"]["steps"]
+        names = [step.get("name") for step in steps]
+        checkout = steps[names.index("Checkout")]
+        self.assertFalse(checkout["with"]["submodules"])
+        retry = names.index("Checkout submodules with retry")
+        self.assertEqual(
+            steps[retry]["run"], "bash .github/scripts/update-submodules-with-retry.sh --force"
+        )
+        self.assertLess(names.index("Checkout"), retry)
+        self.assertLess(retry, names.index("Build the image locally, publishing nothing"))
 
     def test_retry_script_serializes_and_retries_submodule_fetches(self):
         self.assertIn("max_attempts=5", SCRIPT)

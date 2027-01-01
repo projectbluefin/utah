@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           while IFS=$'\t' read -r image before digest; do
-            now=$(skopeo inspect --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
+            now=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
             [ "$now" = "$before" ] || { echo "stable changed since verification: $image"; exit 1; }
           done < <(jq -r '.[] | [.image, .from, .to] | @tsv' <<< "$PLAN")
       - name: Record rollback intent and hold
@@ -115,6 +115,6 @@ jobs:
               "docker://ghcr.io/projectbluefin/${image}:stable"
           done < <(jq -r '.[] | [.image, .to] | @tsv' <<< "$PLAN")
           while IFS=$'\t' read -r image digest; do
-            now=$(skopeo inspect --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
+            now=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
             [ "$now" = "$digest" ] || { echo "stable digest mismatch: $image"; exit 1; }
           done < <(jq -r '.[] | [.image, .to] | @tsv' <<< "$PLAN")
