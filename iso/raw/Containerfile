@@ -87,7 +87,7 @@ RUN set -euo pipefail; \
 FROM ${BUILDER_IMAGE} AS gnome-setup
 ARG GS_REPO=https://github.com/hanthor/gnome-setup.git
 # Full commit of hanthor/gnome-setup (branch bluefin, shared with Dakota).
-ARG GS_REF=dac255e97d897d17e14e91979de72c2908da236e
+ARG GS_REF=8a64e444dc1574d9d7108c46b1d266442100e3a3
 ARG BP_REPO=https://gitlab.gnome.org/GNOME/blueprint-compiler.git
 # blueprint-compiler v0.22.2.
 ARG BP_REF=ed35ac74de0c1bb1f5e852410b97edd1f08904c9
