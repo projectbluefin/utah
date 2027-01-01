@@ -157,6 +157,20 @@ class PublishTrackTests(unittest.TestCase):
         self.assertIn('for tag in testing "testing-$(date +%Y%m%d)"', publish)
         self.assertIn('[[ "$(oras resolve "${REPO}:${tag}")" == "$DIGEST" ]]', publish)
 
+    def test_the_source_image_is_verified_before_it_is_pulled(self):
+        # The signature vouches for the medium, so its base must be proven too.
+        steps = self.workflow["jobs"]["publish"]["steps"]
+        runs = [step.get("run", "") for step in steps]
+        verify = [i for i, run in enumerate(runs) if "verify-image-provenance.sh" in run]
+        pull = [i for i, run in enumerate(runs) if "podman pull" in run]
+        self.assertTrue(verify and pull)
+        self.assertLess(verify[0], pull[0])
+        step = steps[verify[0]]
+        self.assertEqual(step["env"]["IMAGE_REF"], "${{ matrix.ref }}")
+        self.assertNotIn("if", step)
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("||", step["run"])
+
     def test_it_publishes_only_from_main(self):
         # The signature is bound to this workflow on main, which is the identity
         # the README verifies. Another ref would sign under an identity no

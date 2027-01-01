@@ -8,8 +8,7 @@ name: Merge queue image build
 # queue's commit instead, and earns it the way a pull request does: it builds
 # every base-image flavor on the runner with `just build-ghcr`, the local path
 # review_vm already uses, and publishes nothing. Its token can read packages
-# (the private layer cache) and nothing else; REGISTRY_CACHE_WRITE=0 keeps the
-# recipe from even asking to write the layer cache.
+# (the private kernel cache) and nothing else.
 #
 # It runs only on merge_group. A job with this name in build.yml would report
 # a second, skipped check of the same name on every pull request. `contract`,

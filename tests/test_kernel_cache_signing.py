@@ -15,7 +15,8 @@ JUST = shutil.which("just")
 
 @unittest.skipUnless(JUST, "just is required to execute the build recipe")
 class KernelCacheSigningTests(unittest.TestCase):
-    def run_recipe(self, *, verifier: bool = True, valid: bool = True, flavor: str = "gaming"):
+    def run_recipe(self, *, verifier: bool = True, valid: bool = True, flavor: str = "gaming",
+                   extra_env: dict | None = None):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             tools = base / "bin"
@@ -39,7 +40,7 @@ class KernelCacheSigningTests(unittest.TestCase):
                 '#!/bin/bash\n'
                 'if [ "$1" = inspect ]; then\n'
                 '  printf \'%s\\n\' \'{"Digest":"sha256:accepted"}\'\n'
-                'else exit 1; fi\n')
+                'fi\n')
             skopeo.chmod(0o755)
             if verifier:
                 cosign = tools / "cosign"
@@ -54,6 +55,7 @@ class KernelCacheSigningTests(unittest.TestCase):
             env = {
                 "PATH": str(tools), "HOME": str(base), "GITHUB_ACTIONS": "false",
                 "BUILDS": str(builds), "VERIFICATION": str(verification),
+                **(extra_env or {}),
             }
             result = subprocess.run(
                 ["/bin/bash", "-c", rendered.stdout + rendered.stderr],
@@ -80,6 +82,18 @@ class KernelCacheSigningTests(unittest.TestCase):
         self.assertIn(f"verify {accepted}", verification)
         self.assertIn(f"--build-arg BASE_IMAGE={accepted}", builds)
         self.assertNotIn("BASE_IMAGE=ghcr.io/projectbluefin/utah-kernel-cache:", builds)
+
+    def test_no_saved_layers_are_read_from_or_written_to_the_registry(self):
+        # podman reuses a cached layer without checking who pushed it, and what
+        # this recipe builds gets signed (#2541). The fake skopeo above says the
+        # package is readable; "1" is what the publishing workflow sets.
+        for write in ("0", "1"):
+            with self.subTest(REGISTRY_CACHE_WRITE=write):
+                result, builds, _ = self.run_recipe(extra_env={"REGISTRY_CACHE_WRITE": write})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("--file Containerfile", builds)
+                self.assertNotIn("--cache-from", builds)
+                self.assertNotIn("--cache-to", builds)
 
     def test_main_also_builds_on_the_verified_cache(self):
         # main's distribution kernel is the cache image's patched Fedora build;

@@ -160,16 +160,16 @@ The one genuinely serial dependency in the workflow, the kernel cache, is
 handled by splitting the matrix (see `docs/skills/flavors.md`) rather than by
 splitting the build.
 
-## Registry layer cache
+## No registry layer cache
 
-`just build-ghcr` passes `--cache-from` for the image's own GHCR package and,
-when `REGISTRY_CACHE_WRITE=1` (set by the reusable workflow for non-PR events
-only), `--cache-to` as well. An unchanged package transaction is then pulled
-rather than rebuilt. Pull-request and local builds read the cache and never
-write it. The cache is off, silently, whenever the package is not readable
-from where the build runs, which is the case until a testing-branch build has
-pushed once.
+`just build-ghcr` passes neither `--cache-from` nor `--cache-to`. Its output can
+be published and signed (the reusable build and `candidate-common.yml`), and
+podman reuses a cached layer without checking who pushed it, so a registry cache
+would let anyone with `packages: write` put content under our signature (#2541).
+Check the source of a layer before adding one back. Removing it cost no time:
+the builds sampled for #2541 never had a cache hit.
 
+Local builds and retries on the same machine still use podman's own layer cache.
 The transaction's cache key is its COPY'd inputs: the manifests, the repo
 files (the `# factory-pin:` stamp among them, #371) and the install script,
 plus every ARG declared above it. `SOURCE_DATE_EPOCH` is one: `build-ghcr` sets
@@ -177,8 +177,7 @@ it to the last commit that touched a build input (`scripts/`, `system_files/`,
 `config/` and others), so such a commit reruns the transaction even when the
 manifests did not change.
 Hummingbird's own repository is unpinned and rolling, so none of those move
-when it publishes, and the cache used to replay the same transaction until a
-base-image bump busted it. `build-ghcr` therefore resolves the repository's
+when it publishes. `build-ghcr` therefore resolves the repository's
 `repomd.xml` `<revision>` -- a publish timestamp -- and passes its UTC day as
 `ARG HUMMINGBIRD_REPO_DAY`, declared directly above the transaction. The day,
 not the raw revision: Hummingbird republishes several times a day, and keying
