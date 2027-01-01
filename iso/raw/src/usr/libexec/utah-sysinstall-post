@@ -12,7 +12,8 @@
 # already carries shim and GRUB, and /boot the deployment's BLS entries.
 # gnome-setup then starts this script as utah-sysinstall-post@<TARGET>.service
 # (pages.conf: [page:installer] post-install-unit) and waits for it, before
-# the recovery key page. It does what a block copy cannot get right by itself:
+# the recovery key page. For encrypted installs it runs again after verified
+# enrollment to publish the staged EFI tree and firmware entry. It does what a block copy cannot get right by itself:
 #
 #   * new filesystem UUIDs/serials (the live medium may stay plugged in), and
 #     every boot-config reference to the old ones rewritten (BLS entries,
@@ -76,6 +77,8 @@ done < <(lsblk -rnpo NAME,TYPE "${target}" | awk '$2 == "part" { print $1 }')
 [[ -n "${esp}" && -n "${root_part}" ]] || fail "expected an ESP and a LUKS2 or btrfs root on ${target} (esp=${esp:-none} root=${root_part:-none})"
 log "Target ESP=${esp} boot=${boot:-none} root=${root_part} (medium ${src_disk})"
 
+# A second invocation must match the prepared disk and both partitions.
+receipt="/run/utah-install-${target##*/}.prepared"
 work="$(mktemp -d /run/utah-install.XXXXXX)"
 mapper="utah-install-root-$$"
 cleanup() {
@@ -87,12 +90,13 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "${work}/mnt/root" "${work}/mnt/boot" "${work}/mnt/efi"
 
-if [[ "${luks}" == 1 ]]; then
-    # systemd-repart enrolled an empty passphrase (no key file was passed); the
-    # cryptsetup CLI cannot pass an empty one, libcryptsetup can.
-    luks_uuid="$(cryptsetup luksUUID "${root_part}")"
-    python3 - "${root_part}" "${mapper}" <<'PY'
-import ctypes, sys
+efi="$work/mnt/efi"
+
+# A NULL mapping name tests the passphrase without opening a device. Only
+# EPERM means a wrong passphrase. I/O and metadata errors must stop setup.
+empty_passphrase() {
+    python3 - "$root_part" "$@" <<'PY'
+import ctypes, errno, sys
 lib = ctypes.CDLL("libcryptsetup.so.12")
 lib.crypt_init.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_char_p]
 lib.crypt_load.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
@@ -105,15 +109,96 @@ if lib.crypt_init(ctypes.byref(cd), sys.argv[1].encode()) < 0:
 try:
     if lib.crypt_load(cd, b"LUKS2", None) < 0:
         sys.exit(f"{sys.argv[1]} is not LUKS2")
-    r = lib.crypt_activate_by_passphrase(cd, sys.argv[2].encode(), -1, b"", 0, 0)
-    if r < 0:
+    mapper = sys.argv[2].encode() if len(sys.argv) > 2 else None
+    r = lib.crypt_activate_by_passphrase(cd, mapper, -1, b"", 0, 0)
+    if mapper is None:
+        if r != -errno.EPERM:
+            sys.exit(f"empty passphrase was accepted or could not be checked ({r})")
+    elif r < 0:
         sys.exit(f"the empty passphrase does not unlock {sys.argv[1]} ({r})")
 finally:
     lib.crypt_free(cd)
 PY
+}
+
+verify_enrollment() {
+    cryptsetup luksDump --dump-json-metadata "$root_part" | python3 -c '
+import json, sys
+
+metadata = json.load(sys.stdin)
+slots = set(metadata["keyslots"])
+tokens = {}
+for token in metadata["tokens"].values():
+    kind = token["type"]
+    linked = token["keyslots"]
+    if kind in tokens or len(linked) != 1 or linked[0] not in slots:
+        sys.exit("Invalid LUKS token or slot")
+    tokens[kind] = linked[0]
+
+# Without TPM2 the sole untagged slot is the chosen passphrase.
+expected = {"systemd-recovery"}
+if sys.argv[1] == "1":
+    expected.add("systemd-tpm2")
+if set(tokens) != expected or len(slots) != 2 or len(set(tokens.values())) != len(tokens):
+    sys.exit("Expected recovery and exactly one TPM2 or password slot")
+' "$tpm2"
+    empty_passphrase
+}
+
+publish_boot() {
+    local loader="" candidate
+    for candidate in "$efi"/EFI/*/shimx64.efi; do
+        [[ "$candidate" == */EFI/BOOT/* ]] && continue
+        [[ -f "$candidate" ]] && { loader="${candidate#"$efi"}"; break; }
+    done
+    sync
+    umount -R "$efi"
+    if [[ -n "$loader" && -d /sys/firmware/efi/efivars ]]; then
+        efibootmgr --create --disk "$target" --part "$(lsblk -rno PARTN "$esp")" --label Utah \
+            --loader "$(tr / '\\' <<<"$loader")" >/dev/null
+        log "firmware boot entry: Utah -> $loader"
+    fi
+}
+
+if [[ -f "$receipt" ]]; then
+    read -r expected_root expected_esp tpm2 <"$receipt"
+    if [[ "$luks" == 1 && "$(cryptsetup luksUUID "$root_part")" == "$expected_root" &&
+          "$(blkid -p -s UUID -o value "$esp")" == "$expected_esp" ]]; then
+        verify_enrollment
+        mount "$esp" "$efi"
+        # A retry after a firmware error can find the verified tree restored.
+        if [[ -d "$efi/utah-pending" ]]; then
+            [[ ! -e "$efi/EFI" ]] || fail "unexpected EFI directory"
+            mv "$efi/utah-pending" "$efi/EFI"
+        fi
+        [[ -d "$efi/EFI" ]] || fail "missing boot files"
+        publish_boot
+        rm -f "$receipt"
+        log "Verified enrollment and published boot files for $target"
+        exit 0
+    fi
+    # The disk was installed again in this live session. Prepare the new copy
+    # from the start; an encrypted one is staged again, never published here.
+    log "discarding the receipt of an earlier installation on $target"
+    rm -f "$receipt"
+fi
+
+# Stage the whole EFI tree before editing it. This also takes the hybrid
+# ISO's live loader and shim's removable-media fallback out of service.
+boot_tree="$efi/EFI"
+if [[ "${luks}" == 1 ]]; then
+    mount "$esp" "$efi"
+    [[ ! -e "$efi/utah-pending" ]] || fail "unexpected staged boot files"
+    mv "$efi/EFI" "$efi/utah-pending"
+    boot_tree="$efi/utah-pending"
+    sync
+    umount -R "$efi"
+    luks_uuid="$(cryptsetup luksUUID "${root_part}")"
+    empty_passphrase "$mapper"
     root_dev="/dev/mapper/${mapper}"
     tpm2=0
-    cryptsetup luksDump "${root_part}" | grep -q 'systemd-tpm2' && tpm2=1
+    dump="$(cryptsetup luksDump "$root_part")"
+    if [[ "$dump" == *systemd-tpm2* ]]; then tpm2=1; fi
     log "root is LUKS2 ${luks_uuid} (TPM2 token: ${tpm2})"
 else
     # "Encrypt Disk" was off: the root is the medium's btrfs, copied as is.
@@ -183,10 +268,10 @@ iso_dir="${work}/mnt/efi/${ISO_ESP_DIR}"
 if [[ -e "${iso_dir}" ]]; then
     [[ -f "${iso_dir}/BOOT/grubx64.efi" ]] || fail "the copied ESP has /${ISO_ESP_DIR} without the medium's BOOT/grubx64.efi"
     for f in "${iso_dir}"/BOOT/*; do
-        mv -f "$f" "${work}/mnt/efi/EFI/BOOT/${f##*/}"
+        mv -f "$f" "${boot_tree}/BOOT/${f##*/}"
     done
     rm -rf "${iso_dir}" "${work}/mnt/efi/loader"
-    log "ESP: hybrid ISO's systemd-boot and live entry removed, EFI/BOOT restored: $(ls "${work}/mnt/efi/EFI/BOOT" | tr '\n' ' ')"
+    log "ESP: hybrid ISO's systemd-boot and live entry removed, EFI/BOOT restored: $(ls "${boot_tree}/BOOT" | tr '\n' ' ')"
 fi
 [[ ! -e "${work}/mnt/efi/loader/entries/${LIVE_ENTRY}.conf" ]] || fail "the ESP still carries the live entry"
 
@@ -203,7 +288,7 @@ done
 
 entry_dir="${bootdir}/loader/entries"
 shopt -s nullglob
-files=("${entry_dir}"/*.conf "${bootdir}"/grub2/*.cfg "${work}"/mnt/efi/EFI/*/*.cfg)
+files=("${entry_dir}"/*.conf "${bootdir}"/grub2/*.cfg "${boot_tree}"/*/*.cfg)
 for d in "${deployments[@]}"; do [[ -f "$d/etc/fstab" ]] && files+=("$d/etc/fstab"); done
 shopt -u nullglob
 for old in "${!uuid_map[@]}"; do
@@ -246,20 +331,17 @@ fi
 btrfs filesystem resize max "${work}/mnt/root" >/dev/null
 log "root filesystem grown: $(df -h --output=size "${work}/mnt/root" | tail -1 | tr -d ' ')"
 
-loader=""
-for candidate in "${work}"/mnt/efi/EFI/*/shimx64.efi; do
-    [[ "${candidate}" == */EFI/BOOT/* ]] && continue
-    [[ -f "${candidate}" ]] && { loader="${candidate#"${work}"/mnt/efi}"; break; }
-done
 sync
-umount -R "${work}/mnt/efi"
+[[ "$luks" == 0 ]] || umount -R "$efi"
 [[ -n "${boot}" ]] && umount -R "${work}/mnt/boot"
 umount -R "${work}/mnt/root"
 [[ "${luks}" == 0 ]] || cryptsetup close "${mapper}"
 
-if [[ -n "${loader}" && -d /sys/firmware/efi/efivars ]]; then
-    efibootmgr --create --disk "${target}" --part "$(lsblk -rno PARTN "${esp}")" --label Utah \
-        --loader "$(tr / '\\' <<<"${loader}")" >/dev/null
-    log "firmware boot entry: Utah -> ${loader}"
+if [[ "${luks}" == 1 ]]; then
+    esp_uuid="$(blkid -p -s UUID -o value "$esp")"
+    printf '%s %s %s\n' "$luks_uuid" "$esp_uuid" "$tpm2" >"$receipt"
+    log "Boot files staged pending recovery key enrollment"
+else
+    publish_boot
 fi
 log "Utah post-install for ${target} finished in $(( $(date +%s) - start ))s"

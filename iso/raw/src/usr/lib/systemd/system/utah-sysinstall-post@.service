@@ -1,7 +1,8 @@
 # Started by gnome-setup with the target disk as the instance once
 # systemd-sysinstall has copied the medium ([page:installer]
 # post-install-unit in /usr/lib/gnome-setup/pages.conf); gnome-setup waits for
-# it before the recovery key page. See /usr/libexec/utah-sysinstall-post.
+# it before the recovery key page. For encrypted installs it starts the unit
+# again after enrollment to verify the disk and publish the boot files. See /usr/libexec/utah-sysinstall-post.
 [Unit]
 Description=Utah live: finish the installation on %f
 ConditionKernelCommandLine=utah.live
