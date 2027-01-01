@@ -100,16 +100,13 @@ fi
 # attempt at a source build. It is needed only to compile against, so it goes in
 # here and comes out again below.
 #
-# Every image build starts FROM the kernel cache image (Containerfile.kernel),
-# and the Containerfile's `utah-install-fedora-kernel check` fails any build
-# whose base kernel is not Utah's patched rebuild of Fedora's. That kernel is in
-# no repository and not on Koji, so its kernel-devel comes from the cache, which
-# carries it in /utah-cache/fedora-kernel/. The cache's own builder installs
-# that kernel-devel before running this script, so it never needs to look. The
-# enabled repositories are tried after the cache. There used to be a third source, a Koji download checked against a
-# hash recorded here for one stock Fedora kernel; it could not match the
-# patched kernel and had gone stale, so it is gone. If neither source has it,
-# the cache image is broken and the right fix is rebuilding it.
+# Every image build starts FROM the kernel cache image (Containerfile.kernel).
+# The base kernel is Fedora's, but its kernel-devel is in no repository the
+# image enables, and Fedora drops it once a newer kernel supersedes it, so the
+# cache carries it in /utah-cache/fedora-kernel/. The cache's own builder
+# installs that kernel-devel before running this script, so it never needs to
+# look. The enabled repositories are tried after the cache. If neither source
+# has it, the cache image is broken and the right fix is rebuilding it.
 
 build_tree="/usr/lib/modules/${kernel}/build"
 installed_kernel_devel=""
@@ -134,8 +131,8 @@ ensure_toolchain() {
   toolchain_ready=1
   if [ ! -d "$build_tree" ]; then
     echo "No build tree at $build_tree; supplying kernel-devel-${kernel}"
-    # Utah's patched Fedora kernel (install-fedora-kernel.sh) is in no
-    # repository and not on Koji; the kernel cache carries its kernel-devel.
+    # The kernel cache carries the base kernel's kernel-devel
+    # (Containerfile.kernel).
     if [ -f "${CACHE_DIR}/fedora-kernel/kernel-devel-${kernel}.rpm" ]; then
       "$DNF" -y install "${CACHE_DIR}/fedora-kernel/kernel-devel-${kernel}.rpm"
       installed_kernel_devel="kernel-devel"

@@ -19,6 +19,7 @@ FILES = [
     Path("scripts/install-nvidia.sh"),
     Path("scripts/install-ogc-kernel.sh"),
     Path("scripts/install-v4l2loopback.sh"),
+    Path("scripts/fetch-fedora-kernel-devel.sh"),
     Path("scripts/configure-services.sh"),
     Path("iso/raw/Containerfile"),
     Path("iso/raw/bake-flatpaks.sh"),
@@ -54,6 +55,7 @@ VERIFIER_PATTERNS = tuple(
         r"\bsha512sum\b",
         r"\bcosign\b",
         r"\bgpg --verify\b",
+        r"\brpm -Kv?\b",
     )
 )
 
