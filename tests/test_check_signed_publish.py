@@ -80,6 +80,60 @@ class SignedPublishTestCase(unittest.TestCase):
         )
 
 
+class VerifiedInputTests(SignedPublishTestCase):
+    """A job that signs must verify before it pulls (#2541)."""
+
+    SIGN = "- run: cosign sign --yes ghcr.io/org/app@sha256:aa\n"
+
+    def findings_for(self, *steps: dict) -> list[str]:
+        job = {"runs-on": "ubuntu-26.04", "steps": [*steps, *yaml.safe_load(self.SIGN)]}
+        self.write_workflow(yaml.safe_dump({"on": {"workflow_dispatch": None}, "jobs": {"publish": job}}))
+        return self.find()
+
+    def test_every_unverified_pull_fails(self):
+        for command in (
+            'sudo podman pull -q "$SOURCE_REF"',
+            "docker pull ghcr.io/org/img:testing",
+            "oras pull ghcr.io/org/app:testing",
+            'skopeo copy "docker://$REF" dir:out',
+            "podman build --cache-from ghcr.io/org/img .",
+        ):
+            with self.subTest(command):
+                findings = self.findings_for({"run": command})
+                self.assertEqual(len(findings), 1, findings)
+                self.assertIn("before any verification", findings[0])
+
+    def test_a_verification_before_the_pull_passes(self):
+        for command in (
+            'bash iso/scripts/verify-image-provenance.sh "$REF"',
+            'gh attestation verify "oci://$REF" --repo org/repo',
+            'cosign verify "$REF" --certificate-identity x',
+        ):
+            with self.subTest(command):
+                self.assertEqual(self.findings_for({"run": command}, {"run": 'podman pull "$REF"'}), [])
+
+    def test_a_verification_that_cannot_stop_the_job_does_not_count(self):
+        verify = 'bash iso/scripts/verify-image-provenance.sh "$REF"'
+        pull = {"run": 'podman pull "$REF"'}
+        for steps in (
+            (pull, {"run": verify}),
+            ({"run": verify, "continue-on-error": True}, pull),
+            ({"run": verify, "if": "github.event_name == 'push'"}, pull),
+        ):
+            with self.subTest(steps=steps):
+                self.assertEqual(len(self.findings_for(*steps)), 1)
+
+    def test_the_installer_workflow_fails_without_its_verification(self):
+        document = yaml.safe_load((ROOT / ".github/workflows/publish-installer.yml").read_text())
+        job = document["jobs"]["publish"]
+        job["steps"] = [s for s in job["steps"] if "verify-image-provenance.sh" not in s.get("run", "")]
+        self.write_workflow(yaml.safe_dump(document, sort_keys=False), "publish-installer.yml")
+        self.assertEqual(self.find(), [
+            ".github/workflows/publish-installer.yml: job publish: podman pull "
+            "runs before any verification in a job that signs"
+        ])
+
+
 class PublishDetectionTests(SignedPublishTestCase):
     def test_an_unsigned_oras_push_fails(self):
         # The instance from #1726, in miniature.

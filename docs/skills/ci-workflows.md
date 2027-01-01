@@ -103,7 +103,7 @@ post-build verification workflows, not the complete workflow inventory:
   opens issues for every event other than `pull_request`, so it must never
   run on a queue ref. This workflow reports the same name from a matrix of
   `just build-ghcr utah testing <flavor>` over `scripts/flavors.py list-main`,
-  the local path `review_vm` uses, with `REGISTRY_CACHE_WRITE=0` and a token
+  the local path `review_vm` uses, with a token
   limited to `contents: read` and `packages: read`. It is a separate file
   because a skipped job of the same name in `build.yml` would report a second
   `build_main / Check all testing builds successful` on every pull request.
@@ -343,6 +343,12 @@ promotion and the `:stable` rollback, each copying an already-signed digest
 artifact is not a signature -- whoever can
 replace the artifact replaces the checksum -- which is how the weekly installer
 medium shipped unsigned until #1726.
+
+The same script checks inputs (#2541): a job that signs must run `cosign verify`,
+`gh attestation verify` or `verify-image-provenance.sh` before it first pulls
+from a registry (`podman pull`, `docker pull`, `oras pull`, `skopeo copy`,
+`--cache-from`). It reads command order only, not which reference was verified,
+so keep a per-workflow test for that (`tests/test_image_installer.py`).
 
 Python packages installed by CI must use exact `==` versions, directly or
 through a pinned requirements file. `just check` enforces this for workflow

@@ -6,6 +6,8 @@ name: Publish installer medium
 # the E2E track's medium or its logs.
 #
 # Per flavor:
+#   0. check the :testing digest's build provenance, and stop if our own build
+#      did not make it (#2541);
 #   1. build the same live-capable layer on the exact :testing digest
 #      (iso/raw/Containerfile);
 #   2. build the raw medium the same way (iso/raw/build-raw-image.sh) but with
@@ -140,6 +142,15 @@ jobs:
           printf '%s' "$GH_TOKEN" | oras login ghcr.io -u "$GH_ACTOR" --password-stdin
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # :testing is a tag anyone with packages: write can move. Prove that our
+      # own build on testing made this digest before pulling it, so this job
+      # never signs a medium built from someone else's image (#2541).
+      - name: Verify who made the source image
+        timeout-minutes: 10
+        env:
+          IMAGE_REF: ${{ matrix.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash iso/scripts/verify-image-provenance.sh "$IMAGE_REF"
       - name: Build the live-capable image layer
         timeout-minutes: 60
         env:

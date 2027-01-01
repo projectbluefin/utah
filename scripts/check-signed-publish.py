@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when a workflow job publishes an artifact without signing it there.
+"""Fail when a workflow job publishes without signing, or signs unverified input.
 
 Utah publishes OCI images and OCI artifacts from GitHub Actions. Pushing is not
 proof of authorship: anyone who obtains `packages: write` on the package can
@@ -25,6 +25,14 @@ fails the pull request that introduces the gap instead of finding the gap weeks
 after it shipped. A job that publishes by calling a reusable workflow is not
 covered here -- the signing step belongs to that workflow's own job, which
 `reusable-build.yml` does.
+
+A signature also vouches for what went into the artifact (#2541). So a job that
+signs must run a verification (`cosign verify`, `gh attestation verify` or
+`verify-image-provenance.sh`) before it first pulls an image or artifact:
+`podman pull`, `docker pull`, `oras pull`, `skopeo copy` from a registry, or
+`--cache-from`. A step with `if:` or `continue-on-error:` does not count as
+verification. The check reads the order of commands only: it cannot tell that
+the verification covers the same reference as the pull.
 """
 
 from __future__ import annotations
@@ -64,6 +72,19 @@ SIGNING_COMMANDS = (
 )
 SIGNING_ACTIONS = ("actions/attest-build-provenance",)
 
+# Commands that bring bytes in from a registry, and those that check who made them.
+PULL_COMMANDS = (
+    ("podman pull", re.compile(r"\bpodman\s+(?:image\s+)?pull\b")),
+    ("docker pull", re.compile(r"\bdocker\s+(?:image\s+)?pull\b")),
+    ("oras pull", re.compile(r"\boras\s+pull\b")),
+    ("--cache-from", re.compile(r"--cache-from\b")),
+)
+VERIFY_COMMANDS = (
+    re.compile(r"\bcosign\s+verify(?:-attestation)?\s"),
+    re.compile(r"\bgh\s+attestation\s+verify\b"),
+    re.compile(r"\bverify-image-provenance\.sh\b"),
+)
+
 # Shell operators that end one command and start the next.
 SEPARATORS = re.compile(r"\s*(?:&&|\|\||;|\|)\s*")
 
@@ -98,12 +119,12 @@ def commands(text: str) -> list[str]:
     return found
 
 
-def skopeo_publishes(command: str) -> bool:
-    """True when a `skopeo copy` writes to a registry (`docker://` destination)."""
+def skopeo_operands(command: str) -> list[str] | None:
+    """The image operands of a `skopeo copy`, or None when it cannot be parsed."""
     try:
         words = shlex.split(command, posix=True)
     except ValueError:
-        return True  # unparseable: fail closed rather than guess
+        return None
     operands: list[str] = []
     skip_target = False
     for word in words[1:]:
@@ -118,6 +139,14 @@ def skopeo_publishes(command: str) -> bool:
             skip_target = redirect.end() == len(word)
         elif IMAGE.match(word):
             operands.append(word)
+    return operands
+
+
+def skopeo_publishes(command: str) -> bool:
+    """True when a `skopeo copy` writes to a registry (`docker://` destination)."""
+    operands = skopeo_operands(command)
+    if operands is None:
+        return True  # unparseable: fail closed rather than guess
     # The first image is the source. Anything after it may be the destination,
     # wherever it sits; one held in a variable cannot be read: fail closed.
     return any(word.startswith(("docker://", "$")) for word in operands[1:])
@@ -130,6 +159,31 @@ def publishing_command(command: str) -> str | None:
             return name
     if SKOPEO_COPY.search(command) and skopeo_publishes(command):
         return "skopeo copy"
+    return None
+
+
+def pulling_command(command: str) -> str | None:
+    """The command this shell segment pulls from a registry with, if it does."""
+    for name, pattern in PULL_COMMANDS:
+        if pattern.search(command):
+            return name
+    if SKOPEO_COPY.search(command):
+        operands = skopeo_operands(command)
+        if operands is None or (operands and operands[0].startswith(("docker://", "$"))):
+            return "skopeo copy"
+    return None
+
+
+def unverified_pull(job: dict) -> str | None:
+    """The first pull the job runs before it has verified anything."""
+    for step in job.get("steps") or []:
+        enforced = "if" not in step and not step.get("continue-on-error")
+        for command in commands(str(step.get("run", ""))):
+            if enforced and any(p.search(command) for p in VERIFY_COMMANDS):
+                return None
+            pull = pulling_command(command)
+            if pull:
+                return pull
     return None
 
 
@@ -182,6 +236,14 @@ def check(root: Path) -> tuple[list[str], int, int]:
         for name, job in (document.get("jobs") or {}).items():
             if not isinstance(job, dict):
                 continue
+            pull = unverified_pull(job) if signs(job) else None
+            if pull:
+                finding = (
+                    f"{path.relative_to(root)}: job {name}: {pull} runs before "
+                    f"any verification in a job that signs"
+                )
+                if not any(entry in finding for entry in allowed):
+                    findings.append(finding)
             published = []
             for step in job.get("steps") or []:
                 for command in commands(str(step.get("run", ""))):
@@ -191,7 +253,7 @@ def check(root: Path) -> tuple[list[str], int, int]:
             if not published:
                 continue
             if grants_oidc(document, job) and signs(job):
-                signed += 1
+                signed += not pull
                 continue
             finding = (
                 f"{path.relative_to(root)}: job {name}: {', '.join(published)} "
@@ -207,13 +269,14 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(argv[0] if argv else ".").resolve()
     findings, checked, signed = check(root)
     if findings:
-        print("Published artifacts without a signature:", file=sys.stderr)
+        print("Signing problems:", file=sys.stderr)
         for finding in findings:
             print(f"  {finding}", file=sys.stderr)
         print(
             "Add `id-token: write` and run `cosign sign` (or sign-blob, or\n"
             "actions/attest-build-provenance) in that job, or add the job to\n"
-            f"{ALLOWLIST} with the reason its publish is already verifiable.",
+            f"{ALLOWLIST} with the reason its publish is already verifiable.\n"
+            "A job that signs must verify who made an image before it pulls it.",
             file=sys.stderr,
         )
         return 1

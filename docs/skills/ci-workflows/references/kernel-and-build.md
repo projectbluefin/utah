@@ -97,20 +97,16 @@ fails. `dispatch-iso` needs `verify_revision` to succeed, so a mislabeled
 image never reaches E2E or promotion. Pull requests push nothing, so the job
 is skipped there.
 
-## Registry caches are read-only on pull requests
+## The kernel cache is the only registry cache
 
-The kernel cache image and the layer cache are both published private by
-default, and the reusable build workflow only logs in to GHCR for non-PR
-events -- so pulling either would 401 on exactly the runs that need them
-most. It passes `GITHUB_TOKEN` through to the recipe, and `build-ghcr` uses
-it to log in (comment, `Justfile`, `build-ghcr`).
+The kernel cache image is published private by default, and the reusable build
+workflow only logs in to GHCR for non-PR events -- so pulling it would 401 on
+exactly the runs that need it most. It passes `GITHUB_TOKEN` through to the
+recipe, and `build-ghcr` uses it to log in (comment, `Justfile`, `build-ghcr`).
+`build-ghcr` verifies the image's signature before building on it.
 
-`build-ghcr` passes `--cache-from` for the image's own GHCR package always,
-and `--cache-to` only when `REGISTRY_CACHE_WRITE=1`, which the reusable
-workflow sets for non-PR events only. Pull-request and local builds read the
-cache and never write it, so nothing a PR does can poison what testing
-builds from (comment, `Justfile`, `build-ghcr`). The full registry layer
-cache narrative lives in [containerfile.md](../../containerfile.md).
+There is no registry layer cache: see
+[containerfile.md](../../containerfile.md#no-registry-layer-cache).
 
 ## sync-main-to-testing
 
