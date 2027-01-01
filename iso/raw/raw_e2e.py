@@ -624,8 +624,9 @@ def setup_state_script(boot_pass):
     """e2e-services.sh's verify_setup_state, run in the guest as the test user.
 
     Its ssh_target/scp_target reach the installed system from the host; here
-    they run locally. TEST_PASSWORD feeds its `sudo -S`."""
-    return (f"ROOT={GUEST_SCRIPTS} TEST_USER={USER} TEST_PASSWORD={PASSWORD}; "
+    they run locally. TEST_PASSWORD feeds its `sudo -S`. fail inside $(...) ends
+    only that subshell, so without set -e an unreadable contract would pass."""
+    return (f"set -e; ROOT={GUEST_SCRIPTS} TEST_USER={USER} TEST_PASSWORD={PASSWORD}; "
             'ssh_target() { bash -c "$1"; }; scp_target() { cp "$1" "${2#*:}"; }; '
             'fail() { echo "FAIL: $*" >&2; exit 1; }; '
             f"source {GUEST_SCRIPTS}/e2e-services.sh; verify_setup_state {shlex.quote(boot_pass)}")
