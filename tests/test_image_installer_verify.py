@@ -123,7 +123,7 @@ class InstalledSystemCheckTests(unittest.TestCase):
             ppm.write_bytes(b"P6\n%d %d\n255\n" % (w, h) + top * 10)
             self.assertTrue(raw_e2e.drawn(ppm, below_top_bar=True))
 
-    def run_setup_state(self, failed_unit, disabled="kanata.service"):
+    def run_setup_state(self, failed_unit, disabled="kanata.service", unreadable=""):
         """setup_state_script against e2e-services.sh, with systemctl, sudo and the contract parser stubbed."""
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
@@ -131,7 +131,8 @@ class InstalledSystemCheckTests(unittest.TestCase):
             (d / "bin").mkdir()
             shutil.copy(ROOT / "iso/scripts/e2e-services.sh", d / "e2e-services.sh")
             (d / "scripts/verify-desktop-contract.py").write_text(
-                'import sys\nprint({"enabled": "gdm.service", "user_enabled": "pipewire.socket", '
+                f'import sys\nif sys.argv[2] == {unreadable!r}: sys.exit(1)\n'
+                'print({"enabled": "gdm.service", "user_enabled": "pipewire.socket", '
                 f'"disabled": {disabled!r}}}[sys.argv[2]])\n')
             (d / "bin/sudo").write_text('#!/bin/bash\nwhile [[ $1 == -* ]]; do [[ $1 == -p ]] && shift; shift; done\n'
                                         'cat >/dev/null\nexec "$@"\n')
@@ -162,6 +163,13 @@ class InstalledSystemCheckTests(unittest.TestCase):
         failed = self.run_setup_state("gdm.service")
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("FAIL: system unit gdm.service failed during repeat boot", failed.stderr)
+
+    def test_an_unreadable_contract_fails_the_setup_state_check(self):
+        for kind in ("enabled", "user_enabled", "disabled"):
+            with self.subTest(kind=kind):
+                result = self.run_setup_state("none", unreadable=kind)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(f"FAIL: could not read [services].{kind} from the installed contract", result.stderr)
 
     def test_kanata_is_checked_only_when_the_installed_contract_lists_it(self):
         # A :stable built before kanata (#1297) has no unit and no contract
