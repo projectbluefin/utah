@@ -40,6 +40,11 @@ so `systemd-sysinstall`, `systemd-repart` and `systemd-cryptenroll` come from
 a pinned [hanthor/systemd](https://github.com/hanthor/systemd) commit
 (`SYSTEMD_REF`: systemd main plus `--install-kernel=`/`--install-boot-loader=`),
 installed under `/usr/libexec/utah-sysinstall` next to the system's systemd.
+The installer adds a drop-in for `ublue-boot-timeout.service` that skips
+`bootctl set-timeout 5` when the kernel command line contains `utah.live`.
+This preserves the firmware's boot menu timeout during a live session.
+The service can still set the timeout on the first installed systemd-boot run.
+
 The live entry carries `utah.live.installer=gnome-setup` (set by
 `build-raw-image.sh`), which starts:
 
