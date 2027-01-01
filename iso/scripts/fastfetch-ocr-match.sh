@@ -8,9 +8,10 @@
 #
 # Two independent tokens must be present, because either alone lies:
 #
-#   1. The sentinel the test's .bashrc echoes after fastfetch. Matched as
-#      E2E<sep>FASTFETCH rather than the full UTAH-E2E-FASTFETCH: OCR routinely
-#      drops the first glyph of a line, and run 35374557822 read the sentinel as
+#   1. The sentinel the harness echoes after fastfetch succeeds
+#      (FASTFETCH_CMD in iso/raw/raw_e2e.py). Matched as E2E<sep>FASTFETCH
+#      rather than the full UTAH-E2E-FASTFETCH: OCR routinely drops the first
+#      glyph of a line, and run 35374557822 read the sentinel as
 #      "TAH-E2E-FASTFETCH" on a screenshot that plainly showed fastfetch.
 #   2. A token only fastfetch's own body produces, so a sentinel left in
 #      scrollback cannot pass the gate by itself: the kernel line or another
