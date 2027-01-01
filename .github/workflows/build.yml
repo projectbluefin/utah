@@ -393,7 +393,8 @@ jobs:
       - name: Check the image is the lockdown variant
         run: |
           set -euo pipefail
-          podman run --rm --network=none --entrypoint /bin/bash localhost/utah:testing -euo pipefail -c '
+          image_id="$(podman image inspect --format '{{.Id}}' localhost/utah:testing)"
+          podman run --rm --network=none --entrypoint /bin/bash "$image_id" -euo pipefail -c '
             grep -Fx "kargs = [\"lockdown=integrity\"]" /usr/lib/bootc/kargs.d/20-lockdown.toml
             modules="$(find /usr/lib/modules -name "*.ko*" -type f)"
             test -n "$modules"
