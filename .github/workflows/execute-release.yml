@@ -166,7 +166,7 @@ jobs:
           # A reporting step can fail after all flavors have moved. In that case
           # use the same retag step as the automatic release check.
           if [ "$RELEASE_RESULT" != success ]; then
-            retagged=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            retagged=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
               --jq '[.jobs[] | select(.name == "execute / Promote release") | .steps[] |
                 select(.name == "Promote digests to target tags" and .conclusion == "success")] | length')
             if [ "$retagged" != 1 ]; then exit 0; fi

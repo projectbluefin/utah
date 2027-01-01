@@ -104,6 +104,8 @@ RETAG_STEP = "Promote digests to target tags"
 # the window that retagged inside it still counts. The release gate plus a run
 # queued behind another in the utah-stable-release group fit inside a day.
 RUN_SLACK = dt.timedelta(days=1)
+# Reruns retain the original creation time and can start up to 30 days later.
+MANUAL_RUN_SLACK = dt.timedelta(days=30) + RUN_SLACK
 # Every push to main starts a run (about a hundred a week), so the retag steps
 # are read in batches through GraphQL, not one REST jobs call per run. `ALL`
 # includes earlier attempts: a rerun's latest attempt can hide one that
@@ -163,7 +165,7 @@ def last_stable_release(
 
     Returns (when, run), or (None, None) when no run in the window retagged.
     """
-    event = "&event=workflow_dispatch" if manual_only else ""
+    event = "&event=workflow_dispatch&branch=main" if manual_only else ""
     out = _gh([
         "--paginate",
         f"repos/{repository}/actions/workflows/{RELEASE_WORKFLOW}/runs?per_page=100"
@@ -243,7 +245,7 @@ def rollback_pause(repository: str, run_id: str, *, runner) -> str | None:
     # Search from the audit, even after a long pause. A later automatic run
     # must never count as a maintainer's decision to resume.
     resumed, _ = last_stable_release(
-        repository, published - RUN_SLACK, runner=runner, exclude=run_id, manual_only=True,
+        repository, published - MANUAL_RUN_SLACK, runner=runner, exclude=run_id, manual_only=True,
     )
     if resumed is not None and resumed > published:
         return None

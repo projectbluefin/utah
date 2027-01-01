@@ -211,8 +211,9 @@ post-build verification workflows, not the complete workflow inventory:
   set. The audit prerelease is published before any copy, so it records intent,
   not success; inspect the linked run and current digests before retrying.
   Publishing the audit pauses the daily check and promotion pushes across
-  all flavors, even if no copy succeeded. The rollback opens or updates one
-  issue with the reason and instructions. Run `execute-release.yml` by hand
+  all flavors, even if no copy succeeded. The rollback attempts the copies
+  before opening or updating the issue, even if a copy fails. Run
+  `execute-release.yml` by hand
   on `main` to resume. A successful manual retag closes the issue. Tests live in
   `tests/test_rollback_stable.py` and `tests/test_release_trigger.py`.
 - `.github/workflows/graduation-check.yml` -- weekly and manual

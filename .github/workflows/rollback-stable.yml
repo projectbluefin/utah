@@ -83,6 +83,7 @@ jobs:
             [ "$now" = "$before" ] || { echo "stable changed since verification: $image"; exit 1; }
           done < <(jq -r '.[] | [.image, .from] | @tsv' <<< "$PLAN")
       - name: Record rollback intent and hold
+        id: audit
         # Publish before the first copy so an audit failure cannot leave an
         # unrecorded rollback. A failed or partial copy retains the hold.
         env:
@@ -110,8 +111,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$AUDIT_SHA" \
             --title "Stable rollback ${GITHUB_RUN_ID}" \
             --notes-file rollback-notes.md --prerelease --latest=false
-      - name: Open or update the release pause issue
-        run: python3 scripts/release-pause-issue.py open
       - name: Copy verified digests and check stable
         run: |
           set -euo pipefail
@@ -124,3 +123,7 @@ jobs:
             now=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
             [ "$now" = "$digest" ] || { echo "stable digest mismatch: $image"; exit 1; }
           done < <(jq -r '.[] | [.image, .to] | @tsv' <<< "$PLAN")
+      # An issue API failure must never block the rollback.
+      - name: Open or update the release pause issue
+        if: ${{ always() && steps.audit.outcome == 'success' }}
+        run: python3 scripts/release-pause-issue.py open

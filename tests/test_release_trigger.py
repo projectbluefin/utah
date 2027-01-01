@@ -306,7 +306,8 @@ class FakeWorld:
             out = "".join(json.dumps(run) + "\n" for run in self.runs
                           if run.get("created_at", stamp(NOW)) >= since
                           and ("event=workflow_dispatch" not in argv[3]
-                               or run["event"] == "workflow_dispatch"))
+                               or run["event"] == "workflow_dispatch")
+                          and ("branch=main" not in argv[3] or run.get("head_branch", "main") == "main"))
             return subprocess.CompletedProcess(argv, 0, out, "")
         raise AssertionError(f"unexpected command {argv}")
 
@@ -588,6 +589,8 @@ class ScheduledReleaseTests(unittest.TestCase):
         world.rollback(NOW - dt.timedelta(days=2), FLAVORS[1], "b")
         world.release(101, NOW - dt.timedelta(days=1), event="push")
         world.release(102, NOW - dt.timedelta(hours=3), conclusion="FAILURE")
+        world.release(104, NOW - dt.timedelta(hours=2))
+        world.runs[-1]["head_branch"] = "feature"
         for event, message in (("schedule", ""), ("push", PREFIX)):
             rc, stdout, written = run_main(world, event, message)
             self.assertEqual(rc, 0)
@@ -598,7 +601,8 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("is-promotion=true", written)
         self.assertEqual(world.calls, [])
-        world.release(103, NOW - dt.timedelta(hours=1))
+        world.release(103, NOW - dt.timedelta(hours=1), attempts=2)
+        world.runs[-1]["created_at"] = stamp(NOW - dt.timedelta(days=29))
         for event, message in (("schedule", ""), ("push", PREFIX)):
             rc, _, written = run_main(world, event, message)
             self.assertEqual(rc, 0)

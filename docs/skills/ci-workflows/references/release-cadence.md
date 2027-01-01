@@ -50,9 +50,10 @@ The cadence is RFC'd in #336. What runs today:
   released. Otherwise it releases, however recently `:stable` moved. Before
   scheduled releases and promotion pushes, the check reads published rollback
   audits. The latest audit pauses both paths across all flavors, even after
-  a rebuild. A preview publishes no audit. The live rollback opens or updates
-  one issue with the reason and instructions. Closing it by hand has no effect
-  on the pause. To resume, dispatch `execute-release.yml` on `main` and pass
+  a rebuild. A preview publishes no audit. After publishing the audit, the live
+  rollback attempts the copies and checks before opening or updating the
+  issue, even if a copy fails. Closing it by hand has no effect on the pause.
+  To resume, dispatch `execute-release.yml` on `main` and pass
   both gates. A successful manual retag closes the issue. An unreadable audit
   history fails the check. Each skip has a `::notice`.
 
@@ -66,9 +67,9 @@ The cadence is RFC'd in #336. What runs today:
   `testing-<yyyymmdd>-<sha7>` version label, which dates the build that was
   later released, per flavor and to the day. The retag step moves every flavor
   or fails, so one time dates them all; a failed step does not count, so the
-  last full retag stays in force. The pause check scans manual runs from
-  one day before the latest audit, allowing for queued runs. The daily
-  report looks back eight days for the last retag from any trigger.
+  last full retag stays in force. The pause check scans manual runs on
+  `main` from 31 days before the latest audit, allowing for reruns and queue time.
+  The daily report looks back eight days for the last retag from any trigger.
   An unreadable registry or Actions API fails `check-trigger` rather than
   guessing. A run is serialized by the `utah-stable-release` concurrency group.
   `just check-repos` fetches the reusable workflow at the caller's pinned
