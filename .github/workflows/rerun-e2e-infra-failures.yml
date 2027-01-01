@@ -13,7 +13,7 @@ name: Re-run E2E infra failures
 # and classifies it only if it is a completed, failed first attempt.
 on:
   # Runs from the default branch and never checks out the triggering run's code.
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [Post-Testing E2E]
     types: [completed]
   schedule:

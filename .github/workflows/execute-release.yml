@@ -22,8 +22,7 @@ concurrency:
   group: utah-stable-release
   cancel-in-progress: false
 
-permissions:
-  id-token: write
+permissions: {}
 
 jobs:
   # config/flavors.json is the single source for which images exist. Promoting
@@ -145,4 +144,3 @@ jobs:
       # floating v1 tag, so the gate cannot drift from that evidence (#773).
       # tests/test_iso_ci.py keeps the two refs equal.
       gate_test_ref: ddb4404b5574abcb53756215e5af865047b79027 # v1
-    secrets: inherit

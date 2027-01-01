@@ -25,9 +25,7 @@ concurrency:
   group: sync-main-to-testing
   cancel-in-progress: false
 
-permissions:
-  contents: write
-  actions: write
+permissions: {}
 
 jobs:
   before:
