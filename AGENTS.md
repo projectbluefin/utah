@@ -7,9 +7,9 @@ Utah composes [Bluefin](https://projectbluefin.io) on the Fedora Hummingbird
 the structural differences. Utah is pre-alpha: it has a build, not users.
 
 It publishes `:testing` images, a monthly gnome-setup install medium, and a
-rolling `:stable` tag. **`:stable` is released without a human step** once the
-release gate passes, daily or on a promotion merge, so whatever merges to
-`main` can reach it
+rolling `:stable` tag. **`:stable` releases automatically** after the release
+gate passes, daily or on a promotion merge, so whatever merges to `main` can
+reach it. After a rollback, both paths pause until a maintainer releases by hand
 ([release cadence](docs/skills/ci-workflows/references/release-cadence.md)).
 
 [`docs/SKILL.md`](docs/SKILL.md) maps each task to the page that covers it.

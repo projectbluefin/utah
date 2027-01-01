@@ -22,7 +22,7 @@ only branches in this repository count as the promotion branch.
 
 The daily schedule releases whenever :testing has something :stable lacks, with
 no minimum age and no human step, unless a rollback newer than the last release
-removed that digest. ScheduledReleaseTests drive it against a fake registry and
+paused automatic releases. ScheduledReleaseTests drive it against a fake registry and
 a fake Actions API.
 """
 import contextlib
@@ -177,8 +177,9 @@ class EndToEndTests(unittest.TestCase):
             return result, out.read_text()
 
     def test_the_promotion_subject_writes_true_to_github_output(self):
-        result, written = self.run_script(EVENT="push", MESSAGE=PREFIX)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        world = FakeWorld()
+        rc, _, written = run_main(world, event="push", message=PREFIX)
+        self.assertEqual(rc, 0)
         self.assertIn("is-promotion=true", written)
 
     def test_an_ordinary_push_writes_false_to_github_output(self):
@@ -230,7 +231,7 @@ class FakeWorld:
                 self.tag(image, "stable", stable)
 
     def release(self, run_id: int, retagged: dt.datetime | None, *, conclusion="SUCCESS",
-                attempts: int = 1) -> None:
+                attempts: int = 1, event="workflow_dispatch") -> None:
         """An execute-release run; `retagged` is when its retag step finished."""
         node = f"WFR_{run_id}"
         checks = [{"name": "check-trigger", "steps": [
@@ -246,7 +247,7 @@ class FakeWorld:
                 {"name": release_trigger.RETAG_STEP, "conclusion": conclusion,
                  "completedAt": stamp(retagged)},
             ]})
-        self.runs.append({"id": run_id, "node_id": node,
+        self.runs.append({"id": run_id, "node_id": node, "event": event,
                           "html_url": f"https://github.com/{REPO}/actions/runs/{run_id}"})
         self.check_runs[node] = checks
 
@@ -303,7 +304,10 @@ class FakeWorld:
                 f"repos/{REPO}/actions/workflows/execute-release.yml/runs?"):
             since = argv[3].split("created=%3E%3D")[1]
             out = "".join(json.dumps(run) + "\n" for run in self.runs
-                          if run.get("created_at", stamp(NOW)) >= since)
+                          if run.get("created_at", stamp(NOW)) >= since
+                          and ("event=workflow_dispatch" not in argv[3]
+                               or run["event"] == "workflow_dispatch")
+                          and ("branch=main" not in argv[3] or run.get("head_branch", "main") == "main"))
             return subprocess.CompletedProcess(argv, 0, out, "")
         raise AssertionError(f"unexpected command {argv}")
 
@@ -424,14 +428,14 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertIn("is-promotion=false", written)
         self.assertIn(url, stdout)
 
-    def test_new_testing_digest_releases_on_the_normal_schedule(self):
+    def test_nightly_rebuild_stays_paused(self):
         world = FakeWorld()
         world.all_flavors(testing="c", stable="a")
         world.release(101, NOW - dt.timedelta(days=7, hours=2))
         world.rollback(NOW - dt.timedelta(days=6), FLAVORS[0], "b", target="c")
         rc, _, written = run_main(world)
         self.assertEqual(rc, 0)
-        self.assertIn("is-promotion=true", written)
+        self.assertIn("is-promotion=false", written)
 
     def test_rollback_older_than_the_last_retag_is_ignored(self):
         world = FakeWorld()
@@ -466,12 +470,11 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertIn("is-promotion=true", written)
         self.assertIn("no execute-release run retagged :stable in the last 8.0 days", stdout)
 
-    def test_only_a_published_rollback_audit_for_the_same_flavor_blocks(self):
+    def test_drafts_and_unrelated_releases_do_not_pause(self):
         world = FakeWorld()
         world.all_flavors(testing="a", stable="a")
         world.tag(FLAVORS[0], "testing", "b")
         recent = NOW - dt.timedelta(days=1)
-        world.rollback(recent, FLAVORS[1], "b")
         world.rollback(recent, FLAVORS[0], "b")
         world.audits[-1]["draft"] = True
         world.rollback(recent, FLAVORS[0], "b")
@@ -495,7 +498,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         world.rollback(NOW - dt.timedelta(days=1), FLAVORS[0], "b")
         world.audits[0]["body"] = "No digest table"
         with self.assertRaises(release_trigger.ReleaseCheckError):
-            release_trigger.latest_matching_rollback(REPO, {}, None, runner=world)
+            release_trigger.latest_rollback(REPO, runner=world)
 
     def test_the_scan_covers_a_week_plus_slack_and_reads_every_attempt(self):
         world = FakeWorld()
@@ -503,7 +506,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         world.release(101, NOW - dt.timedelta(days=1), attempts=2)
         _, _, written = run_main(world)
         self.assertIn("is-promotion=true", written)
-        runs, graphql = world.gh_calls()[:2]
+        _, runs, graphql = world.gh_calls()[:3]
         self.assertIn("created=%3E%3D2026-11-01T06:02:00Z", runs[3])
         self.assertEqual(graphql, ["gh", "api", "graphql", "--input", "-"])
         self.assertEqual(world.queries[0]["variables"]["job"], "execute / Promote release")
@@ -580,19 +583,38 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertTrue(all(c[:5] == ["skopeo", "inspect", "--no-tags", "--format", "{{.Digest}}"]
                             for c in skopeo))
 
-    def test_manual_dispatch_and_promotion_merge_are_unchanged(self):
-        """Neither reads the registry or the release history: they always decide as before."""
+    def test_only_a_successful_manual_retag_resumes_automatic_releases(self):
         world = FakeWorld()
-        world.all_flavors(testing="b", stable="a")
-        world.release(101, NOW - dt.timedelta(hours=1))
-        world.rollback(NOW - dt.timedelta(minutes=30), FLAVORS[0], "b")
-        for event, message in (("workflow_dispatch", ""), ("push", f"{PREFIX} (#200)")):
-            with self.subTest(event=event):
-                world.calls.clear()
-                rc, _, written = run_main(world, event=event, message=message)
-                self.assertEqual(rc, 0)
-                self.assertIn("is-promotion=true", written)
-                self.assertEqual(world.calls, [])
+        world.all_flavors(testing="c", stable="a")
+        world.rollback(NOW - dt.timedelta(days=2), FLAVORS[1], "b")
+        world.release(101, NOW - dt.timedelta(days=1), event="push")
+        world.release(102, NOW - dt.timedelta(hours=3), conclusion="FAILURE")
+        world.release(104, NOW - dt.timedelta(hours=2))
+        world.runs[-1]["head_branch"] = "feature"
+        for event, message in (("schedule", ""), ("push", PREFIX)):
+            rc, stdout, written = run_main(world, event, message)
+            self.assertEqual(rc, 0)
+            self.assertIn("paused", stdout)
+            self.assertIn("is-promotion=false", written)
+        world.calls.clear()
+        rc, _, written = run_main(world, "workflow_dispatch")
+        self.assertEqual(rc, 0)
+        self.assertIn("is-promotion=true", written)
+        self.assertEqual(world.calls, [])
+        world.release(103, NOW - dt.timedelta(hours=1), attempts=2)
+        world.runs[-1]["created_at"] = stamp(NOW - dt.timedelta(days=29))
+        for event, message in (("schedule", ""), ("push", PREFIX)):
+            rc, _, written = run_main(world, event, message)
+            self.assertEqual(rc, 0)
+            self.assertIn("is-promotion=true", written)
+
+    def test_unreadable_audits_stop_a_promotion_too(self):
+        world = FakeWorld()
+        world.audit_error = "HTTP 503"
+        rc, stdout, written = run_main(world, "push", PREFIX)
+        self.assertEqual(rc, 1)
+        self.assertIn("HTTP 503", stdout)
+        self.assertEqual(written, "")
 
 
 class WorkflowWiringTests(unittest.TestCase):

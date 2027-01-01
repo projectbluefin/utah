@@ -59,12 +59,16 @@ jobs:
     permissions:
       packages: write
       contents: write
+      issues: write
     env:
       PLAN: ${{ needs.verify.outputs.plan }}
       REASON: ${{ inputs.reason }}
       TARGET: ${{ inputs.target }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Install skopeo
         run: sudo apt-get update -qq && sudo apt-get install -y -qq skopeo
       - name: Authenticate registry writes
@@ -74,11 +78,12 @@ jobs:
       - name: Check stable has not changed
         run: |
           set -euo pipefail
-          while IFS=$'\t' read -r image before digest; do
+          while IFS=$'\t' read -r image before; do
             now=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
             [ "$now" = "$before" ] || { echo "stable changed since verification: $image"; exit 1; }
-          done < <(jq -r '.[] | [.image, .from, .to] | @tsv' <<< "$PLAN")
+          done < <(jq -r '.[] | [.image, .from] | @tsv' <<< "$PLAN")
       - name: Record rollback intent and hold
+        id: audit
         # Publish before the first copy so an audit failure cannot leave an
         # unrecorded rollback. A failed or partial copy retains the hold.
         env:
@@ -118,3 +123,7 @@ jobs:
             now=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://ghcr.io/projectbluefin/${image}:stable")
             [ "$now" = "$digest" ] || { echo "stable digest mismatch: $image"; exit 1; }
           done < <(jq -r '.[] | [.image, .to] | @tsv' <<< "$PLAN")
+      # An issue API failure must never block the rollback.
+      - name: Open or update the release pause issue
+        if: ${{ always() && steps.audit.outcome == 'success' }}
+        run: python3 scripts/release-pause-issue.py open
