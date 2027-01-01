@@ -268,6 +268,11 @@ PORTAL_GRACE = 90
 # counts as frozen, and how gdbus words one unanswered call.
 SHELL_GRACE = 120
 DBUS_TIMEOUT = "Timeout was reached"
+# A wedged live session is a deadlock inside GNOME Shell (run 52662735401: its
+# main thread and the dconf worker thread wait on each other, so the portal
+# times out and gnome-setup never opens). A fresh boot of the same medium
+# does not hit it, so the live stage is attempted this many times.
+LIVE_ATTEMPTS = 2
 
 
 def parse_failed_units(text):
@@ -346,19 +351,55 @@ def session_state_command():
     ))
 
 
-def shell_stacks_command(user):
+def shell_stacks_command(user, *, live=False):
     """The guest command that prints where user's frozen GNOME Shell is stuck.
 
-    It ends the Shell: the image promises no debugger, but systemd-coredump unwinds
-    every thread of a process that aborts, with function names. Run it only on
-    a Shell that no longer answers. `sudo` serves the live user and is a no-op
-    for root. Every part is best effort.
+    It ends the Shell: the image promises no debugger, but systemd-coredump
+    unwinds every thread of a process that aborts, with function names. Run it
+    only on a Shell that no longer answers. `sudo` serves the live user and is
+    a no-op for root. Every part is best effort.
+
+    live: the live session's root is a 25%-RAM overlayfs (utah-live-root.service),
+    which ran out of space while systemd-coredump streamed an uncompressed Shell
+    core in run 52067985241. Mount a larger tmpfs on /var/lib/systemd/coredump,
+    relabel it for SELinux, disable storage and compression (so systemd-coredump
+    neither halves its tmpfs budget nor skips unwinding on truncation), and
+    restart systemd-coredumpd.service so its private mount namespace sees the
+    new mount and config before aborting the Shell.
     """
-    return (f"for p in $(pgrep -u {shlex.quote(user)} -x gnome-shell); do "
-            "echo \"== gnome-shell $p threads\"; ps -L -o tid,stat,wchan:32,comm -p $p 2>&1 || true; "
-            "sudo kill -ABRT $p 2>&1 || true; "
-            "for _ in $(seq 60); do sudo coredumpctl info --no-pager $p >/dev/null 2>&1 && break; sleep 2; done; "
-            "echo \"== gnome-shell $p stacks\"; sudo coredumpctl info --no-pager $p 2>&1 || true; done")
+    parts = []
+    if live:
+        parts.extend((
+            "echo '== prepare live coredump'",
+            "sudo mkdir -p /var/lib/systemd/coredump /run/systemd/coredump.conf.d 2>&1 || true",
+            "printf '[Coredump]\\nStorage=none\\nCompress=no\\n' | "
+            "sudo tee /run/systemd/coredump.conf.d/99-utah-e2e.conf 2>&1 >/dev/null || true",
+            "mountpoint -q /var/lib/systemd/coredump || "
+            "sudo mount -t tmpfs -o mode=0755,size=75% tmpfs /var/lib/systemd/coredump 2>&1 || true",
+            "sudo restorecon /var/lib/systemd/coredump 2>&1 || true",
+            "if sudo systemctl is-active --quiet systemd-coredumpd.service 2>/dev/null; then "
+            "sudo systemctl restart systemd-coredumpd.service 2>&1 || true; "
+            "for _ in $(seq 30); do "
+            "sudo systemctl is-active --quiet systemd-coredump-register.service 2>/dev/null && break; "
+            "sleep 1; done; fi",
+        ))
+    parts.extend((
+        "echo '== space before'",
+        "df -h / /var/lib/systemd/coredump 2>&1 || true",
+        "free -h 2>&1 || true",
+        "cat /proc/sys/kernel/core_pattern 2>&1 || true",
+        f"for p in $(pgrep -u {shlex.quote(user)} -x gnome-shell); do "
+        "echo \"== gnome-shell $p threads\"; ps -L -o tid,stat,wchan:32,comm -p $p 2>&1 || true; "
+        "sudo kill -ABRT $p 2>&1 || true; "
+        "for _ in $(seq 60); do sudo coredumpctl info --no-pager $p >/dev/null 2>&1 && break; sleep 2; done; "
+        "echo \"== gnome-shell $p stacks\"; sudo coredumpctl info --no-pager $p 2>&1 || true; done",
+        "echo '== space after'",
+        "df -h / /var/lib/systemd/coredump 2>&1 || true",
+        "free -h 2>&1 || true",
+        "echo '== coredump journal'",
+        "sudo journalctl -b --no-pager -o short-monotonic -u 'systemd-coredump*' 2>&1 | tail -n 80 || true",
+    ))
+    return "; ".join(parts)
 
 
 class Results:
@@ -379,6 +420,7 @@ class Results:
         self.started = None
         self.error = None
         self.checks = {}
+        self.live_retries = []
 
     def begin(self, stage):
         if stage not in STAGES:
@@ -417,7 +459,8 @@ class Results:
                 "installer": self.installer, "medium": self.medium, "backend": self.backend,
                 "encryption": self.encryption,
                 "stages": stages, "boots": self.boots, "flatpaks": self.flatpaks,
-                "composefs": self.composefs, "installed_checks": self.checks, "timings": dict(timings or {})}
+                "composefs": self.composefs, "installed_checks": self.checks,
+                "live_retries": self.live_retries, "timings": dict(timings or {})}
 
 
 def flatpak_problems(baked, installed, removed=None, dropped=()):
@@ -581,8 +624,9 @@ def setup_state_script(boot_pass):
     """e2e-services.sh's verify_setup_state, run in the guest as the test user.
 
     Its ssh_target/scp_target reach the installed system from the host; here
-    they run locally. TEST_PASSWORD feeds its `sudo -S`."""
-    return (f"ROOT={GUEST_SCRIPTS} TEST_USER={USER} TEST_PASSWORD={PASSWORD}; "
+    they run locally. TEST_PASSWORD feeds its `sudo -S`. fail inside $(...) ends
+    only that subshell, so without set -e an unreadable contract would pass."""
+    return (f"set -e; ROOT={GUEST_SCRIPTS} TEST_USER={USER} TEST_PASSWORD={PASSWORD}; "
             'ssh_target() { bash -c "$1"; }; scp_target() { cp "$1" "${2#*:}"; }; '
             'fail() { echo "FAIL: $*" >&2; exit 1; }; '
             f"source {GUEST_SCRIPTS}/e2e-services.sh; verify_setup_state {shlex.quote(boot_pass)}")
@@ -590,6 +634,10 @@ def setup_state_script(boot_pass):
 
 class Fail(Exception):
     pass
+
+
+class LiveSessionStall(Fail):
+    """The live session cannot draw the installer's window: a boot to retry, not an image to blame."""
 
 
 def accel_args(kvm_writable, ci):
@@ -902,6 +950,9 @@ class Harness:
         self.mon_sock = str(self.work / f"{name}-monitor.sock")
         self.qmp_sock = str(self.work / f"{name}-qmp.sock")
         self.serial = self.work / f"{name}-serial.log"
+        # A killed VM leaves its sockets behind; a reboot must not mistake them for its own.
+        for stale in (self.mon_sock, self.qmp_sock):
+            Path(stale).unlink(missing_ok=True)
         self.ssh_port = ssh_port
         cmd = ["qemu-system-x86_64", "-name", name, "-machine", "q35", "-m", str(self.args.ram),
                "-smp", str(self.args.cpus),
@@ -1240,7 +1291,7 @@ class Harness:
         if self.shell_frozen(runner):
             log(f"  the live session's GNOME Shell is frozen (evidence/live-shell-stacks-{label}.txt)")
             self.save(f"live-shell-stacks-{label}.txt",
-                      self.ssh("liveuser", shell_stacks_command("liveuser"), password="live", check=False))
+                      self.ssh("liveuser", shell_stacks_command("liveuser", live=True), password="live", check=False))
 
     def require_shell(self, phase):
         """Fail with the reason when the installed desktop is frozen.
@@ -1288,7 +1339,7 @@ class Harness:
                 message = stall()
                 if message:
                     self.record_wait_failure(what, nodes)
-                    raise Fail(message)
+                    raise LiveSessionStall(message)
             if now >= end:
                 break
             time.sleep(2)
@@ -1593,6 +1644,24 @@ class Harness:
             self.setup_diagnose(r, "failure")
             raise
         self.after_install()
+
+    def restart_live(self, attempt, reason=""):
+        """Stop the stalled live VM and keep its evidence under attempt-N/ for the next boot."""
+        if self.vm is not None and self.vm.poll() is None:
+            self.collect_journal(f"attempt-{attempt}")
+        self.stop_vm()
+        kept = self.evidence / f"attempt-{attempt}"
+        kept.mkdir(exist_ok=True)
+        for f in list(self.evidence.iterdir()):
+            if f.is_file():
+                f.rename(kept / f.name)
+        # The next boot truncates the serial and QEMU logs; keep this boot's.
+        for log_file in (getattr(self, "serial", None), getattr(self, "work", None) and self.work / "live-qemu.log"):
+            if log_file is not None and Path(log_file).is_file():
+                shutil.copy(log_file, kept / Path(log_file).name)
+        self.results.live_retries.append({"attempt": attempt, "reason": str(reason), "evidence": kept.name})
+        self.results.current = None
+        self.portal_failed_at = None
 
     def setup_diagnose(self, runner, label):
         """Best effort: never replace the original failure with a diagnostic error."""
@@ -2416,6 +2485,27 @@ class Harness:
         self.stop_vm(lambda: self.ssh("root", "systemctl poweroff --no-block", check=False))
         self.start_vm(name, self.installed_drives, self.vars_installed, self.args.ssh_port + 1, tpm=tpm)
 
+    def switch_to_candidate(self, attempts=3, delay=30):
+        """`bootc switch` to the candidate; it must stage a deployment.
+
+        GHCR now and then answers "blob unknown" for a blob it served minutes
+        before, so that answer alone is retried. Any other failure is final.
+        """
+        output = ""
+        for attempt in range(1, attempts + 1):
+            out = self.ssh("root", f"bootc switch {shlex.quote(self.args.candidate)} 2>&1", timeout=3600, check=False)
+            output += out
+            self.save("bootc-switch.log", output)
+            staged = (json.loads(self.ssh("root", "bootc status --json"))["status"].get("staged") or {})
+            staged_digest = (staged.get("image") or {}).get("imageDigest")
+            log(f"  staged: {staged_digest}")
+            if staged_digest:
+                return
+            if "blob unknown" not in out or attempt == attempts:
+                raise Fail("bootc switch staged nothing (evidence/bootc-switch.log)")
+            log(f"  the registry answered 'blob unknown' (attempt {attempt} of {attempts}); trying again in {delay} s")
+            time.sleep(delay)
+
     def installed(self):
         log("=== Stage 3: first boot of the installed disk ===")
         self.results.begin("first boot unlock")
@@ -2441,14 +2531,8 @@ class Harness:
         log("=== Stage 4: bootc switch to the candidate digest ===")
         self.results.begin("bootc switch")
         start = time.time()
-        out = self.ssh("root", f"bootc switch {shlex.quote(self.args.candidate)} 2>&1", timeout=3600, check=False)
-        self.save("bootc-switch.log", out)
+        self.switch_to_candidate()
         self.timings["bootc-switch-seconds"] = int(time.time() - start)
-        staged = (json.loads(self.ssh("root", "bootc status --json"))["status"].get("staged") or {})
-        staged_digest = (staged.get("image") or {}).get("imageDigest")
-        log(f"  staged: {staged_digest}")
-        if not staged_digest:
-            raise Fail("bootc switch staged nothing (evidence/bootc-switch.log)")
         # Encrypted, without the TPM: the recovery key gnome-setup showed (the second key when there is no TPM).
         self.restart_installed("installed-switch", tpm=False)
         unlock, label = plan["after bootc switch"]
@@ -2649,11 +2733,19 @@ def main():
         ap.error("--iso and --boot-as go together")
     h = Harness(args)
     try:
-        h.live()
-        if args.install == "gui":
-            h.gnome_setup_install()
-        else:
-            h.gnome_setup_script_install()
+        for attempt in range(1, LIVE_ATTEMPTS + 1):
+            h.live()
+            try:
+                if args.install == "gui":
+                    h.gnome_setup_install()
+                else:
+                    h.gnome_setup_script_install()
+                break
+            except LiveSessionStall as stall:
+                if attempt == LIVE_ATTEMPTS:
+                    raise
+                log(f"live session stalled (attempt {attempt} of {LIVE_ATTEMPTS}), booting it again: {stall}")
+                h.restart_live(attempt, stall)
         h.installed()
         h.results.finish()
         log("PASS: all stages")

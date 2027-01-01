@@ -3,12 +3,12 @@ ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:7ab39d8c45
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:f6bf059e32c3aeb302ba2e0449dfc6b495b3780868e61438e147dc502eb67e8f
+ARG PACKAGE_IMAGE_SHA=sha256:01f8ec4198c23d4a0a16505718ebb618a4427850c2cbd3d32f64789e49a282bf
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
 ARG COMMON_IMAGE=ghcr.io/projectbluefin/common
-ARG COMMON_IMAGE_SHA=sha256:b466b6992a245130e81f8ad56f7bcda0ea6d6e0c53818aa01b9dd61423b9dc59
+ARG COMMON_IMAGE_SHA=sha256:97a84cc3c2e3d77e3afa73d9196f707092fcc259b0e62106f0569e28ffe94838
 ARG COMMON_IMAGE_REF=${COMMON_IMAGE}@${COMMON_IMAGE_SHA}
 ARG BREW_IMAGE=ghcr.io/ublue-os/brew
 ARG BREW_IMAGE_SHA=sha256:4f76d1863640cfadda2a9ac44a7617b44df2422f68e3c2309e6b212676307ff6
@@ -372,8 +372,8 @@ ARG ENABLE_SSHD=0
 # so bump it when Dakota does. UUPD_SHA256 is the x86_64 tarball digest from
 # the release's published uupd_<version>_checksums.txt; a mutable download
 # that executed in the image is otherwise unverified. Change both together.
-ARG UUPD_VERSION=v1.5.10
-ARG UUPD_SHA256=40478a7d2fef3048981f90cc7b4617c681340b1cf390e7c74e86c44015393c27
+ARG UUPD_VERSION=v1.6.0
+ARG UUPD_SHA256=4d94be4db29b4fb939af054560b8cbfc6de5af1781c2acb154ca34a793ba57f3
 # The units, uupd-manual.service, the polkit rule and /etc/uupd/config.json
 # are Dakota's (elements/bluefin/uupd.bst), installed by the factory's
 # dakota-config-uupd package; only the binary is downloaded here.

@@ -62,6 +62,9 @@ post-build verification workflows, not the complete workflow inventory:
   job runs the shared download-pinning gate in fail mode, including on merge
   groups and dispatches. Its documented substring exceptions live in
   `.github/pinned-fetches-allowlist.txt`; review them when their fetches change.
+  The `zizmor` job (`Audit GitHub Actions`) fails on a workflow-safety finding
+  of medium severity and confidence or higher. Accept one only with an inline
+  `# zizmor: ignore[rule]` and a comment that says why.
   The contract checkout fetches extension submodules in a separate
   five-attempt, serialized retry step because external hosts can transiently
   return 5xx responses. CI passes `--force` so an interrupted clone that left an

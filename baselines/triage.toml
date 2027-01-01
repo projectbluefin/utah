@@ -35,7 +35,6 @@ efivar = { status = "waived", area = "boot", issue = "#1225", reason = "efisecdb
 uutils-coreutils = { status = "waived", area = "cli-tools", issue = "#1229", reason = "available through Homebrew (`brew install uutils-coreutils`); GNU coreutils stay in the image because bootupd/bootc rely on GNU cp semantics (#1433)" }
 sudo = { status = "planned", area = "auth-security", issue = "#1229", reason = "sudo_logsrvd and sudo_sendlog; sudo-rs is /usr/bin/sudo, C sudo stays for PAM and sudoers, as on Dakota" }
 libvirt = { status = "planned", area = "virt-dev", issue = "#1232", reason = "Installed from the factory (libvirt-daemon-kvm, libvirt-daemon-config-network, libvirt-client) and disabled by preset, as Dakota; ujust setup-virtualization turns it on; closes on the next baseline" }
-qemu = { status = "planned", area = "virt-dev", issue = "#1232", reason = "Installed from the factory (qemu-kvm, virtiofsd); closes on the next baseline" }
 usbredir = { status = "planned", area = "virt-dev", issue = "#1232" }
 nspawn = { status = "planned", area = "virt-dev", issue = "#1232" }
 flatpak-builder = { status = "planned", area = "virt-dev", issue = "#1232" }
@@ -93,6 +92,10 @@ swtpm = { status = "untriaged", area = "virt-dev", reason = "Software TPM emulat
 "/usr/lib/systemd/system/nvme-discoverd.service" = { status = "planned", area = "system-daemons", issue = "#1236", reason = "Unit for nvme-discoverd; see /usr/bin/nvme-discoverd" }
 xdg-native-messaging-proxy = { status = "untriaged", area = "desktop-apps", reason = "User unit for the browser native-messaging portal proxy; not yet decided whether Utah ships it" }
 
+# --- QEMU commands still missing after #1232 --------------------------------
+
+qemu = { status = "untriaged", area = "virt-dev", reason = "Utah ships qemu-kvm and virtiofsd. Still undecided whether to ship the user-mode emulators qemu-aarch64 and qemu-riscv64 or the helpers elf2dmp, qemu-edid and qemu-keymap" }
+
 # --- Deliberate differences -------------------------------------------------
 
 bluefin = { status = "waived", reason = "bluefin-wallpaper-month.service; Utah removed the unused wallpaper services on purpose (#1916)" }
@@ -104,7 +107,7 @@ freerdp = { status = "waived", reason = "FreeRDP client, proxy and shadow-server
 yelp = { status = "waived", reason = "packages/base.toml [excluded] removes the yelp viewer; Utah keeps yelp-libs and yelp-xsl for help content" }
 dbus = { status = "waived", reason = "Utah runs dbus-broker; dbus-launch is an X11 session helper" }
 wpa-supplicant = { status = "waived", reason = "Templated wpa_supplicant units; GNOME OS disables them by preset, and NetworkManager drives wpa_supplicant over D-Bus" }
-systemd = { status = "waived", reason = "GNOME OS systemd build: networkd (Utah manages networking with NetworkManager), sysupdate (Utah updates with bootc), and units from a newer systemd than Hummingbird ships" }
+systemd = { status = "waived", reason = "Utah uses NetworkManager instead of networkd and networkctl. The journal gateway, remote and upload units serve, receive and send logs over the network, outside the desktop logging requirements. Utah uses zswap with a disk-backed swap file instead of systemd-zram-setup@.service (#1224)" }
 fdsdk-lic-dedup = { status = "waived", reason = "freedesktop-sdk licence deduplication build helper" }
 sysext-utils = { status = "waived", reason = "GNOME OS system-extension build tooling; Utah does not ship sysexts" }
 

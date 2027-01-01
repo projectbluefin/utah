@@ -168,7 +168,7 @@ jobs:
           set -euo pipefail
           [[ "$IMAGE_B" == *@sha256:* ]]
           repo="${IMAGE_B%@*}"
-          digest=$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing")
+          digest=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$repo:testing")
           echo "IMAGE_A=$repo@$digest" >> "$GITHUB_ENV"
           echo "A=$repo@$digest  B=$IMAGE_B"
       - name: Install A, live on it, update to B, roll back
@@ -207,7 +207,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.resolve.outputs.suites) }}
-    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@6cc766053e369fa4e87c47bc601cc2fab5ed1ce2 # v1
+    uses: projectbluefin/testsuite/.github/workflows/e2e.yml@ddb4404b5574abcb53756215e5af865047b79027 # v1
     with:
       image: ${{ fromJSON(needs.resolve.outputs.testsuite_refs)[matrix.image] }}
       compose_image: false
@@ -215,7 +215,7 @@ jobs:
       test_repository: projectbluefin/testsuite
       # The tests checked out must be the commit the e2e.yml above comes from,
       # or workflow and tests drift apart (#946). Renovate bumps both together.
-      test_ref: 6cc766053e369fa4e87c47bc601cc2fab5ed1ce2 # v1
+      test_ref: ddb4404b5574abcb53756215e5af865047b79027 # v1
 
   # :testing is a ratchet over commits, not a mirror of the branch tip. The
   # tested digests become :testing when their commit is the promoted commit or

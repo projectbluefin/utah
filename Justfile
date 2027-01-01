@@ -405,7 +405,7 @@ build-ghcr base_name stream flavor kernel_pin="":
         echo "cosign is required to verify the kernel cache before building" >&2
         exit 1
       fi
-      digest="$(skopeo inspect "docker://${cache_ref}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["Digest"])')"
+      digest="$(skopeo inspect --no-tags "docker://${cache_ref}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["Digest"])')"
       cache_ref="${cache_ref%:*}@${digest}"
       "$cosign_bin" verify "$cache_ref" \
         --certificate-oidc-issuer https://token.actions.githubusercontent.com \
@@ -539,7 +539,7 @@ build-local stream="testing" package_image="localhost/utah-packages:local-merged
     if [ -z "$base_image" ]; then
       command -v cosign >/dev/null 2>&1 || { echo "cosign is required to verify the kernel cache before building (or set BASE_IMAGE)" >&2; exit 1; }
       base_image="ghcr.io/{{ repo_organization }}/{{ kernel_cache_image }}:$(./scripts/kernel-cache-tag.sh)"
-      digest="$(skopeo inspect "docker://${base_image}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["Digest"])')"
+      digest="$(skopeo inspect --no-tags "docker://${base_image}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["Digest"])')"
       base_image="${base_image%:*}@${digest}"
       cosign verify "$base_image" \
         --certificate-oidc-issuer https://token.actions.githubusercontent.com \

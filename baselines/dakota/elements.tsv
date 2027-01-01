@@ -27,6 +27,7 @@ bluefin-glog.bst	glog
 bluefin-gnome-epub-thumbnailer.bst	gnome-epub-thumbnailer
 bluefin-gnome-ponytail-daemon.bst	gnome-ponytail-daemon
 bluefin-gnome-shell-extensions.bst	gnome-shell-extensions
+bluefin-gnome-software-shim.bst	gnome-software-shim
 bluefin-gtk4-layer-shell.bst	gtk4-layer-shell
 bluefin-gum.bst	gum
 bluefin-hyperv-daemons.bst	hyperv-daemons
@@ -95,6 +96,7 @@ bluefin-sudo-rs.bst	sudo-rs
 bluefin-swapfile.bst	swapfile
 bluefin-syncthing.bst	syncthing
 bluefin-sysstat.bst	sysstat
+bluefin-systemd-presets.bst	systemd-presets
 bluefin-tailscale-setup.bst	tailscale-setup
 bluefin-tailscale.bst	tailscale
 bluefin-tealdeer.bst	tealdeer
@@ -112,6 +114,7 @@ bluefin-virtiofsd.bst	virtiofsd
 bluefin-virtualization.bst	virtualization
 bluefin-vte.bst	vte
 bluefin-wallpapers.bst	wallpapers
+bluefin-waypipe.bst	waypipe
 bluefin-wireplumber-pcsp.bst	wireplumber-pcsp
 bluefin-xdg-native-messaging-proxy.bst	xdg-native-messaging-proxy
 bluefin-xdg-terminal-exec.bst	xdg-terminal-exec
@@ -1011,6 +1014,7 @@ gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-android-udev-rules.bst
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-dotconf.bst	dotconf
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-espeak-ng.bst	espeak-ng
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-fish.bst	fish
+gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-glib-static.bst	glib-static
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-graphviz.bst	graphviz
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-intltool.bst	intltool
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-just.bst	just
@@ -1027,10 +1031,12 @@ gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-numactl.bst	numactl
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-nvme-cli.bst	nvme-cli
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-openldap.bst	openldap
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-opensc.bst	opensc
+gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-pcre2-static.bst	pcre2-static
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-perl-parse-yapp.bst	perl-parse-yapp
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-pkcs11-helper.bst	pkcs11-helper
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-ppp.bst	ppp
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-python3-six.bst	python3-six
+gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-qemu-user.bst	qemu-user
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-qemu.bst	qemu
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-rpcsvc-proto.bst	rpcsvc-proto
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-samba.bst	samba
@@ -1046,6 +1052,7 @@ gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-usbredir.bst	usbredir
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-virglrenderer.bst	virglrenderer
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-wl-clipboard.bst	wl-clipboard
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-words.bst	words
+gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-zlib-ng-static.bst	zlib-ng-static
 gnome-build-meta.bst-freedesktop-sdk-extra.bst-components-zram-generator.bst	zram-generator
 gnome-build-meta.bst-gnomeos-deps-NetworkManager-openconnect.bst	NetworkManager-openconnect
 gnome-build-meta.bst-gnomeos-deps-NetworkManager-openvpn.bst	NetworkManager-openvpn

@@ -60,6 +60,15 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(name, "registry-timeout")
         self.assertIn("pinging container registry ghcr.io", evidence)
 
+    def test_the_stalled_ubuntu_mirror_that_cost_run_52860943139_is_infra(self):
+        name, evidence = rerun.classify(fixture("prepare-host-timeout.log"))
+        self.assertEqual(name, "prepare-host-timeout")
+        self.assertIn("has timed out after 40 minutes", evidence)
+
+    def test_another_step_timing_out_is_not_infra(self):
+        self.assertIsNone(rerun.classify(failing(
+            "##[error]The action 'Run the testsuite' has timed out after 40 minutes."))[0])
+
     def test_product_failures_are_not_infra(self):
         # Real failing steps from E2E runs 44351106183 (testsuite SELinux
         # denial) and 44467894369 (lifecycle EFI mount check).
@@ -90,6 +99,8 @@ class ClassifyTests(unittest.TestCase):
             "gnome-gitlab-tls": "fatal: unable to access 'https://gitlab.gnome.org/GNOME/"
                                 "blueprint-compiler.git/': TLS connect error: "
                                 "error:0A000126:SSL routines::unexpected eof while reading",
+            "prepare-host-timeout": "##[error]The action 'Prepare host (podman storage and work dir on "
+                                    "/mnt, QEMU, KVM)' has timed out after 40 minutes.",
             "libpod-lock": "Error: failed to open 2048 locks in /libpod_lock: file exists",
         }
         self.assertEqual(set(samples), {s.name for s in rerun.SIGNATURES})
@@ -252,11 +263,40 @@ class WorkflowTests(unittest.TestCase):
         job = self.workflow["jobs"]["rerun"]
         self.assertEqual(job["environment"], "e2e-infra-retry-wait")
         self.assertIn("needs.classify.outputs.infra == 'true'", job["if"])
-        self.assertIn("github.event_name == 'workflow_run'", job["if"])
+        self.assertIn("github.event_name != 'workflow_dispatch'", job["if"])
         script = job["steps"][0]["run"]
         self.assertNotIn("sleep", script)
         self.assertIn('gh run rerun "$RUN_ID" --failed', script)
         self.assertIn('"completed 1"', script)
+
+    def test_a_schedule_finds_runs_that_build_yml_started(self):
+        # GITHUB_TOKEN-started runs send no workflow_run event, so poll.
+        self.assertEqual(self.workflow[True]["schedule"], [{"cron": "11,26,41,56 * * * *"}])
+        steps = self.workflow["jobs"]["classify"]["steps"]
+        pick = next(step for step in steps if step.get("id") == "pick")["run"]
+        for needle in ("post-testing-e2e.yml/runs?per_page=1", '.status == "completed"',
+                       '.conclusion == "failure"', ".run_attempt == 1", ".head_repository.full_name"):
+            self.assertIn(needle, pick)
+        classify = next(step for step in steps if step.get("id") == "classify")
+        self.assertEqual(classify["if"],
+                         "steps.pick.outputs.run_id != '' && steps.previous.outputs.cache-hit != 'true'")
+        rerun_job = self.workflow["jobs"]["rerun"]
+        self.assertEqual(rerun_job["steps"][0]["env"]["RUN_ID"], "${{ needs.classify.outputs.run_id }}")
+
+    def test_only_automatic_negative_decisions_skip_repeat_downloads(self):
+        steps = self.workflow["jobs"]["classify"]["steps"]
+        previous = next(step for step in steps if step.get("id") == "previous")
+        self.assertIn("actions/cache/restore@", previous["uses"])
+        self.assertEqual(previous["if"],
+                         "steps.pick.outputs.run_id != '' && github.event_name != 'workflow_dispatch'")
+        self.assertTrue(previous["with"]["lookup-only"])
+        self.assertEqual(previous["with"]["key"],
+                         "e2e-no-retry-${{ steps.pick.outputs.run_id }}-${{ hashFiles('scripts/e2e-infra-rerun.py') }}")
+        save = next(step for step in steps if "actions/cache/save@" in step.get("uses", ""))
+        self.assertEqual(save["if"],
+                         "steps.classify.outputs.infra == 'false' && github.event_name != 'workflow_dispatch'")
+        self.assertEqual(save["with"]["key"], "${{ steps.previous.outputs.cache-primary-key }}")
+        self.assertEqual(save["with"]["path"], previous["with"]["path"])
 
     def test_only_the_re_run_job_can_write(self):
         self.assertEqual(self.workflow["permissions"], {})

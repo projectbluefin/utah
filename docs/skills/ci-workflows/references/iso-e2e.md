@@ -64,8 +64,13 @@ stopped is not in the journal, which is why the coredumps matter.
 The harness now says so instead of guessing. While it waits for the first
 page it asks the guest whether the session's portal units failed; a portal
 that failed is given `PORTAL_GRACE` seconds to come back (the installer can
-open its window without a portal) and the stage then fails with the reason
-rather than running out its whole 300 s budget. Every stage-2 failure also
+open its window without a portal) and the wait then raises `LiveSessionStall` with the reason
+rather than running out its whole 300 s budget. `main()` boots the live session
+again, up to `LIVE_ATTEMPTS` (2) times, since a fresh boot of the same medium
+does not hit the deadlock; only the last stall fails the stage. A discarded
+attempt's evidence, journal, serial and QEMU logs are kept under
+`evidence/attempt-N/`, and a run that passed on a retry says so in
+`results.json` under `live_retries`. Every stage-2 failure also
 writes `evidence/live-session-failure.txt`: the session's portal and
 accessibility units with their results and journal, the shell's and the
 installer's process state (including the shell's kernel stack), the system's
@@ -80,6 +85,17 @@ frozen" once `SHELL_GRACE` seconds pass without an answer. In both stages a
 frozen Shell is then aborted so that systemd-coredump unwinds its threads:
 `evidence/live-shell-stacks-failure.txt` and `evidence/shell-stacks-<phase>.txt`
 name the functions it was stuck in. The kernel stack only says `futex_wait`.
+In the live session, `/var/lib/systemd/coredump` sits on the 25%-RAM root
+overlay (`utah-live-root.service`), which filled up before the Shell core
+finished writing in run 52067985241 (`ENOSPC`, `Storage: none`, no stacks).
+Before aborting the live Shell, `shell_stacks_command` mounts a 75%-RAM tmpfs
+on `/var/lib/systemd/coredump`, relabels it with `restorecon`, writes a
+`/run/systemd/coredump.conf.d/99-utah-e2e.conf` drop-in (`Storage=none`,
+`Compress=no`, avoiding systemd-coredump's tmpfs half-space truncation path
+that drops the fd before unwinding), and restarts `systemd-coredumpd.service`
+so its private mount namespace sees the new mount and config. Both stages also
+record `df`, `free`, `core_pattern`, and `systemd-coredump*` journal lines
+alongside the stacks so a failed capture explains itself.
 
 `promote-to-testing` needs `gnome-setup` and `testsuite` for every flavor
 (#1329, #1569) and `upgrade-lifecycle`: a red or skipped leg skips it, so
@@ -249,7 +265,12 @@ One red leg skips `promote-to-testing`, so a transient fault wastes the whole
 run. In run 44538634534 every LUKS, lifecycle and production-ISO job passed,
 and two testsuite legs failed on a GHCR `fetching blob: received unexpected
 HTTP status: 500`. `rerun-e2e-infra-failures.yml` fires when a Post-Testing
-E2E run completes with `failure` on `run_attempt` 1. `scripts/e2e-infra-rerun.py`
+E2E run completes with `failure` on `run_attempt` 1. `build.yml` starts E2E with
+its own `GITHUB_TOKEN`, which sends no `workflow_run` event, so the workflow
+also polls every 15 minutes. It takes the newest E2E run and classifies it only if it is a
+completed, failed first attempt. Automatic checks skip repeat downloads while
+the decision to leave that run red is cached for the same classifier version.
+Manual dispatch always reads the logs. `scripts/e2e-infra-rerun.py`
 downloads every failed, timed-out or cancelled job's log and judges only the
 step that printed the first `##[error]`, so a fault an earlier step recovered
 from cannot excuse a later product failure. The signatures, each tied to the
@@ -262,7 +283,8 @@ served `updates` metadata that did not match the metalink checksum),
 `Could not resolve host: codeberg.org`, a GNOME GitLab 5xx on a `git clone`
 (run 45673646964: 12 testsuite legs, the gnome-ponytail-daemon clone), a GNOME
 GitLab TLS connect error on a `git fetch` (run 51494775301: `gnome-setup`
-fetching `blueprint-compiler`), and `libpod_lock`. Add one only with a
+fetching `blueprint-compiler`), and `libpod_lock`, and the 40-minute timeout of the `Prepare host` step while apt
+downloads Ubuntu packages (run 52860943139). Add one only with a
 run that shows it, and a fixture under `tests/fixtures/e2e-infra/`.
 
 When every failed job matches, the `rerun` job runs `gh run rerun --failed`

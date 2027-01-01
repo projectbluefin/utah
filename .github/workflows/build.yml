@@ -63,14 +63,38 @@ concurrency:
   group: utah-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # renovate: datasource=github-releases depName=casey/just
+  JUST_VERSION: "1.60.0"
+
 jobs:
   # Shared supply-chain gate: reject mutable downloads without a verification pin.
   pinned_fetches:
     permissions:
       contents: read
-    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@07da70455cbb5eb9381195889fe9a95b1f141973 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-pinned-fetches.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
     with:
       mode: fail
+
+  # Shared workflow-safety gate: fail a change that gives a job rights it does
+  # not use, passes on every secret, or pastes an expression into a shell
+  # command. Accept a finding only with an inline `# zizmor: ignore[rule]` and
+  # a comment that says why.
+  zizmor:
+    name: Audit GitHub Actions
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: zizmor
+        uses: docker://ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+        with:
+          args: --offline --format=github --min-severity=medium --min-confidence=medium .
 
   # Resolve the complete transaction against the same pinned inputs as the
   # image before starting the flavor matrix, including extension build tools.
@@ -118,6 +142,8 @@ jobs:
         run: bash .github/scripts/update-submodules-with-retry.sh --force
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
       - name: Install host test dependencies
         run: python3 -m pip install -q -r tests/requirements.txt
       - name: Validate manifests
@@ -206,7 +232,7 @@ jobs:
           mkdir -p "${DOCKER_CONFIG}"
           # Anonymous pulls are enough to check whether the tag is published;
           # only the push needs credentials, and a fork PR has none to give.
-          echo "$GITHUB_TOKEN" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin \
+          echo "$GITHUB_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin \
             || echo "::warning title=ghcr login failed::continuing; a cache hit can still be read anonymously"
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -280,7 +306,7 @@ jobs:
   build_main:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@07da70455cbb5eb9381195889fe9a95b1f141973 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
     permissions:
       contents: read
       packages: write
@@ -374,7 +400,7 @@ jobs:
   build_kernel:
     needs: [contract, kernel_cache]
     if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.kernel_flavors != '[]' }}
-    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@07da70455cbb5eb9381195889fe9a95b1f141973 # v1
+    uses: projectbluefin/actions/.github/workflows/reusable-build.yml@e7a45bafb001a07bb269634a9e22254ac6b9a7e3 # v1
     permissions:
       contents: read
       packages: write
@@ -415,6 +441,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
       - name: Prepare disposable VM host
         run: |
           set -euo pipefail
@@ -489,7 +517,7 @@ jobs:
           set -euo pipefail
           image_name=$(python3 scripts/flavors.py image "$REVIEW_FLAVOR")
           repo="ghcr.io/projectbluefin/${image_name}"
-          candidate="$repo@$(skopeo inspect --format '{{.Digest}}' "docker://$repo:testing")"
+          candidate="$repo@$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$repo:testing")"
           python3 iso/raw/raw_e2e.py --raw "$WORK/medium.raw" --work "$WORK/e2e" --install gui --tpm \
             --candidate "$candidate" --ssh-key "$WORK/id_ed25519" --backend "$MEDIUM_BACKEND" \
             --backend-decision "$WORK/raw-evidence/backend.json" \

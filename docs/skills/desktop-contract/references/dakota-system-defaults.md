@@ -79,6 +79,9 @@ Swap follows Dakota (#1224), not zram: `zram-generator(-defaults)` are gone.
   need and skips small disks and filesystems that cannot hold a swapfile (the
   live ISO's overlay). The `.swap` unit is pulled in by a static
   `swap.target.wants` link, so existing installs get it on upgrade.
+- Utah-only: `bluefin-swapfile-init` replaces a swapfile that has no swap
+  signature. A power loss while it was being written leaves one, and Dakota's
+  script keeps it, so swap never comes up on that machine.
 - Utah-only: Hummingbird builds zstd as a module (`CONFIG_CRYPTO_ZSTD=m`),
   and zswap resolves `zswap.compressor=zstd` during kernel init, before the
   root is mounted. `usr/lib/dracut/dracut.conf.d/50-utah-zswap-zstd.conf`
