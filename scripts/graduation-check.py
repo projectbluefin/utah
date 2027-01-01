@@ -29,6 +29,12 @@ from pathlib import Path
 
 import yaml
 
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+import green_gate_callers as _callers
+
 # Conclusions that count as a failure for the failure-rate share.
 FAILURE_CONCLUSIONS = {"failure", "timedout", "timed_out", "action_required",
                        "startup_failure"}
@@ -100,28 +106,31 @@ def _http_get_json(url: str, token: str):
         return json.loads(resp.read().decode())
 
 
-def _run_gate_conclusion(token, run: dict, gate_job: str):
+def _run_gate_conclusion(token, run: dict, gate_job: str,
+                         *, target: dict | None = None):
     """The conclusion of one gate job within a workflow run.
 
     A gate job's real GitHub name may carry a matrix suffix such as
     ``e2e (${{ matrix.image }})``; match the base name followed by " (" so an
-    unrelated job like ``e2e-cleanup`` is not confused with the gate.
-    A matrix gate passes only when every leg passes, so the first non-success
-    conclusion wins and an all-passing run is "success".
+    unrelated job like ``e2e-cleanup`` is not confused with the gate. When
+    ``target`` specifies reusable-workflow callers, match only ``<caller> /
+    <gate-job>`` legs from callers whose effective ``with:`` inputs satisfy
+    the gate. A matrix gate passes only when every leg passes, so any failure
+    conclusion wins over other non-success conclusions and an all-passing run
+    is "success".
     """
-    jobs_url = run.get("jobs_url", "").replace("{?page,per_page}", "")
-    data = _http_get_json(jobs_url + "?per_page=100", token)
-    legs = [j.get("conclusion") for j in data.get("jobs", [])
-            if j.get("name", "") == gate_job
-            or j.get("name", "").startswith(gate_job + " (")]
-    if not legs:
-        return None
-    bad = [c for c in legs if c != "success"]
-    return bad[0] if bad else "success"
+    if target is None:
+        target = {
+            "gate_job": gate_job,
+            "gate_job_name": None,
+            "callers": None,
+        }
+    jobs = _callers.fetch_run_jobs(_http_get_json, token, run)
+    return _callers.match_gate_job_conclusion(jobs, target, FAILURE_CONCLUSIONS)
 
 
 def fetch_workflow_runs(token, owner, repo, workflow, per_page: int,
-                        gate_job: str):
+                        gate_job: str, *, target: dict | None = None):
     """Newest-first recent runs of a workflow, reduced to the gate job's
     conclusion. Returns a list of run dicts.
 
@@ -135,10 +144,45 @@ def fetch_workflow_runs(token, owner, repo, workflow, per_page: int,
     for run in data.get("workflow_runs", []):
         runs.append({
             "status": run.get("status"),
-            "conclusion": _run_gate_conclusion(token, run, gate_job),
+            "conclusion": _run_gate_conclusion(
+                token, run, gate_job, target=target),
             "started_at": run.get("run_started_at") or run.get("started_at"),
             "run_id": run.get("id"),
         })
+    return runs
+
+
+def fetch_gate_runs(token, owner, repo, gate: dict, per_page: int,
+                    root: Path):
+    """Newest-first recent runs that count as evidence for ``gate``.
+
+    Gates without ``with:`` query ``gate["workflow"]`` directly. Gates with
+    ``with:`` inputs query only caller workflows whose effective inputs satisfy
+    every required key, and grade only the matching ``<caller> / <job>`` legs.
+    """
+    targets = _callers.resolve_gate_targets(root, gate)
+    if not targets:
+        return []
+    if len(targets) == 1 and targets[0]["callers"] is None:
+        t = targets[0]
+        return fetch_workflow_runs(
+            token, owner, repo, t["workflow"], per_page, t["gate_job"],
+        )
+    runs = []
+    for target in targets:
+        runs.extend(fetch_workflow_runs(
+            token, owner, repo, target["workflow"], per_page,
+            target["gate_job"], target=target,
+        ))
+    if len(targets) > 1:
+        epoch_min = datetime.min.replace(tzinfo=timezone.utc)
+        runs.sort(
+            key=lambda r: (
+                _parse_date(r.get("started_at")) or epoch_min,
+                r.get("run_id") or 0,
+            ),
+            reverse=True,
+        )
     return runs
 
 
@@ -211,9 +255,9 @@ def main(argv=None) -> int:
                   f"consecutive>={bar['required_consecutive_passes']}, "
                   f"failure_rate<={bar['maximum_failure_rate']}")
             continue
-        runs = fetch_workflow_runs(
-            args.token, owner, repo, gate["workflow"],
-            int(bar["lookback_runs"]), gate["job"],
+        runs = fetch_gate_runs(
+            args.token, owner, repo, gate,
+            int(bar["lookback_runs"]), root,
         )
         reports.append(report_for(crit, runs, bar))
 
