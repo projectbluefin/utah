@@ -36,15 +36,19 @@ def prepare(target, flavors, registry, github, runner=subprocess.run):
         # cosign v3.1.7 reads a legacy .sig signature only with
         # --new-bundle-format=false, which hides a new-format signature. Try
         # both; the identity checks are the same either way.
-        for bundle_format in (["--new-bundle-format=false"], []):
+        failures = []
+        for label, bundle_format in (("legacy signature", ["--new-bundle-format=false"]),
+                                     ("default format", [])):
             result = runner([
                 "cosign", "verify", "--certificate-identity-regexp", IDENTITY,
                 "--certificate-oidc-issuer", ISSUER, *bundle_format, pinned,
             ], capture_output=True, text=True, check=False)
             if not result.returncode:
                 break
+            failures.append(f"{label}: {result.stderr.strip()}")
         if result.returncode:
-            raise ratchet.PromotionError(f"{pinned}: signature verification failed: {result.stderr}")
+            raise ratchet.PromotionError(
+                f"{pinned}: signature verification failed:\n" + "\n".join(failures))
         commit = ratchet.require_status(image, digest, pinned, registry, github)
         previous = registry.digest(f"{base}:stable")
         if previous is None:

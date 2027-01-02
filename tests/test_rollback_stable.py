@@ -66,6 +66,22 @@ class RollbackTests(unittest.TestCase):
             self.prepare()
         self.github.statuses.assert_not_called()
 
+    def test_signature_failure_reports_both_tries(self):
+        def verify(args, **_):
+            legacy = "--new-bundle-format=false" in args
+            error = "no matching identity" if legacy else "no matching signatures exist"
+            return subprocess.CompletedProcess(args, 1, "", error)
+
+        self.runner.side_effect = verify
+        with self.assertRaises(ratchet.PromotionError) as caught:
+            self.prepare()
+        message = str(caught.exception)
+        self.assertIn("signature verification failed", message)
+        self.assertIn("@" + DIGEST, message)
+        self.assertIn("legacy signature: no matching identity", message)
+        self.assertIn("default format: no matching signatures exist", message)
+        self.github.statuses.assert_not_called()
+
     def test_a_signature_in_either_format_is_accepted(self):
         def verify(args, **_):
             legacy = "--new-bundle-format=false" in args
