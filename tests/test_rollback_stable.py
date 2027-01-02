@@ -66,6 +66,22 @@ class RollbackTests(unittest.TestCase):
             self.prepare()
         self.github.statuses.assert_not_called()
 
+    def test_a_signature_in_either_format_is_accepted(self):
+        def verify(args, **_):
+            legacy = "--new-bundle-format=false" in args
+            return subprocess.CompletedProcess(args, int(legacy == new_format), "", "no signatures found")
+
+        for new_format in (False, True):
+            with self.subTest(new_format=new_format):
+                self.runner.reset_mock()
+                self.runner.side_effect = verify
+                self.assertEqual(len(self.prepare()), 2)
+                self.assertEqual(self.runner.call_count, 4 if new_format else 2)
+                for call in self.runner.call_args_list:
+                    self.assertIn(rollback.IDENTITY, call.args[0])
+                    self.assertIn(rollback.ISSUER, call.args[0])
+                    self.assertTrue(call.args[0][-1].endswith("@" + DIGEST))
+
     def test_evidence_fails_closed(self):
         for field, value in (("state", "failure"), ("description", OLD), ("creator", "someone")):
             with self.subTest(field=field):

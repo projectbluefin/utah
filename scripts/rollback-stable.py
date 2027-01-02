@@ -33,10 +33,16 @@ def prepare(target, flavors, registry, github, runner=subprocess.run):
         # Resolve once, then verify, read labels, look up evidence and copy only
         # by this digest. A same-day tag rebuild cannot change the chosen bytes.
         pinned = f"{base}@{digest}"
-        result = runner([
-            "cosign", "verify", "--certificate-identity-regexp", IDENTITY,
-            "--certificate-oidc-issuer", ISSUER, pinned,
-        ], capture_output=True, text=True, check=False)
+        # cosign v3.1.7 reads a legacy .sig signature only with
+        # --new-bundle-format=false, which hides a new-format signature. Try
+        # both; the identity checks are the same either way.
+        for bundle_format in (["--new-bundle-format=false"], []):
+            result = runner([
+                "cosign", "verify", "--certificate-identity-regexp", IDENTITY,
+                "--certificate-oidc-issuer", ISSUER, *bundle_format, pinned,
+            ], capture_output=True, text=True, check=False)
+            if not result.returncode:
+                break
         if result.returncode:
             raise ratchet.PromotionError(f"{pinned}: signature verification failed: {result.stderr}")
         commit = ratchet.require_status(image, digest, pinned, registry, github)

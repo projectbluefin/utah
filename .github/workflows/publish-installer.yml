@@ -142,6 +142,8 @@ jobs:
           printf '%s' "$GH_TOKEN" | oras login ghcr.io -u "$GH_ACTOR" --password-stdin
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
       # :testing is a tag anyone with packages: write can move. Prove that our
       # own build on testing made this digest before pulling it, so this job
       # never signs a medium built from someone else's image (#2541).
