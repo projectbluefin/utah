@@ -28,7 +28,7 @@ run `rpm -qf /usr/lib/systemd/boot/efi/systemd-bootx64.efi` inside that image.
 | `grubx64.efi` (`grub2-efi-x64` 2.12-66.fc44, Fedora) | all, installed | Fedora Secure Boot CA 20250530 | OK |
 | Kernel `7.3.8-200.fc44` (Fedora's, as `BASE_IMAGE` ships it; carries the btrfs fix since #2026 retired Utah's rebuild) | main, nvidia | Fedora Secure Boot Signer (Fedora Secure Boot CA 20200709), read from the PE signature 2026-12-10 | OK |
 | In-tree modules of that kernel | main, nvidia | Fedora's per-build module key | follow the kernel |
-| OGC kernel `7.1.8-ogc1` (`scripts/install-ogc-kernel.sh`) | gaming, nvidia-gaming | none; `CONFIG_MODULE_SIG` unset | **refused by shim** |
+| OGC kernel `7.3.9-ogc2` (inventoried as 7.1.8-ogc1, same unsigned path; `scripts/install-ogc-kernel.sh`) | gaming, nvidia-gaming | none; `CONFIG_MODULE_SIG` unset | **refused by shim** |
 | NVIDIA open `nvidia*.ko` 595.99.02 (`scripts/install-nvidia.sh`) | nvidia, nvidia-gaming | none | **refused by lockdown** |
 | `v4l2loopback.ko` 0.15.4 (`scripts/install-v4l2loopback.sh`) | all, except `main` built with `KERNEL_LOCKDOWN=true` (loaded on demand) | none | **refused by lockdown** (OBS virtual camera only; boot unaffected) |
 | `systemd-bootx64.efi` (`systemd-boot-unsigned` 261.2-1.1.hum1, Hummingbird) | all (bootctl updates); live ISO `EFI/BOOT/BOOTX64.EFI` | none | **refused by firmware** |

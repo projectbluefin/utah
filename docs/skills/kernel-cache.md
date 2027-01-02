@@ -96,11 +96,11 @@ same join for builds without the cache; a test keeps the two copies equal.
 
 The image-based installer builds a composefs medium only on a kernel with the
 fix and falls back to ostree on any other (`scripts/kernel_verity.py`: the
-fix in the package changelog, 7.4 or newer, older than 7.2 without
-`CONFIG_BTRFS_EXPERIMENTAL`, or the former rebuild's `.utah1` release marker).
-A base kernel without the fix therefore moves that medium back to ostree
-instead of breaking it; teach the selector the new kernel's marker if Fedora
-carries a backport under another name.
+fix in the package changelog, 7.3.8 or newer except 7.4-rc1, older than 7.2
+without `CONFIG_BTRFS_EXPERIMENTAL`, or the former rebuild's `.utah1` release
+marker). A base kernel without the fix therefore moves that medium back to
+ostree instead of breaking it; teach the selector the new kernel's marker if
+Fedora carries a backport under another name.
 
 ## What the tag hashes
 
@@ -236,6 +236,15 @@ flavor initializes its native driver (`[drm] Initialized amdgpu` in the journal)
 rather than falling back to `simpledrm`. When diagnosing a black live session,
 compare `live-serial.log` for `[drm] Initialized` lines between the `main` and `gaming`
 diagnostics artifacts before reading GDM logs.
+
+The OGC kernel also turns on the kernel hardening options that `x86_64_defconfig`
+omits and Fedora's kernel enables (`SECURITY_YAMA`, `SECURITY_LANDLOCK`,
+`HARDENED_USERCOPY`, `FORTIFY_SOURCE`, `SLAB_FREELIST_HARDENED`,
+`SLAB_FREELIST_RANDOM`, `INIT_ON_ALLOC_DEFAULT_ON`, `SECURITY_DMESG_RESTRICT`),
+all gated in `required_config`. `renovate.json` tracks `OGC_TAG` and `OGC_COMMIT`
+together weekly against `OpenGamingCollective/linux` (review required; not
+automerged), and `install-ogc-kernel.sh` derives `CONFIG_LOCALVERSION` from
+`OGC_TAG` so the kernel release tracks the tag automatically.
 
 ```bash
 just kernel-cache-tag

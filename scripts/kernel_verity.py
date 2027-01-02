@@ -6,17 +6,17 @@ that have not arrived yet: intact files log "FILE CORRUPTED" and sometimes read
 back as EIO. A composefs root is nothing but fs-verity objects, so bootc's
 composefs backend is only safe on a kernel with the fix, mainline
 254e15591ee4 ("btrfs: fix the fsverity callback where unexpected range is
-verified", first in v7.4-rc2; docs/skills/kernel-cache.md). Every Utah kernel
-qualifies today: main and nvidia boot Fedora's own signed kernel, whose
-changelog names the fix from 7.3.6 on, and the gaming flavors' OGC 7.1.x
-predates large data folios (in 7.1 they exist only under
-CONFIG_BTRFS_EXPERIMENTAL, which its config leaves off). A base kernel without
-the fix moves the installers back to ostree; it does not break composefs
-installs.
+verified", first in v7.4-rc2, backported to stable in 7.3.8;
+docs/skills/kernel-cache.md). Every Utah kernel qualifies today: main and
+nvidia boot Fedora's own signed kernel, whose changelog names the fix from
+7.3.6 on, and the gaming flavors boot OGC 7.3.9+, which carries the 7.3.8
+stable backport (older OGC 7.1.x predated large data folios unless
+CONFIG_BTRFS_EXPERIMENTAL was enabled). A base kernel without the fix moves the
+installers back to ostree; it does not break composefs installs.
 
 A kernel counts as fixed when its release carries the marker of Utah's former
 rebuild (`.utahN`), its package changelog names the fix (254e15591ee4, the linux-next
-id dcf8811f63af, or the subject), its version is 7.4 or newer (7.4-rc1
+id dcf8811f63af, or the subject), its version is 7.3.8 or newer (7.4-rc1
 excepted), or it is older than 7.2 without CONFIG_BTRFS_EXPERIMENTAL.
 
 Runs inside the image or on a booted system (it reads / unless --root):
@@ -53,19 +53,22 @@ def decide(release, changelog="", config=""):
     found = next((m for m in FIX_MARKERS if m in changelog), None)
     if found:
         return True, f"the {release} package changelog names the fix ({found})"
-    version = re.match(r"(\d+)\.(\d+)", release)
+    version = re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", release)
     if not version:
         return False, f"cannot read a version from kernel release {release!r}"
     major_minor = (int(version.group(1)), int(version.group(2)))
+    patch = int(version.group(3)) if version.group(3) is not None else 0
     if major_minor >= (7, 4):
         if major_minor == (7, 4) and RC1.search(release.split("-", 1)[-1]):
             return False, f"{release} is 7.4-rc1; the fix landed in v7.4-rc2"
         return True, f"{release} is 7.4 or newer, which carries 254e15591ee4"
+    if major_minor == (7, 3) and patch >= 8:
+        return True, f"{release} is 7.3.8 or newer, which carries 254e15591ee4 in stable"
     if major_minor < (7, 2):
         if re.search(r"^CONFIG_BTRFS_EXPERIMENTAL=y$", config, re.M):
             return False, f"{release} predates 7.2 but enables CONFIG_BTRFS_EXPERIMENTAL (large data folios)"
         return True, f"{release} predates btrfs large data folios (7.2), so it has no regression to fix"
-    return False, f"{release} is 7.2 or 7.3 without 254e15591ee4 in its changelog"
+    return False, f"{release} is 7.2 or pre-7.3.8 without 254e15591ee4 in its changelog"
 
 
 def select(requested, release, fixed, reason):

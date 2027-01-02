@@ -47,6 +47,21 @@
     },
     {
       "customType": "regex",
+      "description": "Tracks the OGC gaming kernel tag and pinned commit together in scripts/install-ogc-kernel.sh. Uses git-tags (git ls-remote) rather than github-tags because OpenGamingCollective/linux carries the full Linux tag history; extractVersionTemplate and regex versioning keep only vX.Y[.Z]-ogcN releases (excluding -rc and -lts tags) and compare the -ogcN build number numerically.",
+      "managerFilePatterns": [
+        "/^scripts/install-ogc-kernel\\.sh$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\r?\\n)OGC_TAG=\"\\$\\{OGC_KERNEL_TAG:-(?<currentValue>v\\d+\\.\\d+(?:\\.\\d+)?-ogc\\d+)\\}\"\\r?\\nOGC_COMMIT=\"\\$\\{OGC_KERNEL_COMMIT:-(?<currentDigest>[0-9a-f]{40})\\}\"(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "OpenGamingCollective/linux",
+      "packageNameTemplate": "https://github.com/OpenGamingCollective/linux",
+      "datasourceTemplate": "git-tags",
+      "extractVersionTemplate": "^(?<version>v\\d+\\.\\d+(?:\\.\\d+)?-ogc\\d+)$",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?-ogc(?<build>\\d+)$"
+    },
+    {
+      "customType": "regex",
       "description": "Track pinned tool versions in workflow env vars annotated with a '# renovate:' comment",
       "managerFilePatterns": [
         "/^\\.github/workflows/.+\\.yml$/"
@@ -110,6 +125,22 @@
       "groupName": "Red Hat Hardened Images",
       "schedule": [
         "before 6am on monday"
+      ]
+    },
+    {
+      "description": "OGC gaming kernel bumps rebuild the kernel cache (~2 hours) and ship a new kernel to the gaming flavors. Check weekly and hold updates for human review (automerge false stops Renovate; needs-owner-merge stops the hive from merging).",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "OpenGamingCollective/linux"
+      ],
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "automerge": false,
+      "addLabels": [
+        "needs-owner-merge"
       ]
     },
     {

@@ -1,5 +1,7 @@
 """The boot gates kept from the fisherman harness: fastfetch OCR and OGC kernel config."""
 import importlib.util
+import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -359,3 +361,71 @@ class OgcKernelConfigGateTests(unittest.TestCase):
                 result = self.gate(body)
                 self.assertEqual(result.returncode, 1, f"{symbol} is not gated")
                 self.assertIn(f"missing CONFIG_{symbol}", result.stderr)
+
+    def test_hardening_options_are_required_and_enabled(self):
+        # Parity with the Fedora kernel on the other flavors (#2451).
+        hardening = (
+            "SECURITY_YAMA",
+            "SECURITY_LANDLOCK",
+            "HARDENED_USERCOPY",
+            "FORTIFY_SOURCE",
+            "SLAB_FREELIST_HARDENED",
+            "SLAB_FREELIST_RANDOM",
+            "INIT_ON_ALLOC_DEFAULT_ON",
+            "SECURITY_DMESG_RESTRICT",
+        )
+        symbols = self.required_symbols()
+        script = self.SCRIPT.read_text()
+        for symbol in hardening:
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, symbols)
+                self.assertRegex(script, rf"--enable {symbol}(?:\s|$)")
+
+    def test_localversion_follows_ogc_tag_instead_of_hardcoding_ogc1(self):
+        script = self.SCRIPT.read_text()
+        self.assertNotIn('--set-str LOCALVERSION "-ogc1"', script)
+        self.assertIn('--set-str LOCALVERSION "$ogc_localversion"', script)
+
+    def test_werror_is_disabled_for_resolve_btfids(self):
+        # x86_64_defconfig sets WERROR=y, making resolve_btfids warnings fatal
+        # when built-in i915 and modular xe share Intel display trace types (#2453).
+        self.assertRegex(self.SCRIPT.read_text(), r"--disable WERROR(?:\s|$)")
+
+    def test_renovate_tracks_ogc_tag_and_commit_together(self):
+        renovate = json.loads((ROOT / "renovate.json").read_text())
+        manager = next(m for m in renovate["customManagers"]
+                       if m.get("depNameTemplate") == "OpenGamingCollective/linux")
+        self.assertEqual(manager.get("datasourceTemplate"), "git-tags")
+        self.assertEqual(manager.get("packageNameTemplate"),
+                         "https://github.com/OpenGamingCollective/linux")
+        rel = "scripts/install-ogc-kernel.sh"
+        self.assertTrue(any(re.search(p.strip("/"), rel)
+                            for p in manager["managerFilePatterns"]))
+        script = self.SCRIPT.read_text()
+        patterns = [re.sub(r"\(\?<(\w+)>", "(?P<\\1>", s) for s in manager["matchStrings"]]
+        matches = [m for p in patterns for m in re.finditer(p, script)]
+        self.assertEqual(len(matches), 1)
+        self.assertRegex(matches[0]["currentValue"], r"^v\d+\.\d+(?:\.\d+)?-ogc\d+$")
+        self.assertRegex(matches[0]["currentDigest"], r"^[0-9a-f]{40}$")
+        # Extract and versioning patterns must accept standard OGC tags
+        # (including 2-part .0 releases and multi-digit -ogcN) and skip RCs,
+        # LTS tags and plain upstream Linux tags.
+        extract_re = re.sub(r"\(\?<(\w+)>", "(?P<\\1>", manager["extractVersionTemplate"])
+        version_re = re.sub(r"\(\?<(\w+)>", "(?P<\\1>",
+                            manager["versioningTemplate"].removeprefix("regex:"))
+        for good in ("v7.3.9-ogc2", "v7.3.4-ogc10", "v7.4-ogc1"):
+            with self.subTest(good=good):
+                m = re.match(extract_re, good)
+                self.assertIsNotNone(m)
+                vm = re.match(version_re, m["version"])
+                self.assertIsNotNone(vm)
+        for bad in ("v7.2-rc7-ogc1", "v6.18.68-lts-ogc1", "v7.3.11", "v7.4-rc1"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(re.match(extract_re, bad))
+        rules = [
+            r for r in renovate.get("packageRules", [])
+            if "OpenGamingCollective/linux" in r.get("matchDepNames", [])
+        ]
+        self.assertTrue(rules)
+        self.assertIs(rules[-1].get("automerge"), False)
+        self.assertIn("needs-owner-merge", rules[-1].get("addLabels", []))

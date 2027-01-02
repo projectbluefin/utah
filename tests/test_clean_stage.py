@@ -61,7 +61,7 @@ def build_tree(root: Path) -> None:
     (root / "tmp/stray.tmp").write_text("residue\n")
 
     (root / "utah-cache/kernel-rpms").mkdir(parents=True)
-    (root / "utah-cache/kernel-rpms/kernel-7.1.8-ogc1.rpm").write_bytes(b"1.5 GB, pretend\n")
+    (root / "utah-cache/kernel-rpms/kernel-7.3.9-ogc2.rpm").write_bytes(b"1.5 GB, pretend\n")
     # The reproducible-build surface: /usr and /etc with files whose mtimes are
     # deliberately far in the future, plus the dnf5 transaction history the
     # script must drop. The mtime test asserts clean-stage pins the former to

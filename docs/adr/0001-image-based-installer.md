@@ -207,9 +207,9 @@ patch (`7.3.5-200.1.utah1.fc44`); since the base image moved to Fedora's
 signed `7.3.8-200.fc44`, which carries the fix, it boots that kernel
 (#2026, `docs/skills/kernel-cache.md`). Moving Utah to a signed kernel without the fix therefore
 moves the medium back to ostree instead of breaking it; the selector accepts
-the `.utah` marker, the fix in the package changelog, 7.4 or newer, and
-kernels older than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL` (the gaming
-flavors' OGC 7.1.x).
+the `.utah` marker, the fix in the package changelog, 7.3.8 or newer except
+7.4-rc1 (the gaming flavors' OGC 7.3.9), and kernels older than 7.2 without
+`CONFIG_BTRFS_EXPERIMENTAL`.
 
 ### What was proven
 

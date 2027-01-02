@@ -200,16 +200,23 @@ class KernelVeritySelectorTests(unittest.TestCase):
         # Fedora's kernel since the base image moved to 7.3.8 (main, nvidia).
         self.assertTrue(self.decide("7.3.8-200.fc44.x86_64", "- Linux v7.3.8\n- btrfs: fix the fsverity "
                                     "callback where unexpected range is verified (Qu Wenruo)"))
-        self.assertTrue(self.decide("7.1.8-ogc1"))  # gaming: before large data folios
-        self.assertTrue(self.decide("7.3.9-200.fc44.x86_64", "- btrfs: fix the fsverity callback where "
+        self.assertTrue(self.decide("7.1.8-ogc1"))  # before large data folios
+        self.assertTrue(self.decide("7.3.8-ogc1"))  # stable 7.3.8 backport
+        self.assertTrue(self.decide("7.3.9-ogc2"))  # gaming: carries 7.3.8 stable backport
+        self.assertTrue(self.decide("7.3.10-ogc1"))
+        self.assertTrue(self.decide("7.3.8-200.fc44.x86_64"))
+        self.assertTrue(self.decide("7.3.6-200.fc44.x86_64", "- btrfs: fix the fsverity callback where "
                                     "unexpected range is verified (Qu Wenruo)"))
-        self.assertTrue(self.decide("7.3.9-200.fc44.x86_64", "- Backport 254e15591ee4"))
+        self.assertTrue(self.decide("7.3.6-200.fc44.x86_64", "- Backport 254e15591ee4"))
         self.assertTrue(self.decide("7.4.0-0.rc2.24.fc45.x86_64"))
         self.assertTrue(self.decide("7.4.1-100.fc45.x86_64"))
         self.assertTrue(self.decide("7.5.0-1.fc45.x86_64"))
 
     def test_unfixed_kernels(self):
         self.assertFalse(self.decide("7.3.3-200.fc44.x86_64"))  # Fedora's kernel before the backport (#1379)
+        self.assertFalse(self.decide("7.3.7-ogc1"))  # fix landed in stable 7.3.8, absent in 7.3.7
+        self.assertFalse(self.decide("7.3.7-200.fc44.x86_64"))
+        self.assertFalse(self.decide("7.3-rc1"))
         self.assertFalse(self.decide("7.2.15-200.fc44.x86_64", "- btrfs: something else"))
         self.assertFalse(self.decide("7.4.0-0.rc1.20261012git1.fc45.x86_64"))
         self.assertFalse(self.decide("7.4.0-rc1"))
@@ -222,7 +229,7 @@ class KernelVeritySelectorTests(unittest.TestCase):
         unfixed = kernel_verity.select("auto", "7.3.3-200.fc44.x86_64", False, "unpatched")
         self.assertEqual(unfixed["backend"], "ostree")
         self.assertEqual(kernel_verity.select("ostree", "7.3.3-200.1.utah1.fc44.x86_64", True, "")["backend"], "ostree")
-        self.assertEqual(kernel_verity.select("composefs", "7.1.8-ogc1", True, "")["backend"], "composefs")
+        self.assertEqual(kernel_verity.select("composefs", "7.3.9-ogc2", True, "")["backend"], "composefs")
         with self.assertRaises(kernel_verity.Unfixed):
             kernel_verity.select("composefs", "7.3.3-200.fc44.x86_64", False, "unpatched")
 
@@ -255,10 +262,14 @@ class KernelVeritySelectorTests(unittest.TestCase):
             code, decision = self.run_select(root, "auto")
             self.assertEqual((code, decision["backend"], decision["fixed"]), (0, "composefs", True))
         with tempfile.TemporaryDirectory() as d:
+            root = self.image_root(d, "7.3.9-ogc2", "CONFIG_BTRFS_FS=m\n", ogc=True)
+            code, decision = self.run_select(root, "auto")
+            self.assertEqual((code, decision["backend"], decision["fixed"]), (0, "composefs", True))
+        with tempfile.TemporaryDirectory() as d:
             (Path(d) / "usr/lib/modules/7.3.3-200.fc44.x86_64").mkdir(parents=True)
-            self.image_root(d, "7.1.8-ogc1", ogc=True)
+            self.image_root(d, "7.3.9-ogc2", ogc=True)
             # Only the tree with a vmlinuz is the kernel bootc deploys.
-            self.assertEqual(kernel_verity.booted_kernel(Path(d)), "7.1.8-ogc1")
+            self.assertEqual(kernel_verity.booted_kernel(Path(d)), "7.3.9-ogc2")
 
     def test_the_medium_build_consults_it(self):
         build = (RAW / "build-raw-image.sh").read_text()

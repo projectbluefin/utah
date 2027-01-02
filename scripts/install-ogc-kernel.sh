@@ -72,7 +72,10 @@ required_config=(SCHED_CLASS_EXT NTSYNC ANDROID_BINDERFS
                  VSOCKETS VIRTIO_VSOCKETS
                  NF_TABLES NF_TABLES_INET NFT_CT NFT_FIB_INET NFT_REJECT_INET
                  NFT_LOG NFT_LIMIT NFT_NAT NFT_MASQ NFT_REDIR NFT_COMPAT
-                 NF_CONNTRACK_NETBIOS_NS)
+                 NF_CONNTRACK_NETBIOS_NS
+                 SECURITY_YAMA SECURITY_LANDLOCK HARDENED_USERCOPY
+                 FORTIFY_SOURCE SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM
+                 INIT_ON_ALLOC_DEFAULT_ON SECURITY_DMESG_RESTRICT)
 verify_config() {
   local config="$1" symbol
   for symbol in "${required_config[@]}"; do
@@ -105,8 +108,10 @@ fi
 # The tag is the part before the -0-g suffix, and the suffix is the commit it
 # pointed at. Both are kept: the tag is what git can clone, and the commit is
 # checked afterwards so a moved tag is caught rather than silently built.
-OGC_TAG="${OGC_KERNEL_TAG:-v7.1.8-ogc1}"
-OGC_COMMIT="${OGC_KERNEL_COMMIT:-86a4e13f16fb876282a12cc7680b3eb73d990e6b}"
+# Both lines are tracked together by renovate.json (customManagers). Keep them
+# adjacent so Renovate moves the tag and its pinned commit in one update.
+OGC_TAG="${OGC_KERNEL_TAG:-v7.3.9-ogc2}"
+OGC_COMMIT="${OGC_KERNEL_COMMIT:-108021c9c8854664cea8dc7617c4f23dedcc39b3}"
 builddir=/usr/src/utah-ogc
 
 # perl-interpreter, not the `perl` metapackage: the kernel build only runs the
@@ -142,7 +147,8 @@ fi
 # LOCALVERSION *environment variable* is unset --
 #     elif [ "${LOCALVERSION+set}" != "set" ]; then
 # -- so exporting it empty is what actually suppresses it. CONFIG_LOCALVERSION
-# in .config is a different thing and still supplies the -ogc1.
+# in .config is a different thing and still supplies the -ogcN suffix derived
+# from OGC_TAG.
 export LOCALVERSION=
 
 make defconfig
@@ -240,7 +246,23 @@ scripts/config --enable ZSMALLOC --enable ZSWAP --enable CRYPTO_ZSTD
 # outcome before anything is compiled.
 scripts/config --module MEDIA_SUPPORT --enable MEDIA_CAMERA_SUPPORT \
                --module VIDEO_DEV
-scripts/config --set-str LOCALVERSION "-ogc1" --disable LOCALVERSION_AUTO
+# Kernel hardening parity with the Fedora kernel on the other flavors (#2451):
+# x86_64_defconfig leaves these off, though it already enables SECURITY=y and
+# includes landlock and yama in the default CONFIG_LSM list.
+scripts/config --enable SECURITY_YAMA --enable SECURITY_LANDLOCK \
+               --enable HARDENED_USERCOPY --enable FORTIFY_SOURCE \
+               --enable SLAB_FREELIST_HARDENED --enable SLAB_FREELIST_RANDOM \
+               --enable INIT_ON_ALLOC_DEFAULT_ON --enable SECURITY_DMESG_RESTRICT
+if [[ "$OGC_TAG" == *-* ]]; then
+  ogc_localversion="-${OGC_TAG#*-}"
+else
+  ogc_localversion="-ogc"
+fi
+# x86_64_defconfig sets WERROR=y, which also makes resolve_btfids warnings
+# fatal. Built-in i915 and modular xe share Intel display trace types, so
+# xe.ko fails on "multiple IDs found" (#2453).
+scripts/config --disable WERROR
+scripts/config --set-str LOCALVERSION "$ogc_localversion" --disable LOCALVERSION_AUTO
 make olddefconfig
 
 # Check the config the moment it is settled, not after the compile. The build

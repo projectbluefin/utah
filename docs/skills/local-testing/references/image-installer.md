@@ -220,10 +220,9 @@ and what scheduled and PR runs use) asks `scripts/kernel_verity.py`, run in
 the image against its own kernel and rpm database, before `bootc install`.
 The kernel counts as fixed if its package changelog names the fix (Fedora's
 7.3.6 and later: main and nvidia), its release carries the former rebuild's
-marker (`.utah1`), it is 7.4
-or newer (7.4-rc1 excepted), or it is older than 7.2 without
-`CONFIG_BTRFS_EXPERIMENTAL` (the gaming flavors' OGC 7.1.x, whose btrfs only
-uses large data folios under that option). A fixed kernel gets composefs, any
+marker (`.utah1`), it is 7.3.8 or newer (7.4-rc1 excepted; the gaming flavors'
+OGC 7.3.9), or it is older than 7.2 without `CONFIG_BTRFS_EXPERIMENTAL` (btrfs
+there only uses large data folios under that option). A fixed kernel gets composefs, any
 other kernel ostree; `composefs` forced on an unfixed kernel fails the build.
 The decision is in `raw-evidence/backend.json`, `results.json` (`backend`)
 and the job summary. This keeps composefs safe on `auto` if a later base
