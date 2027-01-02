@@ -251,6 +251,16 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertEqual(RELEASE["concurrency"]["group"], "utah-stable-release")
         self.assertIs(RELEASE["concurrency"]["cancel-in-progress"], False)
 
+    def test_a_later_run_never_cancels_a_waiting_release_or_rollback(self):
+        # GitHub's default keeps one pending entry per group and cancels the
+        # older one, so any push to main would drop a queued rollback (#2549).
+        rollback = yaml.safe_load((ROOT / ".github/workflows/rollback-stable.yml").read_text())
+        live = rollback["jobs"]["rollback"]["concurrency"]
+        self.assertEqual(live["group"], RELEASE["concurrency"]["group"])
+        for concurrency in (RELEASE["concurrency"], live):
+            self.assertEqual(concurrency["queue"], "max")
+            self.assertIs(concurrency["cancel-in-progress"], False)
+
 
 if __name__ == "__main__":
     unittest.main()
