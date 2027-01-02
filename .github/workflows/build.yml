@@ -107,6 +107,7 @@ jobs:
       main_flavors: ${{ steps.flavors.outputs.main }}
       kernel_flavors: ${{ steps.flavors.outputs.kernel }}
       needs_kernel: ${{ steps.flavors.outputs.needs_kernel }}
+      lockdown: ${{ steps.lockdown.outputs.changed }}
     steps:
       - name: Validate workflow-dispatch source and publication ref
         if: github.event_name == 'workflow_dispatch'
@@ -183,6 +184,27 @@ jobs:
             echo "needs_kernel=$(python3 scripts/flavors.py needs-kernel)"
           } >> "$GITHUB_OUTPUT"
           echo "building $LIST on the kernel cache: main $MAIN, the rest $KERNEL"
+
+      # github.sha is the pull request's merge commit, so its first parent is
+      # the base: the diff is exactly what this pull request changes.
+      - name: Detect kernel lockdown inputs
+        id: lockdown
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --no-recurse-submodules --depth=2 origin "$GITHUB_SHA"
+          changed="$(git diff --name-only "${GITHUB_SHA}^1" "$GITHUB_SHA" -- \
+            Containerfile Containerfile.kernel Justfile \
+            .github/workflows/build.yml \
+            scripts/verify-module-signatures.sh \
+            scripts/install-v4l2loopback.sh \
+            system_files/lockdown)"
+          if [ -n "$changed" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            printf 'building the lockdown variant for:\n%s\n' "$changed"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
   # The kernel cache collects shared build artifacts in an image tagged with
   # a hash of its inputs. A matching tag avoids rebuilding those artifacts.
@@ -302,10 +324,13 @@ jobs:
         run: rm -rf "${DOCKER_CONFIG}"
 
   # main uses the kernel cache image as its base, so it waits for that job
-  # like the other flavors.
+  # like the other flavors. It also waits for build_lockdown, which is how that
+  # job blocks a merge: when it fails, this call is skipped, so the required
+  # `build_main / Check all testing builds successful` is never reported. Where
+  # build_lockdown does not apply it is skipped, and this runs as usual.
   build_main:
-    needs: [contract, kernel_cache]
-    if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
+    needs: [contract, kernel_cache, build_lockdown]
+    if: ${{ github.event_name != 'merge_group' && !cancelled() && !inputs.contract_only && needs.contract.result == 'success' && needs.kernel_cache.result == 'success' && (needs.build_lockdown.result == 'success' || needs.build_lockdown.result == 'skipped') && needs.kernel_cache.outputs.available == 'true' && needs.contract.outputs.main_flavors != '[]' }}
     uses: projectbluefin/actions/.github/workflows/reusable-build.yml@284143fc21df1df686ec08a113402cafc8bc047a # v1
     permissions:
       contents: read
@@ -325,6 +350,62 @@ jobs:
       # reusable workflow skips both on it by default. Overridden via
       # projectbluefin/actions#557, which the pinned reusable-build digest includes.
       rechunk: "true"
+
+  # The opt-in KERNEL_LOCKDOWN=true variant of main. Every other job builds with
+  # lockdown off, so only this one runs the module signature check on a real
+  # image. It builds locally and publishes nothing, like merge-queue.yml.
+  build_lockdown:
+    name: Build main with kernel lockdown
+    needs: [contract, kernel_cache]
+    if: github.event_name == 'pull_request' && needs.contract.outputs.lockdown == 'true' && needs.kernel_cache.outputs.available == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - name: Checkout submodules with retry
+        run: bash .github/scripts/update-submodules-with-retry.sh --force
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
+      - name: Prepare the build host
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update
+          sudo apt-get install -y podman skopeo uidmap slirp4netns fuse-overlayfs
+          df -h .
+      - name: Build main with lockdown on, publishing nothing
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REGISTRY_CACHE_WRITE: "0"
+          ENABLE_SSHD: "0"
+          KERNEL_LOCKDOWN: "true"
+        run: |
+          set -euo pipefail
+          just build-ghcr utah testing main
+      # Proves the option reached the Containerfile: a build that ignored it
+      # would pass the step above with lockdown off.
+      - name: Check the image is the lockdown variant
+        run: |
+          set -euo pipefail
+          image_id="$(podman image inspect --format '{{.Id}}' localhost/utah:testing)"
+          podman run --rm --network=none --entrypoint /bin/bash "$image_id" -euo pipefail -c '
+            grep -Fx "kargs = [\"lockdown=integrity\"]" /usr/lib/bootc/kargs.d/20-lockdown.toml
+            modules="$(find /usr/lib/modules -name "*.ko*" -type f)"
+            test -n "$modules"
+            if grep v4l2loopback <<<"$modules"; then
+              echo "v4l2loopback is in the lockdown image" >&2
+              exit 1
+            fi
+            echo "$(wc -l <<<"$modules") modules, none of them v4l2loopback"'
 
   # `just build-ghcr` checks the revision label on the local image before the
   # push (#1400). The bytes that reach ghcr.io are produced after that check --

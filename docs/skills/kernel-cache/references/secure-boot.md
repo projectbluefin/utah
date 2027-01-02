@@ -30,7 +30,7 @@ run `rpm -qf /usr/lib/systemd/boot/efi/systemd-bootx64.efi` inside that image.
 | In-tree modules of that kernel | main, nvidia | Fedora's per-build module key | follow the kernel |
 | OGC kernel `7.1.8-ogc1` (`scripts/install-ogc-kernel.sh`) | gaming, nvidia-gaming | none; `CONFIG_MODULE_SIG` unset | **refused by shim** |
 | NVIDIA open `nvidia*.ko` 595.99.02 (`scripts/install-nvidia.sh`) | nvidia, nvidia-gaming | none | **refused by lockdown** |
-| `v4l2loopback.ko` 0.15.4 (`scripts/install-v4l2loopback.sh`) | all (loaded on demand) | none | **refused by lockdown** (OBS virtual camera only; boot unaffected) |
+| `v4l2loopback.ko` 0.15.4 (`scripts/install-v4l2loopback.sh`) | all, except `main` built with `KERNEL_LOCKDOWN=true` (loaded on demand) | none | **refused by lockdown** (OBS virtual camera only; boot unaffected) |
 | `systemd-bootx64.efi` (`systemd-boot-unsigned` 261.2-1.1.hum1, Hummingbird) | all (bootctl updates); live ISO `EFI/BOOT/BOOTX64.EFI` | none | **refused by firmware** |
 | UKIs | none shipped | n/a | n/a |
 
@@ -107,3 +107,18 @@ All three are `scripts/secure-boot.sh`, installed as
 - **Signed kmods** exist: replace `install-nvidia.sh`'s module build and
   `install-v4l2loopback.sh` with the packages.
 - Update the README's "Disable Secure Boot" bullet and this table each time.
+
+## Kernel lockdown rollout
+
+`main` boots Fedora's signed kernel, so it can run locked down, but lockdown is
+off by default and no published image enables it. Building `main` with
+`KERNEL_LOCKDOWN=true` adds the `lockdown=integrity` karg, omits the unsigned
+`v4l2loopback.ko` (so no OBS virtual camera), and runs
+`scripts/verify-module-signatures.sh`, which fails the build if any shipped
+module has no signature. It checks that a signature is present, not that the
+kernel trusts its key; the kernel refuses an untrusted module at load time.
+
+CI builds this variant without publishing it (`build_lockdown` in `build.yml`).
+Booting it has not been tested, and turning it on by default is a separate
+decision. NVIDIA flavors stay out of lockdown until the NVIDIA module is signed
+under #1381, and gaming flavors stay out because their OGC kernel is unsigned.
