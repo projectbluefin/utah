@@ -365,7 +365,8 @@ class OgcKernelConfigGateTests(unittest.TestCase):
                        "NETFILTER_XT_TARGET_LOG",
                        "NETFILTER_XT_TARGET_MASQUERADE", "NF_CONNTRACK_SECMARK",
                        "NF_LOG_ARP", "NF_LOG_IPV4", "NF_LOG_IPV6",
-                       "NF_LOG_SYSLOG"):
+                       "NF_LOG_SYSLOG", "IP_NF_TARGET_REJECT",
+                       "IP6_NF_TARGET_REJECT"):
             with self.subTest(symbol=symbol):
                 self.assertIn(symbol, symbols)
                 self.assertRegex(script, rf"--(?:enable|module) {symbol}(?:\s|$)")

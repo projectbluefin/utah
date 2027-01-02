@@ -192,7 +192,8 @@ libvirt's firewalld zone lists the `tftp` service, which asks for the `tftp`
 conntrack helper (`NF_CONNTRACK_TFTP`, #2454). Kconfig offers it only under
 `NETFILTER_ADVANCED`, and turning that on silently drops every option that was
 on only through `default ... if NETFILTER_ADVANCED=n` (masquerade, packet
-logging, mark and address-type matches). The script names them and gates them.
+logging, mark and address-type matches, and the IPv4 and IPv6 iptables
+REJECT targets). The script names them and gates them.
 `NF_CT_PROTO_SCTP` would newly default on, so it is disabled. After changing
 netfilter options, compare the whole resolved config before and after, not only
 the option you added.
