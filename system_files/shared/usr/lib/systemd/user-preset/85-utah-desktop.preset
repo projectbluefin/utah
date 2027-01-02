@@ -28,8 +28,10 @@ enable mpris-proxy.service
 # autostart entries when an app is renamed.
 enable speech-dispatcher.socket
 enable xdg-desktop-portal-rewrite-launchers.service
-# The Secret Service starts with the session, as GNOME OS links oo7-daemon
-# into gnome-session.target.wants (core-deps/oo7-daemon.bst, #1227).
+# The Secret Service starts with the user manager (default.target) for
+# non-graphical logins; configure-services.sh also links oo7-daemon.service
+# into gnome-session.target.wants so every graphical login restarts it when
+# linger keeps user@.service alive across logout/login (#1227, #2580).
 enable oo7-daemon.service
 
 # Common installs the ChairLift GUI on login; enable globally at build time too.

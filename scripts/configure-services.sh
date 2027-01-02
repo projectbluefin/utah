@@ -285,11 +285,22 @@ fi
 if user_unit_exists ublue-user-setup.service; then
     systemctl --global enable ublue-user-setup.service
 fi
-# The Secret Service starts with the session, as GNOME OS links oo7-daemon
-# into gnome-session.target.wants (#1227). Required: without it nothing
-# unlocks the login keyring.
-user_unit_exists oo7-daemon.service
+# The Secret Service starts with the session, matching GNOME OS's static
+# gnome-session.target.wants link (core-deps/oo7-daemon.bst, #1227, #2580).
+# Keep the global default.target enable as well:
+# - default.target covers non-graphical logins (SSH, VT, lingering user manager
+#   before graphical login) and keeps `systemctl --global is-enabled` reporting
+#   enabled for [services].user_enabled and E2E checks.
+# - gnome-session.target.wants starts oo7-daemon on every graphical login: with
+#   linger (or another session keeping user@.service alive), default.target is
+#   reached only once per user-manager lifetime, so a logout that drops oo7's
+#   D-Bus connection (exit 0, Restart=on-failure) otherwise leaves the next
+#   login without org.freedesktop.secrets (#2580).
+# Required: fail the build if the RPM unit is absent so the link cannot dangle.
+test -f /usr/lib/systemd/user/oo7-daemon.service
 systemctl --global enable oo7-daemon.service
+install -d -m0755 /usr/lib/systemd/user/gnome-session.target.wants
+ln -sf ../oo7-daemon.service /usr/lib/systemd/user/gnome-session.target.wants/oo7-daemon.service
 # GTK3 apps follow the light/dark style (#1342), as on Bluefin
 # (ublue-os/bluefin#5163). Common ships the unit and its preset
 # (02-ublue-gtk3-theme-sync.preset). Required: without it the adw-gtk3 default

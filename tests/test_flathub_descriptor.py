@@ -162,6 +162,25 @@ curl() {
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.destination.read_bytes(), self.original)
 
+    def test_oo7_daemon_is_linked_into_gnome_session_target_wants(self):
+        # #2580: match GNOME OS so every graphical login starts oo7-daemon even
+        # when linger keeps user@.service (and default.target) alive across
+        # logout/login.
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        link = self.root / "usr/lib/systemd/user/gnome-session.target.wants/oo7-daemon.service"
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), "../oo7-daemon.service")
+        self.assertTrue(link.resolve().is_file())
+
+    def test_missing_oo7_daemon_unit_fails_without_dangling_wants_link(self):
+        (self.root / "usr/lib/systemd/user/oo7-daemon.service").unlink()
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        link = self.root / "usr/lib/systemd/user/gnome-session.target.wants/oo7-daemon.service"
+        self.assertFalse(link.exists())
+        self.assertFalse(link.is_symlink())
+
 
 if __name__ == "__main__":
     unittest.main()

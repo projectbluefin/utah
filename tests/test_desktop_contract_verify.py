@@ -204,6 +204,107 @@ class UserServiceTests(VerifyModeTests):
         self.assert_rejected(contract, naming="user service must not be enabled globally: syncthing.service")
 
 
+class UserTargetWantsTests(VerifyModeTests):
+    """[services.user_wants] asserts static `<target>.wants/<unit>` symlinks
+    under `/usr/lib/systemd/user` or `/etc/systemd/user` (#2580)."""
+
+    def contract_with_wants(self, wants):
+        contract = base_contract()
+        contract["services"] = dict(contract["services"], user_wants=wants)
+        return contract
+
+    def install_user_unit(self, unit="oo7-daemon.service"):
+        return self.write(f"/usr/lib/systemd/user/{unit}", "[Service]\nExecStart=/usr/libexec/oo7-daemon\n")
+
+    def link_wants(self, target="gnome-session.target", unit="oo7-daemon.service", dest="../oo7-daemon.service", base="/usr/lib/systemd/user"):
+        wants_dir = self.root / base.lstrip("/") / f"{target}.wants"
+        wants_dir.mkdir(parents=True, exist_ok=True)
+        link = wants_dir / unit
+        link.symlink_to(dest)
+        return link
+
+    def test_valid_usr_lib_wants_symlink_passes_and_is_counted(self):
+        self.install_user_unit()
+        self.link_wants()
+        code, out, errors = self.verify(
+            self.contract_with_wants({"gnome-session.target": ["oo7-daemon.service"]})
+        )
+        self.assertEqual(code, 0, errors)
+        self.assertIn("1 user target wants", out)
+
+    def test_valid_etc_wants_symlink_passes(self):
+        unit = self.install_user_unit()
+        self.link_wants(base="/etc/systemd/user", dest=str(unit))
+        code, out, errors = self.verify(
+            self.contract_with_wants({"gnome-session.target": ["oo7-daemon.service"]})
+        )
+        self.assertEqual(code, 0, errors)
+        self.assertIn("1 user target wants", out)
+
+    def test_missing_wants_symlink_is_rejected_by_target_and_unit(self):
+        self.install_user_unit()
+        self.assert_rejected(
+            self.contract_with_wants({"gnome-session.target": ["oo7-daemon.service"]}),
+            naming="required user service is not wanted by gnome-session.target: oo7-daemon.service",
+        )
+
+    def test_dangling_wants_symlink_is_rejected(self):
+        self.link_wants()
+        self.assert_rejected(
+            self.contract_with_wants({"gnome-session.target": ["oo7-daemon.service"]}),
+            naming="required user service is not wanted by gnome-session.target: oo7-daemon.service",
+        )
+
+    def test_regular_file_instead_of_symlink_is_rejected(self):
+        self.install_user_unit()
+        self.write("/usr/lib/systemd/user/gnome-session.target.wants/oo7-daemon.service", "[Service]\n")
+        self.assert_rejected(
+            self.contract_with_wants({"gnome-session.target": ["oo7-daemon.service"]}),
+            naming="required user service is not wanted by gnome-session.target: oo7-daemon.service",
+        )
+
+    def test_symlink_to_wrong_unit_or_dev_null_is_rejected(self):
+        self.install_user_unit("other.service")
+        self.link_wants(dest="../other.service")
+        self.assert_rejected(
+            self.contract_with_wants({"gnome-session.target": ["oo7-daemon.service"]}),
+            naming="required user service is not wanted by gnome-session.target: oo7-daemon.service",
+        )
+        (self.root / "usr/lib/systemd/user/gnome-session.target.wants/oo7-daemon.service").unlink()
+        self.link_wants(dest="/dev/null")
+        self.assert_rejected(
+            self.contract_with_wants({"gnome-session.target": ["oo7-daemon.service"]}),
+            naming="required user service is not wanted by gnome-session.target: oo7-daemon.service",
+        )
+
+    def test_masked_user_unit_rejects_wants_link(self):
+        self.install_user_unit()
+        self.link_wants()
+        etc_user = self.root / "etc/systemd/user"
+        etc_user.mkdir(parents=True, exist_ok=True)
+        (etc_user / "oo7-daemon.service").symlink_to("/dev/null")
+        self.assert_rejected(
+            self.contract_with_wants({"gnome-session.target": ["oo7-daemon.service"]}),
+            naming="required user service is not wanted by gnome-session.target: oo7-daemon.service",
+        )
+
+    def test_check_mode_rejects_malformed_user_wants(self):
+        for wants, message in (
+            ({}, "services.user_wants must be a non-empty table of target -> unit list"),
+            ({"gnome-session.service": ["oo7-daemon.service"]}, "target must end with .target"),
+            ({"gnome-session.target": []}, "must be a non-empty list of unit names"),
+            ({"gnome-session.target": ["oo7-daemon.service", "oo7-daemon.service"]}, "duplicate unit names"),
+        ):
+            with self.subTest(wants=wants):
+                errors = desktop.validate_contract(self.contract_with_wants(wants))
+                self.assertTrue(any(message in err for err in errors), errors)
+
+    def test_shipped_contract_requires_oo7_wanted_by_gnome_session(self):
+        services = tomllib.loads((ROOT / "contracts/bluefin-desktop.toml").read_text())["services"]
+        self.assertIn("oo7-daemon.service", services["user_enabled"])
+        self.assertIn("oo7-daemon.service", services["user_wants"]["gnome-session.target"])
+
+
 class MediaDecoderTests(VerifyModeTests):
     """[media].decoders must load via gst-inspect-1.0, not merely be installed
     (#1116). The probe fails closed when gst-inspect-1.0 itself is missing."""

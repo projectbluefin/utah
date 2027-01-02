@@ -232,7 +232,29 @@ class ServiceMaskParityTests(unittest.TestCase):
                 self.assertIn(path, files)
         for listing, units in self.contract_services().items():
             with self.subTest(listing=listing):
-                self.assertNotIn("sysprof3.service", units)
+                if isinstance(units, dict):
+                    for target_units in units.values():
+                        self.assertNotIn("sysprof3.service", target_units)
+                else:
+                    self.assertNotIn("sysprof3.service", units)
+
+    def test_oo7_daemon_starts_per_gnome_session_and_globally(self):
+        # #2580: default.target alone runs once per user-manager lifetime, so
+        # with linger a logout that exits oo7-daemon leaves the next login
+        # without org.freedesktop.secrets. Match GNOME OS by linking into
+        # gnome-session.target.wants while keeping the global default.target
+        # enable for non-graphical logins and E2E checks.
+        services_contract = self.contract_services()
+        self.assertIn("oo7-daemon.service", services_contract["user_enabled"])
+        self.assertIn("oo7-daemon.service", services_contract["user_wants"]["gnome-session.target"])
+        user_preset = (ROOT / "system_files/shared/usr/lib/systemd/user-preset/85-utah-desktop.preset").read_text()
+        self.assertIn("enable oo7-daemon.service\n", user_preset)
+        script = (ROOT / "scripts/configure-services.sh").read_text()
+        self.assertIn("systemctl --global enable oo7-daemon.service\n", script)
+        self.assertIn(
+            "ln -sf ../oo7-daemon.service /usr/lib/systemd/user/gnome-session.target.wants/oo7-daemon.service\n",
+            script,
+        )
 
     def test_first_boot_cannot_reset_build_time_state(self):
         # authselect-first-boot.service re-selects @system-default on first
