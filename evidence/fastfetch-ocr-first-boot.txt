@@ -1,0 +1,62 @@
+.'yieceecececece:;,.
+» sececcceccccecccecccccc;.
+recceccceccceeccececeeccce
+BC ;ccccccecccecc;.:dddl:. ;ccceccc;.
+cece eee cece OWMKOOXMd coco ccc:
+ee Ce |
+fccceccccccccce /MAM. ;cc; {Ws ;cccccccc,
+ccccecceccccce MMM. ; ccccccccccccecce:
+26600566 0x0000 MMMQOOK. | coco ccc c ces
+coccce OMMKXdd: -MMMKdde. 5 coco ccc ccccn
+cece XMO CoC O MM, 5 occ ccc c rec crc ee!
+Ce ee
+60 OMNG. 00 XMM occ coco cece:
+660006 ANMWXXXWMO | coc co cco crcce:
+ecccccce; .todl:. ;ccccccecccecce
+ecceeccececceccceccceccceccce:
+eccecccecccecececccecce:;,..
+
+UTAH-E2E-FASTFETCH
+
+UTAH-E2E-TERMINAL -DONE
+
+“ceed bash-5.38 I
+
+os: Bluefin (Version: testing-20270102-2ab671c) x86_64
+(pc-q35-10.2)
+
+host: KVM/QEMU Standard PC (Q35 + ICH9, 2009
+verpel: Linux 7.3.11-200.fc44.x86_64
+uptime: 4 mins
+
+Packages: 37 (brew), 2 (brew-cask), 38 (flatpak), 1541 (rpm)
+
+Shell: bash 5.3.20
+
+Displey (QENU Monitor): 1920x1080 in 22", 75 Hz
+
+Desktop Environment: GNOME 51.2
+Window Meneger: Mutter (Wayland)
+
+wl Theme: adw-gtk3
+
+Thene: adw-gtk3 [GTK2/3/4]
+
+Toons: Adwaita [GTK2/3/4]
+
+Font: Adwaita Sans (11pt) [GTK2/3/4
+Corson: Adwaita (24px)
+
+Terminal: python3
+
+CPU: Intel(R) Xeon(R) 6973P-C (4) @ 2.60 GHz
+cPU: QEMU Virtual Video Controller
+Vonory: 2.02 GiB / 5.76 GiB (35%)
+Swept 1.21 MiB / 2.88 GiB (0%)
+
+Disk (/): 39.11 MiB / 39.11 MiB (100%) - overlay [Read-only
+Disk (/sysroot): 10.34 GiB / 46.48 GiB (22%) - btrfs [Read-only
+
+Local IP (enp@si): 10.0.2.15/24
+Locale: en_US.UTF-8
+

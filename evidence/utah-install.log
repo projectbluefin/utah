@@ -1,0 +1,22 @@
+==> 2027-01-02T08:25:34+00:00 Utah post-install for /dev/vdb started
+==> Target ESP=/dev/vdb1 boot=/dev/vdb2 root=/dev/vdb3 (medium /dev/vda)
+==> root is LUKS2 2df0c4f3-8225-48eb-8e6e-f2d86276dcea (TPM2 token: 1)
+==> /dev/vdb1 (vfat): EBC6-D936 -> 5E2B-9647
+e2fsck 1.47.4 (6-Mar-2025)
+==> /dev/vdb2 (ext4): 607712a1-4916-48f9-8c5c-08e69d1ed4ad -> bf1c3c1c-f052-4c6d-aefb-b405b66eb4a0
+==> /dev/mapper/utah-install-root-13582 (btrfs): bc4608f8-b449-469a-aa1c-1a527a982825 -> b7cee377-e448-4ab0-a662-0c6b2e17cc93
+==> deployments: state/deploy/089a780f7373fb3201cb2171e0ee727bf790fe82c0b3749e05b2416c8034dc49955dc1ba0fb7b3b81c15fea9c7258d4e11cad794115016950a1d157d110b8c0c
+==> rewrote 607712a1-4916-48f9-8c5c-08e69d1ed4ad in boot/loader/entries/bootc_hummingbird-20251124-1.conf
+==> rewrote 607712a1-4916-48f9-8c5c-08e69d1ed4ad in boot/loader/entries/utah-live.conf
+==> rewrote 607712a1-4916-48f9-8c5c-08e69d1ed4ad in boot/grub2/bootuuid.cfg
+==> rewrote 607712a1-4916-48f9-8c5c-08e69d1ed4ad in efi/utah-pending/fedora/bootuuid.cfg
+==> rewrote bc4608f8-b449-469a-aa1c-1a527a982825 in boot/loader/entries/bootc_hummingbird-20251124-1.conf
+==> rewrote bc4608f8-b449-469a-aa1c-1a527a982825 in boot/loader/entries/utah-live.conf
+==> boot entry bootc_hummingbird-20251124-1.conf: root=UUID=b7cee377-e448-4ab0-a662-0c6b2e17cc93 rootflags=subvol=/ rw boot=UUID=bf1c3c1c-f052-4c6d-aefb-b405b66eb4a0 rhgb quiet composefs.digest=v1-sha512-12:089a780f7373fb3201cb2171e0ee727bf790fe82c0b3749e05b2416c8034dc49955dc1ba0fb7b3b81c15fea9c7258d4e11cad794115016950a1d157d110b8c0c systemd.mount-extra=UUID=bf1c3c1c-f052-4c6d-aefb-b405b66eb4a0:/boot:auto:ro console=tty1 console=ttyS0,115200n8 plymouth.ignore-serial-consoles zswap.enabled=1 zswap.compressor=zstd zswap.max_pool_percent=20 zswap.shrinker_enabled=1 rd.luks.uuid=2df0c4f3-8225-48eb-8e6e-f2d86276dcea rd.luks.options=2df0c4f3-8225-48eb-8e6e-f2d86276dcea=tpm2-device=auto,discard
+==> root filesystem grown: 47G
+==> Boot files staged pending recovery key enrollment
+==> Utah post-install for /dev/vdb finished in 9s
+==> 2027-01-02T08:25:51+00:00 Utah post-install for /dev/vdb started
+==> Target ESP=/dev/vdb1 boot=/dev/vdb2 root=/dev/vdb3 (medium /dev/vda)
+==> firmware boot entry: Utah -> /EFI/fedora/shimx64.efi
+==> Verified enrollment and published boot files for /dev/vdb

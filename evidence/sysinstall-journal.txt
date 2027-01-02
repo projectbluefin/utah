@@ -1,0 +1,106 @@
+[   82.103338] bluefin systemd[1]: Started utah-sysinstall@0-12363-2711_734-1000.service - Utah live: System Install Tool (PID 2711/UID 1000).
+[   90.365845] bluefin systemd[1]: Started utah-sysinstall@1-12367-2711_734-1000.service - Utah live: System Install Tool (PID 2711/UID 1000).
+[   90.395166] bluefin systemd-sysinstall[10993]: Not installing a kernel image, hence not installing 3 credentials either.
+[   90.406279] bluefin systemd-repart[10996]: Applying changes to /dev/vdb.
+[   90.407093] bluefin systemd-repart[10996]: Wiped block device.
+[   90.413389] bluefin systemd-repart[10996]: Discarded entire block device.
+[   90.418089] bluefin systemd-repart[10996]: Successfully wiped file system signatures from future partition 0.
+[   90.422380] bluefin systemd-repart[10996]: Successfully wiped file system signatures from future partition 1.
+[   90.426392] bluefin systemd-repart[10996]: Successfully wiped file system signatures from future partition 2.
+[   90.426496] bluefin systemd-repart[10996]: Copying in '/dev/vda2' (512M) on block level into future partition 0.
+[   91.324823] bluefin systemd-repart[10996]: Copying in of '/dev/vda2' on block level completed.
+[   91.324864] bluefin systemd-repart[10996]: Syncing future partition 0 contents to disk.
+[   93.926673] bluefin systemd-repart[10996]: Block level copying and synchronization of partition 0 complete in 3.499315s (146.3M/s).
+[   93.927976] bluefin systemd-repart[10996]: Copying in '/dev/vda3' (1G) on block level into future partition 1.
+[   95.727809] bluefin systemd-repart[10996]: Copying in of '/dev/vda3' on block level completed.
+[   95.727835] bluefin systemd-repart[10996]: Syncing future partition 1 contents to disk.
+[  100.308001] bluefin systemd-repart[10996]: Block level copying and synchronization of partition 1 complete in 6.379670s (160.5M/s).
+[  100.313476] bluefin systemd-repart[10996]: Encrypting future partition 2...
+[  105.926666] bluefin systemd-repart[10996]: Successfully encrypted future partition 2.
+[  105.926686] bluefin systemd-repart[10996]: Copying in '/dev/vda4' (7G) on block level into future partition 2.
+[  155.474655] bluefin systemd-repart[10996]: Copying in of '/dev/vda4' on block level completed.
+[  155.474698] bluefin systemd-repart[10996]: Syncing future partition 2 contents to disk.
+[  158.626280] bluefin systemd-repart[10996]: Block level copying and synchronization of partition 2 complete in 58.316971s (124.1M/s).
+[  158.725985] bluefin systemd-repart[10996]: Adding new partition 0 to partition table.
+[  158.726708] bluefin systemd-repart[10996]: Adding new partition 1 to partition table.
+[  158.726821] bluefin systemd-repart[10996]: Adding new partition 2 to partition table.
+[  158.726897] bluefin systemd-repart[10996]: Writing new partition table.
+[  158.740474] bluefin systemd-repart[10996]: Informing kernel about changed partitions...
+[  158.751971] bluefin systemd-repart[10996]: Partition table written.
+[  158.814136] bluefin systemd[1]: Starting utah-sysinstall-post@dev-vdb.service - Utah live: finish the installation on /dev/vdb...
+[  158.838169] bluefin utah-sysinstall-post[13585]: ==> 2027-01-02T08:25:34+00:00 Utah post-install for /dev/vdb started
+[  158.886823] bluefin utah-sysinstall-post[13585]: ==> Target ESP=/dev/vdb1 boot=/dev/vdb2 root=/dev/vdb3 (medium /dev/vda)
+[  161.298716] bluefin utah-sysinstall-post[13585]: ==> root is LUKS2 2df0c4f3-8225-48eb-8e6e-f2d86276dcea (TPM2 token: 1)
+[  161.339868] bluefin utah-sysinstall-post[13585]: ==> /dev/vdb1 (vfat): EBC6-D936 -> 5E2B-9647
+[  161.362794] bluefin utah-sysinstall-post[13585]: e2fsck 1.47.4 (6-Mar-2025)
+[  161.416088] bluefin utah-sysinstall-post[13585]: ==> /dev/vdb2 (ext4): 607712a1-4916-48f9-8c5c-08e69d1ed4ad -> bf1c3c1c-f052-4c6d-aefb-b405b66eb4a0
+[  167.655646] bluefin utah-sysinstall-post[13585]: ==> /dev/mapper/utah-install-root-13582 (btrfs): bc4608f8-b449-469a-aa1c-1a527a982825 -> b7cee377-e448-4ab0-a662-0c6b2e17cc93
+[  167.692545] bluefin utah-sysinstall-post[13585]: ==> deployments: state/deploy/089a780f7373fb3201cb2171e0ee727bf790fe82c0b3749e05b2416c8034dc49955dc1ba0fb7b3b81c15fea9c7258d4e11cad794115016950a1d157d110b8c0c
+[  167.703951] bluefin utah-sysinstall-post[13585]: ==> rewrote 607712a1-4916-48f9-8c5c-08e69d1ed4ad in boot/loader/entries/bootc_hummingbird-20251124-1.conf
+[  167.707984] bluefin utah-sysinstall-post[13585]: ==> rewrote 607712a1-4916-48f9-8c5c-08e69d1ed4ad in boot/loader/entries/utah-live.conf
+[  167.713439] bluefin utah-sysinstall-post[13585]: ==> rewrote 607712a1-4916-48f9-8c5c-08e69d1ed4ad in boot/grub2/bootuuid.cfg
+[  167.720482] bluefin utah-sysinstall-post[13585]: ==> rewrote 607712a1-4916-48f9-8c5c-08e69d1ed4ad in efi/utah-pending/fedora/bootuuid.cfg
+[  167.735699] bluefin utah-sysinstall-post[13585]: ==> rewrote bc4608f8-b449-469a-aa1c-1a527a982825 in boot/loader/entries/bootc_hummingbird-20251124-1.conf
+[  167.738804] bluefin utah-sysinstall-post[13585]: ==> rewrote bc4608f8-b449-469a-aa1c-1a527a982825 in boot/loader/entries/utah-live.conf
+[  167.761761] bluefin utah-sysinstall-post[13585]: ==> boot entry bootc_hummingbird-20251124-1.conf: root=UUID=b7cee377-e448-4ab0-a662-0c6b2e17cc93 rootflags=subvol=/ rw boot=UUID=bf1c3c1c-f052-4c6d-aefb-b405b66eb4a0 rhgb quiet composefs.digest=v1-sha512-12:089a780f7373fb3201cb2171e0ee727bf790fe82c0b3749e05b2416c8034dc49955dc1ba0fb7b3b81c15fea9c7258d4e11cad794115016950a1d157d110b8c0c systemd.mount-extra=UUID=bf1c3c1c-f052-4c6d-aefb-b405b66eb4a0:/boot:auto:ro console=tty1 console=ttyS0,115200n8 plymouth.ignore-serial-consoles zswap.enabled=1 zswap.compressor=zstd zswap.max_pool_percent=20 zswap.shrinker_enabled=1 rd.luks.uuid=2df0c4f3-8225-48eb-8e6e-f2d86276dcea rd.luks.options=2df0c4f3-8225-48eb-8e6e-f2d86276dcea=tpm2-device=auto,discard
+[  167.826284] bluefin utah-sysinstall-post[13585]: ==> root filesystem grown: 47G
+[  167.950239] bluefin utah-sysinstall-post[13585]: ==> Boot files staged pending recovery key enrollment
+[  167.954122] bluefin utah-sysinstall-post[13585]: ==> Utah post-install for /dev/vdb finished in 9s
+[  167.967504] bluefin systemd[1]: utah-sysinstall-post@dev-vdb.service: Deactivated successfully.
+[  167.969585] bluefin systemd[1]: Finished utah-sysinstall-post@dev-vdb.service - Utah live: finish the installation on /dev/vdb.
+[  167.972870] bluefin systemd[1]: utah-sysinstall-post@dev-vdb.service: Consumed 6.785s CPU time over 9.155s wall clock time, 1.2G memory peak.
+[  167.980281] bluefin systemd[1]: utah-sysinstall@1-12367-2711_734-1000.service: Deactivated successfully.
+[  167.982506] bluefin systemd[1]: utah-sysinstall@1-12367-2711_734-1000.service: Consumed 20.807s CPU time over 1min 17.614s wall clock time, 2.1G memory peak.
+[  167.998327] bluefin systemd[1]: Started utah-cryptenroll@0-12373-2711_734-1000.service - Utah live: Disk Encryption Enrollment (PID 2711/UID 1000).
+[  168.500930] bluefin systemd[1]: utah-cryptenroll@0-12373-2711_734-1000.service: Deactivated successfully.
+[  174.244628] bluefin systemd[1]: Started utah-cryptenroll@1-90-2711_734-1000.service - Utah live: Disk Encryption Enrollment (PID 2711/UID 1000).
+[  176.342838] bluefin systemd-cryptenroll[14352]: Wiped slot 0.
+[  176.359947] bluefin systemd[1]: utah-cryptenroll@1-90-2711_734-1000.service: Deactivated successfully.
+[  176.360779] bluefin systemd[1]: utah-cryptenroll@1-90-2711_734-1000.service: Consumed 5.067s CPU time over 2.115s wall clock time, 1G memory peak.
+[  176.380551] bluefin systemd[1]: Starting utah-sysinstall-post@dev-vdb.service - Utah live: finish the installation on /dev/vdb...
+[  176.395903] bluefin utah-sysinstall-post[14508]: ==> 2027-01-02T08:25:51+00:00 Utah post-install for /dev/vdb started
+[  176.450315] bluefin utah-sysinstall-post[14508]: ==> Target ESP=/dev/vdb1 boot=/dev/vdb2 root=/dev/vdb3 (medium /dev/vda)
+[  176.797146] bluefin utah-sysinstall-post[14508]: ==> firmware boot entry: Utah -> /EFI/fedora/shimx64.efi
+[  176.801359] bluefin utah-sysinstall-post[14508]: ==> Verified enrollment and published boot files for /dev/vdb
+[  176.815679] bluefin systemd[1]: utah-sysinstall-post@dev-vdb.service: Deactivated successfully.
+[  176.819338] bluefin systemd[1]: Finished utah-sysinstall-post@dev-vdb.service - Utah live: finish the installation on /dev/vdb.
+== /run/utah-live/repart.d/02-copy.conf
+[Partition]
+Type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+CopyBlocks=/dev/disk/by-partuuid/c85d6c48-52c8-4187-b224-b82916c9608a
+Label=EFI-SYSTEM
+SizeMinBytes=536870912
+SizeMaxBytes=536870912
+== /run/utah-live/repart.d/03-copy.conf
+[Partition]
+Type=0fc63daf-8483-4772-8e79-3d69d8477de4
+CopyBlocks=/dev/disk/by-partuuid/b4c6e8af-dbef-4a3c-af45-a7b2fa102a1d
+Label=boot
+SizeMinBytes=1073741824
+SizeMaxBytes=1073741824
+== /run/utah-live/repart.d/04-copy.conf
+[Partition]
+Type=4f68bce3-e8cd-4db1-96e7-fbcaf984b709
+CopyBlocks=/dev/disk/by-partuuid/14327a34-e0b0-4ff5-8278-84bec7d0351d
+Label=root
+Encrypt=key-file+tpm2
+TPM2PCRs=7
+== /run/utah-live/repart-unencrypted.d/02-copy.conf
+[Partition]
+Type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+CopyBlocks=/dev/disk/by-partuuid/c85d6c48-52c8-4187-b224-b82916c9608a
+Label=EFI-SYSTEM
+SizeMinBytes=536870912
+SizeMaxBytes=536870912
+== /run/utah-live/repart-unencrypted.d/03-copy.conf
+[Partition]
+Type=0fc63daf-8483-4772-8e79-3d69d8477de4
+CopyBlocks=/dev/disk/by-partuuid/b4c6e8af-dbef-4a3c-af45-a7b2fa102a1d
+Label=boot
+SizeMinBytes=1073741824
+SizeMaxBytes=1073741824
+== /run/utah-live/repart-unencrypted.d/04-copy.conf
+[Partition]
+Type=4f68bce3-e8cd-4db1-96e7-fbcaf984b709
+CopyBlocks=/dev/disk/by-partuuid/14327a34-e0b0-4ff5-8278-84bec7d0351d
+Label=root
