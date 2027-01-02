@@ -77,6 +77,7 @@ required_config=(SCHED_CLASS_EXT NTSYNC ANDROID_BINDERFS
                  NETFILTER_XT_TARGET_CONNSECMARK NETFILTER_XT_TARGET_LOG
                  NETFILTER_XT_TARGET_MASQUERADE NF_CONNTRACK_SECMARK
                  NF_LOG_ARP NF_LOG_IPV4 NF_LOG_IPV6 NF_LOG_SYSLOG
+                 IP_NF_TARGET_REJECT IP6_NF_TARGET_REJECT
                  BRIDGE NET_SCH_HTB NET_CLS_U32 NET_ACT_CSUM
                  KVM KVM_INTEL KVM_AMD
                  SECURITY_YAMA SECURITY_LANDLOCK HARDENED_USERCOPY
@@ -249,6 +250,7 @@ scripts/config --enable NETFILTER_ADVANCED --module NF_CONNTRACK_TFTP \
                --module NETFILTER_XT_TARGET_MASQUERADE \
                --enable NF_CONNTRACK_SECMARK --module NF_LOG_ARP \
                --module NF_LOG_IPV4 --module NF_LOG_IPV6 --module NF_LOG_SYSLOG \
+               --module IP_NF_TARGET_REJECT --module IP6_NF_TARGET_REJECT \
                --disable NF_CT_PROTO_SCTP
 # libvirt's default NAT network is a Linux bridge, which the defconfig also
 # omits: without it the network cannot start, whatever its firewall zone.
