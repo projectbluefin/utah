@@ -55,7 +55,9 @@ both 256 and 257 characters for each indicator so a folded description cannot
 fail because the checker counts YAML syntax. `.github/actionlint.yaml` admits
 the GitHub-hosted `ubuntu-26.04` label while the pinned actionlint predates it;
 all other labels remain checked. Remove that compatibility entry when a newer
-actionlint release recognizes the label.
+actionlint release recognizes the label. It also ignores the "unexpected key
+`queue`" error for the two workflows that share the release lock; remove that
+once actionlint knows `concurrency.queue`.
 
 
 
