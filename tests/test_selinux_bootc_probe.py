@@ -2,8 +2,8 @@
 
 It also carries one rule for systemd_nsresourced_t dac_read_search (#1329),
 and one for sshd_session_t searching policy_src_t dirs (#1979): libselinux 3.12
-falls back from /etc/selinux to /usr/lib/selinux, which on Hummingbird is the
-module store and holds no runtime file, so the search can only come up empty.
+falls back from /etc/selinux to /usr/lib/selinux, which on Hummingbird was the
+module store (until #551) with no runtime file, so the search came up empty.
 
 `bootc status` probes for mac_admin with a chcon to a label the policy does
 not define. Run from a plain service (common's projectbluefin-countme) the
@@ -15,8 +15,8 @@ those two domains and grants nothing: an allow would let every such service
 write labels the policy does not know and would change what bootc's probe
 decides.
 
-The module store is on read-only /usr once booted (#551), so the build loads
-it, and the desktop contract's [selinux] list makes the build fail if it is
+The image ships the module from the build (the store lives under /etc/selinux
+since #551), and the desktop contract's [selinux] list makes the build fail if it is
 not loaded (`semodule -l`, tests/test_desktop_contract_verify.py).
 """
 import re

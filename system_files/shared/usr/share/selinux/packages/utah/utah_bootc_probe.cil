@@ -17,8 +17,8 @@
 ; would let every such service write labels the policy does not know, and
 ; would change what bootc's probe decides. A capability check has no target
 ; but the process itself, so a domain plus one permission is the narrowest
-; rule the policy language can express. Installed at build time (the store
-; is on read-only /usr once booted, #551); the desktop contract's [selinux]
+; rule the policy language can express. Installed at build time (into the
+; /etc/selinux store since #551); the desktop contract's [selinux]
 ; modules list asserts it is loaded.
 (dontaudit unconfined_service_t self (capability2 (mac_admin)))
 (dontaudit initrc_t self (capability2 (mac_admin)))
@@ -35,10 +35,10 @@
 ; turn: /etc/selinux first, then /usr/lib/selinux, and an ENOENT or EACCES
 ; there only moves it on to the next root (upstream "add a configuration-root
 ; search list", "fall through on EACCES when searching configuration roots").
-; On Hummingbird /usr/lib/selinux is the semanage module store (store-root,
-; #551), labelled policy_src_t, and holds no runtime file at all, so the
-; fallback never finds anything. Every ssh session's sshd-session asks for a
-; file /etc/selinux does not have, falls back, and is denied the search:
+; Hummingbird keeps the semanage module store in /usr/lib/selinux, labelled
+; policy_src_t, with no runtime file in it, so the fallback never found
+; anything. Every ssh session's sshd-session asked for a file /etc/selinux
+; does not have, fell back, and was denied the search:
 ;
 ;   avc: denied { search } comm="sshd-session" name="selinux" dev="overlay"
 ;        scontext=system_u:system_r:sshd_session_t:s0-s0:c0.c1023
@@ -48,4 +48,6 @@
 ; first image built with 3.12, failing every leg of the SELinux gate (#1979).
 ; dontaudit, not allow: the lookup it denies could find nothing, so the
 ; outcome is what 3.11 gave by looking in /etc alone, and nothing is granted.
+; Utah's build has since moved the store to /etc/selinux and removed the empty
+; directory (#551); the rule stays and grants nothing.
 (dontaudit sshd_session_t policy_src_t (dir (search)))

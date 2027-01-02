@@ -12,7 +12,11 @@ harness promises without opening a disk:
 * a reboot that lands on any digest but the staged one is a failure of its
   own category, not a pass -- the silent-drop bug looked like a clean boot;
 * after the first failure every later stage reports skipped, never passed;
-* the guest's `check` really fails on a dangling path (run, not read).
+* the guest's `check` really fails on a dangling path (run, not read);
+* persistent SELinux changes (#551): B's policy store must be writable, B must
+  run its own image's policy before anything rebuilds it, changes made on A
+  survive the update, a refused module disturbs nothing, and rollback brings
+  A's own store layout and policy back.
 """
 
 from __future__ import annotations
@@ -43,12 +47,18 @@ class FakeBackend:
     """Plays a guest whose booted/staged state follows the commands it gets."""
 
     def __init__(self, *, drop_staged: bool = False, verify_fails_on: str = "",
-                 boot_raises: bool = False):
+                 boot_raises: bool = False, selinux: dict[str, str] | None = None,
+                 selinux_fails: str = "", selinux_after_rollback: str = ""):
         self.calls: list[str] = []
         self.booted, self.staged, self.rollback = DA, None, None
         self.drop_staged = drop_staged
         self.verify_fails_on = verify_fails_on
         self.boot_raises = boot_raises
+        # verify-selinux-store.sh probe result per booted digest: today's A
+        # predates the store move, the candidate has it.
+        self.selinux = dict(selinux or {DA: "immutable", DB: "persistent"})
+        self.selinux_fails = selinux_fails
+        self.selinux_after_rollback = selinux_after_rollback
 
     def prepare_disk(self, image):
         self.calls.append(f"prepare_disk {image}")
@@ -84,7 +94,16 @@ class FakeBackend:
             return 0, "Queued for next boot"
         if command == "bootc rollback":
             self.staged = self.rollback
+            if self.selinux_after_rollback:
+                self.selinux[DA] = self.selinux_after_rollback
             return 0, "Next boot: rollback deployment"
+        if "verify-selinux-store.sh" in command:
+            mode = command.split()[-1]
+            if mode == self.selinux_fails:
+                return 1, f"FAIL: {mode} on {self.booted}"
+            if mode == "probe":
+                return 0, self.selinux[self.booted] + "\n"
+            return 0, f"PASS: {mode}"
         if command.endswith(" verify"):
             if self.verify_fails_on and self.booted == self.verify_fails_on:
                 return 1, "FAIL bob dir /var/home/bob/Projects"
@@ -169,6 +188,94 @@ class AnUpdateKeepsALivedInMachineWorking(unittest.TestCase):
         self.assertEqual(evidence["category"], "infra")
         self.assertEqual(statuses(evidence)["seed"], "skipped")
         self.assertIn("cleanup", backend.calls)
+
+    def selinux_calls(self, backend) -> list[tuple[str, str]]:
+        """(deployment, mode) for every checker run, in order."""
+        out, deployment = [], "A"
+        for call in backend.calls:
+            if call == "run bootc switch " + B:
+                deployment = "B"
+            elif call == "run bootc rollback":
+                deployment = "A2"
+            elif "verify-selinux-store.sh" in call and call.startswith("run "):
+                out.append((deployment, call.split()[-1]))
+        return out
+
+    def test_an_a_from_before_the_store_moved_gets_its_first_changes_on_b(self):
+        backend = FakeBackend()
+        evidence = lifecycle(backend, self.path).run()
+        self.assertEqual(evidence["result"], "passed", evidence)
+        self.assertLess(backend.calls.index("upload " + LC.SELINUX_SCRIPT_PATH),
+                        backend.calls.index("run bash " + LC.SELINUX_SCRIPT_PATH + " probe"))
+        self.assertEqual(self.selinux_calls(backend), [
+            ("A", "probe"),
+            ("B", "probe"), ("B", "image-policy"), ("B", "apply"), ("B", "reject"), ("B", "remove"),
+            ("A2", "probe"), ("A2", "image-policy"),
+        ])
+
+    def test_changes_made_on_a_writable_a_must_survive_the_update(self):
+        backend = FakeBackend(selinux={DA: "persistent", DB: "persistent"})
+        evidence = lifecycle(backend, self.path).run()
+        self.assertEqual(evidence["result"], "passed", evidence)
+        self.assertEqual(self.selinux_calls(backend), [
+            ("A", "probe"), ("A", "apply"),
+            ("B", "probe"), ("B", "image-policy"), ("B", "verify"), ("B", "reject"), ("B", "remove"),
+            ("A2", "probe"), ("A2", "image-policy"),
+        ])
+
+    def test_b_must_run_its_own_policy_before_anything_rebuilds_it(self):
+        for selinux in ({DA: "immutable", DB: "persistent"}, {DA: "persistent", DB: "persistent"}):
+            backend = FakeBackend(selinux=selinux)
+            lifecycle(backend, self.path).run()
+            on_b = [mode for where, mode in self.selinux_calls(backend) if where == "B"]
+            self.assertEqual(on_b[:2], ["probe", "image-policy"], selinux)
+
+    def test_a_b_whose_store_is_still_read_only_fails(self):
+        backend = FakeBackend(selinux={DA: "immutable", DB: "immutable"})
+        evidence = lifecycle(backend, self.path).run()
+        self.assertEqual(evidence["category"], "selinux")
+        s = statuses(evidence)
+        self.assertEqual((s["verify_b"], s["rollback"], s["cleanup"]), ("failed", "skipped", "passed"))
+        detail = next(x["detail"] for x in evidence["stages"] if x["id"] == "verify_b")
+        self.assertIn("#551", detail)
+
+    def test_a_failing_selinux_check_on_b_fails_the_run(self):
+        for mode in ("image-policy", "apply", "reject", "remove"):
+            backend = FakeBackend(selinux_fails=mode)
+            evidence = lifecycle(backend, self.path).run()
+            self.assertEqual(evidence["category"], "selinux", mode)
+            self.assertEqual(statuses(evidence)["verify_b"], "failed", mode)
+            detail = next(x["detail"] for x in evidence["stages"] if x["id"] == "verify_b")
+            self.assertIn(f"FAIL: {mode}", detail)
+
+    def test_changes_lost_in_the_update_fail_the_run(self):
+        backend = FakeBackend(selinux={DA: "persistent", DB: "persistent"}, selinux_fails="verify")
+        evidence = lifecycle(backend, self.path).run()
+        self.assertEqual(evidence["category"], "selinux")
+        self.assertEqual(statuses(evidence)["verify_b"], "failed")
+
+    def test_a_failing_apply_on_a_fails_the_seed(self):
+        backend = FakeBackend(selinux={DA: "persistent", DB: "persistent"}, selinux_fails="apply")
+        evidence = lifecycle(backend, self.path).run()
+        self.assertEqual(evidence["category"], "selinux")
+        self.assertEqual(statuses(evidence)["seed"], "failed")
+        self.assertNotIn("run bootc switch " + B, backend.calls)
+
+    def test_rollback_must_bring_back_a_s_own_store_layout(self):
+        backend = FakeBackend(selinux_after_rollback="persistent")
+        evidence = lifecycle(backend, self.path).run()
+        self.assertEqual(evidence["category"], "selinux")
+        s = statuses(evidence)
+        self.assertEqual((s["boot_a2"], s["verify_a2"]), ("passed", "failed"))
+
+    def test_an_unexpected_probe_answer_is_a_failure_not_a_layout(self):
+        backend = FakeBackend(selinux={DA: "", DB: "persistent"})
+        evidence = lifecycle(backend, self.path).run()
+        self.assertEqual(evidence["category"], "selinux")
+        self.assertEqual(statuses(evidence)["seed"], "failed")
+
+    def test_the_checker_the_harness_uploads_exists(self):
+        self.assertTrue(LC.SELINUX_SCRIPT.is_file(), LC.SELINUX_SCRIPT)
 
     def test_images_must_be_pinned(self):
         self.assertEqual(LC.validate_image(A, "--image-a"), A)

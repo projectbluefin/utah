@@ -114,6 +114,7 @@ COPY scripts/install-packages.py \
      scripts/verify-efi-chain.sh \
      scripts/fix-home-labels.sh \
      scripts/sync-selinux-store.sh \
+     scripts/relocate-selinux-store.sh \
      scripts/regenerate-initramfs.sh \
      iso/scripts/live-kernel.py \
      scripts/install-v4l2loopback.sh \
@@ -232,6 +233,7 @@ RUN --mount=type=bind,from=inputs,source=/,target=/tmp/utah-inputs,ro \
                 verify-efi-chain.sh:utah-verify-efi-chain \
                 fix-home-labels.sh:utah-fix-home-labels \
                 sync-selinux-store.sh:utah-sync-selinux-store \
+                relocate-selinux-store.sh:utah-relocate-selinux-store \
                 regenerate-initramfs.sh:utah-regenerate-initramfs \
                 live-kernel.py:utah-live-kernel \
                 install-v4l2loopback.sh:utah-install-v4l2loopback \
@@ -318,6 +320,11 @@ RUN --mount=type=bind,from=packages,source=/repository,target=/etc/utah-packages
     /usr/local/libexec/utah-sync-selinux-store && \
     IMAGE_FLAVOR=main /usr/local/libexec/utah-verify-rpm-contract \
       /usr/share/utah/base.toml /usr/share/utah/utah.toml && \
+    # The SELinux module store moves from Hummingbird's read-only
+    # /usr/lib/selinux to /etc/selinux so setsebool -P, semanage and semodule
+    # work on a booted system (#551). It runs before the home-label rebuild
+    # below so the rebuilt policy lands in the store's final location.
+    /usr/local/libexec/utah-relocate-selinux-store && \
     /usr/local/libexec/utah-fix-home-labels && \
     "$DNF" clean all && rm -rf /var/cache/libdnf5 /var/cache/dnf && \
     rm -f /usr/lib/sysimage/libdnf5/transaction_history.sqlite \
@@ -390,8 +397,8 @@ ARG UUPD_SHA256=4d94be4db29b4fb939af054560b8cbfc6de5af1781c2acb154ca34a793ba57f3
 # failure printed nothing at all -- see the comment at the top of that script.
 #
 # Utah's SELinux policy modules load here, before the desktop contract that
-# lists them under [selinux]: the module store is under read-only /usr once
-# booted (#551), so the build is the only place to change it. -n: no reload,
+# lists them under [selinux]. The store was relocated to /etc/selinux above
+# (#551), so the modules land there and ship as image /etc. -n: no reload,
 # the build has no selinuxfs. utah_bootc_probe dontaudits bootc's expected
 # mac_admin probe from plain services (#1198; the .cil says why not allow),
 # systemd_nsresourced_t's dac_read_search on its own domain (#1329), and
