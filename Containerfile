@@ -3,7 +3,7 @@ ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:42d31a2cb3
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:fa4e2d5be468a82dfc67b1ceceec4e9b40fc2210a13484281efb7472af06b54f
+ARG PACKAGE_IMAGE_SHA=sha256:c32d65fa490365fcda948ed059fcf7f1bb6c6f3ccc7425da0ece551c6f9a6128
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
