@@ -1,9 +1,9 @@
-ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:62e67c5750b065532b9d83a241bc551b20248aa30b9449f9c688a25c294c97b4
+ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:42d31a2cb38d2a42ef5e5647ba357262582132eb8b8da131d93e7e9f2153539f
 # The package factory publishes a complete, digest-addressable RPM repository.
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
 ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages
-ARG PACKAGE_IMAGE_SHA=sha256:4003ff436e0f8c6030e1b1b991bf48e55ac38dc0f5c0e6c83f862cf3977ca8f7
+ARG PACKAGE_IMAGE_SHA=sha256:fa4e2d5be468a82dfc67b1ceceec4e9b40fc2210a13484281efb7472af06b54f
 # CI keeps PACKAGE_IMAGE_SHA pinned. PACKAGE_IMAGE_REF supports a local image
 # in containers-storage, where no registry digest is available.
 ARG PACKAGE_IMAGE_REF=${PACKAGE_IMAGE}@${PACKAGE_IMAGE_SHA}
