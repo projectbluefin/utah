@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:62e67c5750b065532b9d83a241bc551b20248aa30b9449f9c688a25c294c97b4
+ARG BASE_IMAGE=quay.io/hummingbird-community/os-minimal:latest@sha256:42d31a2cb38d2a42ef5e5647ba357262582132eb8b8da131d93e7e9f2153539f
 # The package factory publishes a complete, digest-addressable RPM repository.
 # Keep this pin in Utah so an image build is reproducible and can be reviewed
 # against the exact package set it consumes.
