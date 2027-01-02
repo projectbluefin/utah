@@ -47,10 +47,12 @@ Docker keychain outside the checkout and are removed at recipe exit.
 The verifier's cosign major version must match the signer's. Since #1540,
 `sigstore/cosign-installer` v4 gives `kernel_cache` cosign 3, which stores
 the signature as a bundle in an OCI referrer, with no `sha256-<digest>.sig`
-tag. cosign 2 cannot see it and fails with `no signatures found`. cosign 3
-still verifies the older `.sig` signatures, so the bump is safe for caches
-signed before #1540 (checked 2026-11-26 on both generations). Every
+tag. cosign 2 cannot see it and fails with `no signatures found`. Every
 kernel-cache rebuild after #1540 failed this way until the pin moved (#1574).
+cosign 3.1.4 also verified the older `.sig` signatures by default (checked
+2026-11-26 on both generations). cosign 3.1.7 verifies them only with
+`--new-bundle-format=false`. The consumer's `cosign verify` does not pass that
+flag, so under 3.1.7 a cache signed before #1540 no longer verifies there.
 
 ## The build matrix calls reusable-build.yml twice
 
