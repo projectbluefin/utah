@@ -132,7 +132,8 @@ class PublishTrackTests(unittest.TestCase):
         # verified against the identity the README tells users to check.
         job = self.workflow["jobs"]["publish"]
         installer = {"name": "Install cosign",
-                     "uses": "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab"}
+                     "uses": "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab",
+                     "with": {"cosign-release": "v3.1.7"}}
         self.assertIn(installer, job["steps"])
         names = [step.get("name", "") for step in job["steps"]]
         self.assertLess(names.index("Install cosign"), names.index("Compress, checksum and publish the medium"))

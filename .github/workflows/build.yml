@@ -155,6 +155,8 @@ jobs:
         run: just check-repos
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
       - name: Verify Red Hat Hardened Images signatures
         run: just verify-rhhi-signatures
       # config/flavors.json is the single source for the build, promote and
@@ -258,6 +260,8 @@ jobs:
             || echo "::warning title=ghcr login failed::continuing; a cache hit can still be read anonymously"
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
       - name: Build the kernel cache image if it is not published yet
         id: cache
         env:

@@ -282,8 +282,9 @@ check-repos:
 # Containerfiles. config/redhat-hi-cosign.pub is the public key block of Red
 # Hat's release key 3 (https://security.access.redhat.com/data/63405576.txt).
 # Red Hat signs with that key and does not use the transparency log, hence
-# --insecure-ignore-tlog. Fails when no pin is left, so the CI step goes with
-# the last one. Needs cosign and network.
+# --insecure-ignore-tlog. The signature is a legacy .sig tag, which cosign
+# v3.1.7 reads only with --new-bundle-format=false. Fails when no pin is left, so the CI
+# step goes with the last one. Needs cosign and network.
 verify-rhhi-signatures:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -294,7 +295,7 @@ verify-rhhi-signatures:
       exit 1
     fi
     for ref in "${refs[@]}"; do
-      cosign verify --key config/redhat-hi-cosign.pub --insecure-ignore-tlog "$ref" >/dev/null
+      cosign verify --key config/redhat-hi-cosign.pub --insecure-ignore-tlog --new-bundle-format=false "$ref" >/dev/null
       echo "verified: $ref"
     done
 
@@ -385,19 +386,19 @@ build-ghcr base_name stream flavor kernel_pin="":
       # The reusable builder runs this via sudo, whose secure_path drops tools
       # installed through GITHUB_PATH. Bootstrap a checksummed binary outside
       # the context in CI and invoke it by absolute path; local builds require it.
-      # Keep this the version sigstore/cosign-installer gives kernel_cache:
+      # Keep this the cosign-release build.yml gives kernel_cache:
       # cosign 3 signs in the bundle format stored as an OCI referrer, which
       # cosign 2 cannot see ("no signatures found").
       cosign_bin="$(command -v cosign || true)"
       if [ "${GITHUB_ACTIONS:-false}" = true ]; then
         case "$(uname -m)" in
-          x86_64) cosign_arch=amd64; cosign_sha=424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa ;;
-          aarch64) cosign_arch=arm64; cosign_sha=ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2 ;;
+          x86_64) cosign_arch=amd64; cosign_sha=51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe ;;
+          aarch64) cosign_arch=arm64; cosign_sha=c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977 ;;
           *) echo "Unsupported cosign architecture" >&2; exit 1 ;;
         esac
         cosign_bin="${RUNNER_TEMP:?}/utah-tools/cosign"
         mkdir -p "${cosign_bin%/*}"
-        curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-${cosign_arch}" -o "$cosign_bin"
+        curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-${cosign_arch}" -o "$cosign_bin"
         echo "${cosign_sha}  ${cosign_bin}" | sha256sum --check --strict
         chmod 0755 "$cosign_bin"
       fi

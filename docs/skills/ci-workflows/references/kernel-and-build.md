@@ -35,7 +35,7 @@ therefore skip the kernel cache and reusable image publishers. A same-repo
 pull request may still publish a kernel-cache image under its `pull/N/merge`
 identity (#316).
 
-The consumer (`build-ghcr`) also fails closed: CI downloads cosign v3.1.4
+The consumer (`build-ghcr`) also fails closed: CI downloads cosign v3.1.7
 with its platform SHA-256 pinned (the release's `cosign_checksums.txt`),
 outside the context under `${RUNNER_TEMP}/utah-tools`, and invokes its absolute
 path because the reusable builder uses `sudo` with `secure_path`. Local kernel
