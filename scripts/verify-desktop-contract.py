@@ -106,6 +106,28 @@ def user_unit_enabled(unit: str) -> bool:
         return False
 
 
+def user_unit_wanted_by(target: str, unit: str) -> bool:
+    """True when `unit` is linked into `<target>.wants/` under a user unit dir.
+
+    Matches static vendor links such as GNOME OS's
+    `/usr/lib/systemd/user/gnome-session.target.wants/oo7-daemon.service`.
+    Rejects missing, dangling, non-symlink, wrong-target or masked entries.
+    """
+    etc_override = Path("/etc/systemd/user") / unit
+    if etc_override.is_symlink() and etc_override.resolve() == Path("/dev/null"):
+        return False
+    for base in ("/etc/systemd/user", "/usr/lib/systemd/user"):
+        link = Path(base) / f"{target}.wants" / unit
+        if not link.is_symlink():
+            continue
+        resolved = link.resolve()
+        if resolved == Path("/dev/null"):
+            continue
+        if resolved.is_file() and resolved.name == unit:
+            return True
+    return False
+
+
 def unit_masked(unit: str, root: Path = Path("/")) -> bool:
     usr_lib_path = root / "usr/lib/systemd/system" / unit
     if usr_lib_path.is_symlink() and usr_lib_path.resolve() == Path("/dev/null"):
@@ -387,6 +409,20 @@ def validate_contract(contract: dict[str, Any]) -> list[str]:
             errors.append("SELinux modules must be a non-empty list of module names")
         elif len(modules) != len(set(modules)):
             errors.append("SELinux module contract contains duplicate names")
+    user_wants = contract.get("services", {}).get("user_wants")
+    if user_wants is not None:
+        if not isinstance(user_wants, dict) or not user_wants:
+            errors.append("services.user_wants must be a non-empty table of target -> unit list")
+        else:
+            for target, units in user_wants.items():
+                if not isinstance(target, str) or not target.endswith(".target"):
+                    errors.append(f"services.user_wants target must end with .target: {target!r}")
+                if not isinstance(units, list) or not units or not all(
+                    isinstance(unit, str) and unit for unit in units
+                ):
+                    errors.append(f"services.user_wants[{target!r}] must be a non-empty list of unit names")
+                elif len(units) != len(set(units)):
+                    errors.append(f"services.user_wants[{target!r}] contains duplicate unit names")
     return errors
 
 
@@ -522,6 +558,17 @@ def main() -> int:
         if not user_unit_enabled(unit):
             errors.append(f"required user service is not enabled globally: {unit}")
 
+    user_wants = services.get("user_wants", {})
+    user_wants_count = 0
+    if isinstance(user_wants, dict):
+        for target, units in user_wants.items():
+            if not isinstance(units, list):
+                continue
+            for unit in units:
+                user_wants_count += 1
+                if not user_unit_wanted_by(target, unit):
+                    errors.append(f"required user service is not wanted by {target}: {unit}")
+
     # Opt-in per-user daemons: shipped, but no user gets them unasked.
     for unit in services.get("user_disabled", []):
         if user_unit_enabled(unit):
@@ -591,6 +638,7 @@ def main() -> int:
     masked_msg = f", {masked_count} masked services" if masked_count else ""
     disabled_count = len(services.get("disabled", []))
     disabled_msg = f", {disabled_count} disabled services" if disabled_count else ""
+    user_wants_msg = f", {user_wants_count} user target wants" if user_wants_count else ""
     decoder_msg = f", {len(decoders)} media decoders" if decoders else ""
     ffmpeg_msg = f", {len(ffmpeg_decoders)} FFmpeg decoders" if ffmpeg_decoders else ""
     selinux_msg = f", {len(selinux_modules)} SELinux modules" if selinux_modules else ""
@@ -603,7 +651,7 @@ def main() -> int:
     print(
         f"Utah desktop contract passed: {len(flatpak['apps'])} Flatpaks, "
         f"{len(services.get('enabled', []))} enabled services, "
-        f"{len(services.get('user_enabled', []))} user services{masked_msg}{disabled_msg}{decoder_msg}"
+        f"{len(services.get('user_enabled', []))} user services{user_wants_msg}{masked_msg}{disabled_msg}{decoder_msg}"
         f"{ffmpeg_msg}{selinux_msg}{gsettings_msg}"
     )
     return 0

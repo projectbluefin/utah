@@ -783,7 +783,9 @@ user_enabled = [
   # Dakota parity: gnome-build-meta's user presets (80-speechd, 80-xdg).
   "speech-dispatcher.socket",
   "xdg-desktop-portal-rewrite-launchers.service",
-  # The Secret Service, as GNOME OS starts it with the session (#1227).
+  # The Secret Service (#1227, #2580): enabled globally into default.target for
+  # non-graphical logins and E2E checks, and linked into gnome-session.target.wants
+  # below so every graphical login restarts it when linger is enabled.
   "oo7-daemon.service",
   # GTK3 apps follow the light/dark style (#1342), as on Bluefin.
   "ublue-gtk3-theme-sync.service",
@@ -893,4 +895,17 @@ disabled = [
   "mdcheck_start.timer",
   "mdcheck_continue.timer",
   "mdmonitor-oneshot.timer",
+]
+
+# Per-target static Wants links under /usr/lib/systemd/user/<target>.wants/
+# (or /etc/systemd/user/<target>.wants/). Units linked here start on every
+# activation of the target, not only once per user-manager lifetime via
+# default.target.
+[services.user_wants]
+"gnome-session.target" = [
+  # Per-login Secret Service start, matching GNOME OS (core-deps/oo7-daemon.bst,
+  # #1227, #2580): with linger, default.target is reached once per user-manager
+  # lifetime, so a logout that exits oo7-daemon otherwise leaves the next login
+  # without org.freedesktop.secrets.
+  "oo7-daemon.service",
 ]
