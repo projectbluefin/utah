@@ -188,6 +188,24 @@ status 0, so systemd reports `Result=success` while nothing is filtered. The
 options are built as modules and gated, and `e2e-services.sh` asks
 `firewall-cmd --state` on the installed system.
 
+libvirt's firewalld zone lists the `tftp` service, which asks for the `tftp`
+conntrack helper (`NF_CONNTRACK_TFTP`, #2454). Kconfig offers it only under
+`NETFILTER_ADVANCED`, and turning that on silently drops every option that was
+on only through `default ... if NETFILTER_ADVANCED=n` (masquerade, packet
+logging, mark and address-type matches, and the IPv4 and IPv6 iptables
+REJECT targets). The script names them and gates them.
+`NF_CT_PROTO_SCTP` would newly default on, so it is disabled. After changing
+netfilter options, compare the whole resolved config before and after, not only
+the option you added.
+
+The default libvirt network is a Linux bridge, and the defconfig has no
+`BRIDGE`. The script builds it as a module and gates on it. libvirt's nftables
+backend also runs `tc` on that bridge to fix DHCP checksums, which needs
+`NET_SCH_HTB`, `NET_CLS_U32` and `NET_ACT_CSUM`; they are built and gated too.
+
+The defconfig has no KVM either, so virtual machines would be emulated in
+software. `KVM`, `KVM_INTEL` and `KVM_AMD` are built as modules and gated.
+
 The testsuite drives key combos through `/dev/uinput`, which the defconfig
 also omits: the guest has no uinput device even after `modprobe uinput`, so
 every uinput step errors (smoke-b "Settings closes cleanly via Ctrl+Q" on the
